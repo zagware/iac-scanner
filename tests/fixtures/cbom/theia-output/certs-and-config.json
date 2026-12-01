@@ -1,0 +1,627 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:55c330a0-7348-4851-9d2d-bcd45c2c3765",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-01T12:08:33Z",
+    "tools": {
+      "services": [
+        {
+          "provider": {
+            "name": "PQCA"
+          },
+          "name": "cbomkit-theia",
+          "version": "v1.1.2",
+          "services": [
+            {
+              "name": "Certificate File Plugin"
+            },
+            {
+              "name": "OpenSSL Config Plugin"
+            },
+            {
+              "name": "Problematic CA Detection Plugin"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "3eac2ca2-bb9d-446c-ad73-ca3dedc8d86d",
+      "type": "cryptographic-asset",
+      "name": "RSA",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "legacy-rsa1024-sha1-cert.crt"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "cryptoFunctions": [
+            "sign"
+          ]
+        },
+        "oid": "1.2.840.113549.1.1.1"
+      }
+    },
+    {
+      "bom-ref": "3ab15861-f33d-44bb-9e43-2ffd87a376aa",
+      "type": "cryptographic-asset",
+      "name": "SHA1",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "legacy-rsa1024-sha1-cert.crt"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "parameterSetIdentifier": "1",
+          "cryptoFunctions": [
+            "digest"
+          ]
+        }
+      }
+    },
+    {
+      "bom-ref": "2621f834-18a2-4231-935f-3f78f8fb10f0",
+      "type": "cryptographic-asset",
+      "name": "SHA1-RSA",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "legacy-rsa1024-sha1-cert.crt"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "160",
+          "padding": "pkcs1v15",
+          "cryptoFunctions": [
+            "sign"
+          ]
+        },
+        "oid": "1.2.840.113549.1.1.5"
+      }
+    },
+    {
+      "bom-ref": "a9ea129c-7c2b-4f1c-a70e-8079893f7d7a",
+      "type": "cryptographic-asset",
+      "name": "RSA",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "legacy-rsa1024-sha1-cert.crt"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "cryptoFunctions": [
+            "encapsulate",
+            "decapsulate",
+            "sign"
+          ]
+        },
+        "oid": "1.2.840.113549.1.1.1"
+      }
+    },
+    {
+      "bom-ref": "a571e216-5f53-4646-ac9c-abf76021c0dd",
+      "type": "cryptographic-asset",
+      "name": "RSA-1024",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "legacy-rsa1024-sha1-cert.crt"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "public-key",
+          "algorithmRef": "a9ea129c-7c2b-4f1c-a70e-8079893f7d7a",
+          "value": "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDbn5/Xbqho+NRwybTE3h5r1VWd+V/Jb2NfsVPMplLfARFNyPJDZmjOsCagQfXSwItj5clvwQkwZckV4ew/H9rPzEt+Cf4/rC8Q7Ak7d7cTNSjfMQnyk/N0NMj20Tpkui5+Phtr4Q0Pw0Mjyjvm6Kj4vQrAwvQSBqSwJxnoLBd0BwIDAQAB",
+          "size": 1024,
+          "format": "PEM"
+        },
+        "oid": "1.2.840.113549.1.1.1"
+      }
+    },
+    {
+      "bom-ref": "5f373c80-7180-4787-b2fc-a19a5af567ce",
+      "type": "cryptographic-asset",
+      "name": "fixture-rsa1024-legacy.zagware.test",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "legacy-rsa1024-sha1-cert.crt"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "subjectName": "fixture-rsa1024-legacy.zagware.test",
+          "issuerName": "fixture-rsa1024-legacy.zagware.test",
+          "notValidBefore": "2026-12-01T11:59:37Z",
+          "notValidAfter": "2126-11-07T11:59:37Z",
+          "signatureAlgorithmRef": "2621f834-18a2-4231-935f-3f78f8fb10f0",
+          "subjectPublicKeyRef": "a571e216-5f53-4646-ac9c-abf76021c0dd",
+          "certificateFormat": "X.509",
+          "certificateExtension": "crt"
+        }
+      }
+    },
+    {
+      "bom-ref": "8933d842-2b48-41bb-901b-cc26fb2f3f14",
+      "type": "cryptographic-asset",
+      "name": "ECDSA",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "p256-cert.pem"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "cryptoFunctions": [
+            "sign"
+          ]
+        },
+        "oid": "1.2.840.10045.2.1"
+      }
+    },
+    {
+      "bom-ref": "2124c1e3-0504-4cdc-816f-2e7cb3986485",
+      "type": "cryptographic-asset",
+      "name": "SHA256",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "p256-cert.pem"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "parameterSetIdentifier": "256",
+          "cryptoFunctions": [
+            "digest"
+          ]
+        }
+      }
+    },
+    {
+      "bom-ref": "1071a7bb-7651-4b52-ab8b-349d2634e01e",
+      "type": "cryptographic-asset",
+      "name": "ECDSA-SHA256",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "p256-cert.pem"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "256",
+          "cryptoFunctions": [
+            "sign"
+          ]
+        },
+        "oid": "1.2.840.10045.4.3.2"
+      }
+    },
+    {
+      "bom-ref": "09e17e23-11d5-4072-9235-ad091ada9283",
+      "type": "cryptographic-asset",
+      "name": "ECDSA",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "p256-cert.pem"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "cryptoFunctions": [
+            "sign"
+          ]
+        },
+        "oid": "1.2.840.10045.2.1"
+      }
+    },
+    {
+      "bom-ref": "d794109e-473a-45c4-b4d2-66fb747c62b5",
+      "type": "cryptographic-asset",
+      "name": "ECDSA",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "p256-cert.pem"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "public-key",
+          "algorithmRef": "09e17e23-11d5-4072-9235-ad091ada9283",
+          "value": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEchEXvKKOeM7lKtgfjmdtakQENvn0+ERmnITMsFhGW6OFbYXeLW2YQgMkZnAXy5TrW4Xbh+a02yfXo8lwBQtXVQ==",
+          "format": "PEM"
+        },
+        "oid": "1.2.840.10045.2.1"
+      }
+    },
+    {
+      "bom-ref": "ccd8d8cf-f240-48e1-8093-f93b5b9e0acc",
+      "type": "cryptographic-asset",
+      "name": "fixture-p256.zagware.test",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "p256-cert.pem"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "subjectName": "fixture-p256.zagware.test",
+          "issuerName": "fixture-p256.zagware.test",
+          "notValidBefore": "2026-12-01T11:59:37Z",
+          "notValidAfter": "2126-11-07T11:59:37Z",
+          "signatureAlgorithmRef": "1071a7bb-7651-4b52-ab8b-349d2634e01e",
+          "subjectPublicKeyRef": "d794109e-473a-45c4-b4d2-66fb747c62b5",
+          "certificateFormat": "X.509",
+          "certificateExtension": "pem"
+        }
+      }
+    },
+    {
+      "bom-ref": "1eba7fb1-4625-4ee4-9fcb-b5ad07bbbbf1",
+      "type": "cryptographic-asset",
+      "name": "RSA",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "rsa2048-cert.pem"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "cryptoFunctions": [
+            "sign"
+          ]
+        },
+        "oid": "1.2.840.113549.1.1.1"
+      }
+    },
+    {
+      "bom-ref": "addc37a0-273c-440f-967d-6cc3d7ca4d98",
+      "type": "cryptographic-asset",
+      "name": "SHA256",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "rsa2048-cert.pem"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "parameterSetIdentifier": "256",
+          "cryptoFunctions": [
+            "digest"
+          ]
+        }
+      }
+    },
+    {
+      "bom-ref": "09695a9c-73b7-420b-8112-2f2d58731666",
+      "type": "cryptographic-asset",
+      "name": "SHA256-RSA",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "rsa2048-cert.pem"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "256",
+          "padding": "pkcs1v15",
+          "cryptoFunctions": [
+            "sign"
+          ]
+        },
+        "oid": "1.2.840.113549.1.1.11"
+      }
+    },
+    {
+      "bom-ref": "34dcf315-51c3-4c21-9bfb-dfd40bfb2c5c",
+      "type": "cryptographic-asset",
+      "name": "RSA",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "rsa2048-cert.pem"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "cryptoFunctions": [
+            "encapsulate",
+            "decapsulate",
+            "sign"
+          ]
+        },
+        "oid": "1.2.840.113549.1.1.1"
+      }
+    },
+    {
+      "bom-ref": "29f357f0-1b5c-4987-add8-25416f75378d",
+      "type": "cryptographic-asset",
+      "name": "RSA-2048",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "rsa2048-cert.pem"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "public-key",
+          "algorithmRef": "34dcf315-51c3-4c21-9bfb-dfd40bfb2c5c",
+          "value": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnUfEIetiNZsdXmHieMG+uzZDgbr21ERgItNJCFkc3QWEqRN0X7RfsOiPnyGeW9FTqKQcrzGkLaaX6rVPdTygcYbEFPd4G5vwNXC0qkYzye38nYg6hXOlZTE1g55QGwtty3LafxA6kzeMOE4jwye4miHOUpALGNOrAhJVVg/jBBYsgVF1qRzvDI/uIe+6ElimbQuQOVw7UaoSwMOtADnq9uleBnylY3J9ncXtnSFJvVt+5tjBg1DnMJWSkJGYjDK0KDGnzlTo7HUdl60qtfOQQpCzfzRq4XZbRb05ysPL2Ortrl7RLfK8lXfqR0U2MZD1PzbGqTxtphmgbcfOXOr6nQIDAQAB",
+          "size": 2048,
+          "format": "PEM"
+        },
+        "oid": "1.2.840.113549.1.1.1"
+      }
+    },
+    {
+      "bom-ref": "54d788bf-374b-47fc-be6f-50bfa9858eb2",
+      "type": "cryptographic-asset",
+      "name": "fixture-rsa2048.zagware.test",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "rsa2048-cert.pem"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "subjectName": "fixture-rsa2048.zagware.test",
+          "issuerName": "fixture-rsa2048.zagware.test",
+          "notValidBefore": "2026-12-01T11:59:37Z",
+          "notValidAfter": "2126-11-07T11:59:37Z",
+          "signatureAlgorithmRef": "09695a9c-73b7-420b-8112-2f2d58731666",
+          "subjectPublicKeyRef": "29f357f0-1b5c-4987-add8-25416f75378d",
+          "certificateFormat": "X.509",
+          "certificateExtension": "pem"
+        }
+      }
+    },
+    {
+      "bom-ref": "256770b3-48ec-4006-b0ce-dae5b083d0da",
+      "type": "cryptographic-asset",
+      "name": "AES256 GCM",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "openssl.cnf"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "block-cipher",
+          "mode": "gcm"
+        }
+      }
+    },
+    {
+      "bom-ref": "41b0dfc8-00f8-4450-8a4c-d6b20254d6e9",
+      "type": "cryptographic-asset",
+      "name": "SHA256",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "openssl.cnf"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "parameterSetIdentifier": "256"
+        }
+      }
+    },
+    {
+      "bom-ref": "4718d07f-86ba-49e0-9d29-ee283ce4ffc3",
+      "type": "cryptographic-asset",
+      "name": "TLSv1",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "openssl.cnf"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls",
+          "version": "1",
+          "cipherSuites": [
+            {
+              "name": "TLS_AES_256_GCM_SHA384",
+              "algorithms": [
+                "256770b3-48ec-4006-b0ce-dae5b083d0da",
+                "9f691b10-3660-409c-8f27-4f11c6b83c58"
+              ],
+              "identifiers": [
+                "0x13",
+                "0x02"
+              ]
+            },
+            {
+              "name": "TLS_CHACHA20_POLY1305_SHA256",
+              "algorithms": [
+                "7b8d7072-c4ea-44f6-99ce-a92bc8eb600f",
+                "41b0dfc8-00f8-4450-8a4c-d6b20254d6e9"
+              ],
+              "identifiers": [
+                "0x13",
+                "0x03"
+              ]
+            }
+          ],
+          "cryptoRefArray": [
+            "256770b3-48ec-4006-b0ce-dae5b083d0da",
+            "9f691b10-3660-409c-8f27-4f11c6b83c58",
+            "7b8d7072-c4ea-44f6-99ce-a92bc8eb600f",
+            "41b0dfc8-00f8-4450-8a4c-d6b20254d6e9"
+          ]
+        }
+      }
+    },
+    {
+      "bom-ref": "7b8d7072-c4ea-44f6-99ce-a92bc8eb600f",
+      "type": "cryptographic-asset",
+      "name": "CHACHA20 POLY1305",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "openssl.cnf"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {}
+      }
+    },
+    {
+      "bom-ref": "9f691b10-3660-409c-8f27-4f11c6b83c58",
+      "type": "cryptographic-asset",
+      "name": "SHA384",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "openssl.cnf"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "parameterSetIdentifier": "384"
+        }
+      }
+    },
+    {
+      "bom-ref": "cce8c2de-700c-4d3e-8036-c67ed752b85e",
+      "type": "file",
+      "name": "openssl.cnf",
+      "description": "OpenSSL configuration",
+      "properties": [
+        {
+          "name": "theia:openssl:MinProtocol",
+          "value": "TLSv1"
+        },
+        {
+          "name": "theia:openssl:CipherString",
+          "value": "DEFAULT:@SECLEVEL=1"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "openssl.cnf"
+          }
+        ]
+      }
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "2621f834-18a2-4231-935f-3f78f8fb10f0",
+      "dependsOn": [
+        "3eac2ca2-bb9d-446c-ad73-ca3dedc8d86d",
+        "3ab15861-f33d-44bb-9e43-2ffd87a376aa"
+      ]
+    },
+    {
+      "ref": "1071a7bb-7651-4b52-ab8b-349d2634e01e",
+      "dependsOn": [
+        "8933d842-2b48-41bb-901b-cc26fb2f3f14",
+        "2124c1e3-0504-4cdc-816f-2e7cb3986485"
+      ]
+    },
+    {
+      "ref": "09695a9c-73b7-420b-8112-2f2d58731666",
+      "dependsOn": [
+        "1eba7fb1-4625-4ee4-9fcb-b5ad07bbbbf1",
+        "addc37a0-273c-440f-967d-6cc3d7ca4d98"
+      ]
+    },
+    {
+      "ref": "4718d07f-86ba-49e0-9d29-ee283ce4ffc3",
+      "dependsOn": [
+        "256770b3-48ec-4006-b0ce-dae5b083d0da",
+        "9f691b10-3660-409c-8f27-4f11c6b83c58",
+        "7b8d7072-c4ea-44f6-99ce-a92bc8eb600f",
+        "41b0dfc8-00f8-4450-8a4c-d6b20254d6e9"
+      ]
+    }
+  ]
+}
