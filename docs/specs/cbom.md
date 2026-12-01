@@ -373,11 +373,20 @@ dependencies**. Python via stdlib `ast` in-process. Go via stdlib `go/ast` in a 
 compile in the existing Go build stage.
 
 1. **Rule format** (`ZCB-<LANG>-NNNN`), data-driven, not code. A rule maps a fully-qualified
-   symbol (+ optional argument predicate) to `(asset_type, primitive, family, parameter_from)`.
-   Store it as a Python dict literal in `scanner.py` (stdlib-only), or as JSON beside it if D3
-   chooses a package. Seed the rules from sonar-cryptography's detection coverage (Apache-2.0,
-   attribute in NOTICE).
-2. **Python detector** `_detect_python(path)`: walks `*.py` (respecting excludes), parses with
+   symbol (+ optional argument extractor and lookup map) to `(asset_type, primitive, family,
+   parameter | parameter_from, mode | mode_from)`. D3 is decided: Python rules are JSON in
+   `src/zagware_cbom/rules/python.json`, and Go rules are JSON embedded in the Go tool
+   (`tools/cryptoscan-go/rules.json`). Every rule has a positive test, enforced by a coverage
+   guard. Knowledge ported from sonar-cryptography (Apache-2.0) is attributed in the rules file
+   and in NOTICE.
+
+   **Detection contract** (both detectors; classification stays in `scanner.py`):
+   `{asset_type, primitive, family, parameter, mode, oid, file_path, line, rule_id, evidence,
+   detector, material_type?}`, with `family` drawn from the fixed vocabulary in
+   `_CBOM_ALGO_CLASS`. `scanner._cbom_from_detection` re-validates every field
+   (allow-list, path safety, enums) before turning a detection into a finding.
+2. **Python detector** `zagware_cbom.python_detector.scan(root, is_excluded)` (package
+   `src/zagware_cbom/`, shipped at `/usr/local/lib/zagware` on `PYTHONPATH`): walks `*.py` (respecting excludes), parses with
    `ast` (skip on `SyntaxError` with a debug log, never crash), and resolves import aliases. It
    covers `hashlib`, `hmac`, `ssl`, `secrets`, `cryptography.hazmat.*` (rsa/ec/ed25519/x25519/dsa/
    dh/ciphers/modes/kdf), `cryptography.fernet`, `Crypto.*`/`Cryptodome.*` (pycryptodome),
@@ -390,11 +399,12 @@ compile in the existing Go build stage.
    §4 finding shape (sans classification). It covers `crypto/*` (incl. `crypto/mlkem` as a
    resistant positive), `golang.org/x/crypto/*`, and `tls.Config{MinVersion, CipherSuites,
    CurvePreferences}` literals.
-4. **Key files and `java.security`** (moved from Phase 1, spike §1.4): the same Go tool inventories
-   standalone key files with `encoding/pem` + `crypto/x509` (PKCS#1/#8, SEC1, PKIX, OpenSSH public
-   keys, Ed25519/X25519), reporting algorithm and size only and never key bytes. It also parses
-   `java.security` (`jdk.tls.disabledAlgorithms`, `jdk.certpath.disabledAlgorithms`,
-   `jdk.tls.legacyAlgorithms`) into protocol/algorithm assets.
+4. **Key files** (moved from Phase 1, spike §1.4): the same Go tool inventories
+   standalone key files with `encoding/pem` + `crypto/x509` (PKCS#1/#8, SEC1, PKIX, OpenSSH private
+   and public keys), reporting algorithm and size only and never key bytes. Detector
+   `zagware:keys`, rules `ZCB-KEY-0002+`. Certificates stay theia's. `java.security` moves to
+   Phase 3 with the rest of the JVM work, because its meaning (which algorithms a JDK *permits*)
+   only makes sense next to JCA source detection.
 5. All of these register in `_CBOM_DETECTORS`. README gets a per-language coverage table.
 
 Tests: per-rule positive and negative fixtures (`tests/fixtures/cbom/python-app`, `go-app`),
@@ -425,7 +435,10 @@ Decision point, informed by the Phase 0 spike (§8, D4):
 **Recommendation:** B for core coverage (keeps the core image free of Node and stays
 single-vendor-dependency-free). Optionally add A later as an "enhanced" detector in
 `:reachability` if cdxgen proves materially better. Also covers Kotlin (same JCA APIs) and
-`java.security` provider config (already partly covered by theia).
+`java.security` (moved here from Phase 2): `jdk.tls.disabledAlgorithms`,
+`jdk.certpath.disabledAlgorithms` and `jdk.tls.legacyAlgorithms` say which algorithms a JDK still
+permits, so they are reported as enabled-weak protocol/algorithm assets. The fixture is already
+in `tests/fixtures/cbom/certs-and-config/java.security`.
 
 **Acceptance:** fixtures for JCA transformation strings (incl. `AES/ECB/PKCS5Padding` → ECB broken,
 `RSA/ECB/OAEPWithSHA-256…` → RSA vulnerable, not ECB), Node `crypto` and WebCrypto.

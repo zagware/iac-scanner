@@ -10,6 +10,56 @@ Versions are published as container tags — see the
 
 ## [Unreleased]
 
+## [3.7.0] — unreleased
+
+CBOM Phase 2: the cryptography inventory now reads **Python and Go source** and **standalone key
+files**, using detectors written and owned here with no new runtime dependencies. CBOM is still
+an opt-in beta (`ZAGWARE_CBOM_ENABLED`). With it unset, nothing changes.
+
+### Added
+
+- **Python detector (`zagware:python`).** Stdlib `ast`, in-process, with import aliases resolved
+  per scope. It has 73 rules covering:
+  - `hashlib`, `hmac`, `ssl`, `secrets`;
+  - pyca `cryptography`: keys, ciphers and modes, AEADs, hashes, KDFs, Fernet;
+  - PyCryptodome (`Crypto.*` and `Cryptodome.*`), PyNaCl;
+  - PyJWT and python-jose, including `alg: none`;
+  - paramiko, pyOpenSSL, `bcrypt` and python-rsa.
+
+  Key sizes, curves, digests and modes come from literal arguments. A file with a syntax error
+  is skipped, never fatal. On the Python 3.14 standard library (~1M LOC) it takes ~4.5 s: only
+  files that mention a crypto module are parsed, and parsing every file takes ~29 s. The spec
+  target is < 15 s per 100k LOC.
+- **Go detector (`zagware:go`) and key-file detector (`zagware:keys`).** These are
+  `zagware-cryptoscan-go`, a 3.2 MB stdlib-only Go program built in the image (`go.mod` has no
+  requirements, and the build runs with `GOPROXY=off`). It has 74 Go rules covering:
+  - `crypto/*`, including ML-KEM, ML-DSA and HPKE;
+  - `golang.org/x/crypto/*`;
+  - `tls.Config` `MinVersion`/`MaxVersion` (never in comparisons), RC4/3DES `CipherSuites` and
+    `CurvePreferences`.
+
+  It also has 8 key rules for PEM keys of every common kind, `openssh-key-v1` and OpenSSH public
+  key lines. These report algorithm and size only, never key bytes. `go vet` and the Go test
+  suite gate the image build. CI runs the fixture tests in the pinned golang image.
+- **Rules are data:** `src/zagware_cbom/rules/python.json` and `tools/cryptoscan-go/rules.json`.
+  Every rule id has a positive test, enforced by a coverage guard in each suite.
+- **New classification rows:** ChaCha20, Salsa20, XSalsa20-Poly1305, Twofish, BLAKE2, PBKDF2,
+  HKDF, scrypt, Argon2, bcrypt and CSPRNG (inventory-only, or `weakened` by size); CAST5 and
+  RIPEMD-160 (deprecated); unsigned JWTs, `JWT-none` (broken). CycloneDX algorithm components now
+  carry `mode`.
+
+### Changed
+
+- **DSA is now `deprecated` (MEDIUM) at 2048 bits and above**, following FIPS 186-5, which
+  withdrew approval of DSA for new signatures. Below 2048 bits it stays `broken`.
+- **A CBOM finding's identity includes the cipher mode**, so `AES-256-GCM` and `AES-256-ECB` in one
+  file are two findings. Findings gain a `mode` field.
+- **Image:** `+3.3 MB` (the Go binary plus the `zagware_cbom` package at
+  `/usr/local/lib/zagware`, on `PYTHONPATH`). Grype finds no CVEs in the new binary, and
+  promote.yml's actionable set is unchanged from 3.6.0.
+- `java.security` inventory moved from Phase 2 to Phase 3 (JVM), where it belongs next to JCA
+  source detection.
+
 ## [3.6.0] — unreleased
 
 A fifth engine, **CBOM**: a cryptography inventory (CycloneDX 1.6 Cryptography Bill of

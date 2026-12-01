@@ -121,7 +121,7 @@ class TestNonRootUser:
                 s = l.strip()
                 if not s.upper().startswith("COPY"):
                     continue
-                if "--from=" in s or "scanner.py" in s:
+                if "--from=" in s or "scanner.py" in s or "src/" in s:
                     copy_lines.append(l)
         assert copy_lines, "expected COPY instructions for the bundled binaries in the runtime stages"
         for line in copy_lines:
@@ -181,3 +181,48 @@ class TestBaseImagePinnedByDigest:
             assert "${" in line, f"external FROM pins a digest inline instead of via an ARG: {line!r}"
         for line in self._external_from_lines():
             assert "@sha256:" in line, f"unresolved base pin: {line!r}"
+
+
+class TestCryptoscanGoBuild:
+    """zagware-cryptoscan-go is ours: built from tools/cryptoscan-go with the
+    pinned Go toolchain, gated on its own tests, and shipped next to the
+    Python detector package scanner.py imports."""
+
+    def test_build_stage_uses_the_pinned_toolchain(self):
+        stage = _stages().get("cryptoscanbuild")
+        assert stage, "no cryptoscanbuild stage"
+        assert stage[0].strip() == "FROM golang:${GO_VERSION}@${GO_DIGEST} AS cryptoscanbuild"
+
+    def test_vet_and_tests_gate_the_build(self):
+        text = "\n".join(_stages()["cryptoscanbuild"])
+        assert "COPY tools/cryptoscan-go/ ./" in text
+        assert "GOPROXY=off" in text, "stdlib-only module must build with no module proxy"
+        gate = text.index("RUN go vet ./... && go test ./...")
+        build = text.index("go build -trimpath")
+        assert gate < build
+        assert "CGO_ENABLED=0 go build -trimpath" in text
+        assert '-ldflags "-s -w -X main.version=${ZAGWARE_VERSION}"' in text
+
+    def test_version_comes_from_scanner_py(self):
+        """No second version literal to forget on release: the binary's
+        -version is scanner.py's __version__, checked after the build."""
+        text = "\n".join(_stages()["cryptoscanbuild"])
+        assert "COPY src/scanner.py /tmp/scanner.py" in text
+        assert "s/^__version__ = " in text
+        assert 'test "$(/out/zagware-cryptoscan-go -version)" = "${ZAGWARE_VERSION}"' in text
+        scanner = (REPO_ROOT / "src" / "scanner.py").read_text()
+        assert any(l.startswith('__version__ = "') and l.endswith('"') for l in scanner.splitlines())
+
+    def test_runtime_ships_binary_and_python_package(self):
+        runtime = [l.strip() for l in _runtime_stage_lines()]
+        assert ("COPY --from=cryptoscanbuild --chmod=755 /out/zagware-cryptoscan-go "
+                "/usr/local/bin/zagware-cryptoscan-go") in runtime
+        assert "COPY --chmod=755 src/zagware_cbom /usr/local/lib/zagware/zagware_cbom" in runtime
+        assert "ENV PYTHONPATH=/usr/local/lib/zagware" in runtime
+
+    def test_dockerignore_keeps_the_sources(self):
+        lines = [l.strip() for l in (REPO_ROOT / ".dockerignore").read_text().splitlines()]
+        for excluded in ("src", "src/", "tools", "tools/", "src/zagware_cbom", "tools/cryptoscan-go"):
+            assert excluded not in lines
+        # The package directory is copied whole; host bytecode must not ride along.
+        assert "**/__pycache__" in lines and "**/*.pyc" in lines

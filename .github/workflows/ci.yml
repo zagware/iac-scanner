@@ -81,6 +81,19 @@ jobs:
         # review runs against every PR and every tag push.
         run: .venv/bin/python -m pytest tests/ -q
 
+      - name: Go detector tests (zagware-cryptoscan-go)
+        # The image build runs these too, but its context excludes tests/, so
+        # only this step exercises the repo's CBOM fixtures
+        # (tests/fixtures/cbom/go-app). Same toolchain as the image: the
+        # golang tag and digest come from the Dockerfile's own ARGs. The repo
+        # is mounted read-only and GOPROXY=off -- the module is stdlib-only.
+        run: |
+          GO_VERSION=$(sed -n 's/^ARG GO_VERSION=//p' Dockerfile)
+          GO_DIGEST=$(sed -n 's/^ARG GO_DIGEST=//p' Dockerfile)
+          docker run --rm -v "$PWD:/repo:ro" -w /repo/tools/cryptoscan-go \
+            -e GOPROXY=off -e GOFLAGS=-buildvcs=false \
+            "golang:${GO_VERSION}@${GO_DIGEST}" sh -c 'go vet ./... && go test ./...'
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -96,11 +109,14 @@ jobs:
       - name: Verify scanner entrypoint
         run: |
           docker run --rm --entrypoint python3 zagware-scanner:ci-test -c "import py_compile; py_compile.compile('/usr/local/bin/zagware-scan', doraise=True); print('✓ scanner.py compiles in container')"
+          # scanner.py imports the Python CBOM detector lazily, so a missing
+          # package would only surface on a CBOM-enabled scan; prove it here.
+          docker run --rm --entrypoint python3 zagware-scanner:ci-test -c "import zagware_cbom.python_detector; print('✓ zagware_cbom.python_detector imports in container')"
 
       - name: Verify binaries exist
         run: |
           docker run --rm --entrypoint sh zagware-scanner:ci-test -c '
-            for bin in /usr/local/bin/kics /usr/bin/syft /usr/bin/grype /usr/local/bin/betterleaks /usr/local/bin/osv-scanner /usr/local/bin/cbomkit-theia; do
+            for bin in /usr/local/bin/kics /usr/bin/syft /usr/bin/grype /usr/local/bin/betterleaks /usr/local/bin/osv-scanner /usr/local/bin/cbomkit-theia /usr/local/bin/zagware-cryptoscan-go; do
               if [ ! -x "$bin" ]; then echo "ERROR: $bin not found"; exit 1; fi
               echo "✓ $bin"
             done
@@ -114,10 +130,11 @@ jobs:
       - name: Smoke test — run each engine against a real, known-bad fixture
         # SUP-14: existence + py_compile catch neither a broken/non-functional
         # binary (wrong arch, missing shared lib, corrupt download) nor an
-        # empty KICS query tree, and prove nothing about whether the five
+        # empty KICS query tree, and prove nothing about whether the
         # engines actually produce findings. This step invokes each engine
         # with the EXACT flags src/scanner.py itself uses (run_scan(),
-        # _run_syft(), _run_grype(), run_secrets_scan(), the CBOM engine) against fixtures each
+        # _run_syft(), _run_grype(), run_secrets_scan(), _run_theia(),
+        # _run_go_detector()) against fixtures each
         # engine is guaranteed to flag, and fails the build if any of them
         # comes back empty.
         run: |
@@ -129,6 +146,7 @@ jobs:
             grype version
             betterleaks version
             cbomkit-theia --help >/dev/null
+            zagware-cryptoscan-go -version
 
             QCOUNT=$(ls /opt/iac-rules/assets/queries | wc -l)
             echo "KICS query platforms: $QCOUNT"
@@ -194,7 +212,17 @@ jobs:
             echo "CBOMkit-theia components: $CBOMCOUNT"
             if [ "$CBOMCOUNT" -lt 1 ]; then echo "ERROR: cbomkit-theia found 0 components against a fixture with an RSA-1024/SHA-1 certificate"; exit 1; fi
 
-            echo "✓ All five engines executed and produced real findings against known-bad fixtures"
+            echo "--- zagware-cryptoscan-go (Go source CBOM) ---"
+            # Same invocation as scanner.py _run_go_detector(): cwd is the
+            # tree, -root is ".". md5.New() is rule ZCB-GO-0001.
+            mkdir -p /tmp/gocbom
+            printf "package main\n\nimport \"crypto/md5\"\n\nfunc main() { _ = md5.New() }\n" > /tmp/gocbom/main.go
+            (cd /tmp/gocbom && zagware-cryptoscan-go -root .) > /tmp/out/cryptoscan-go.json
+            GOCOUNT=$(python3 -c "import json; print(sum(1 for d in json.load(open(\"/tmp/out/cryptoscan-go.json\")) if d[\"rule_id\"] == \"ZCB-GO-0001\"))")
+            echo "zagware-cryptoscan-go MD5 detections: $GOCOUNT"
+            if [ "$GOCOUNT" -lt 1 ]; then echo "ERROR: zagware-cryptoscan-go found 0 detections against a Go file calling md5.New()"; exit 1; fi
+
+            echo "✓ Every engine executed and produced real findings against known-bad fixtures"
           '
 
       - name: Build reachability image (no push)

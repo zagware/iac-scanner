@@ -85,6 +85,7 @@ def default_scanner(reload_scanner):
         ZAGWARE_CBOM_POLICY=None,
         ZAGWARE_CBOM_TIMEOUT=None,
         _ZAGWARE_THEIA_BIN=None,
+        _ZAGWARE_CRYPTOSCAN_GO_BIN=None,
     )
 
 
@@ -174,9 +175,15 @@ class FakeTheia:
             encoding="utf-8",
         )
         self.bin.chmod(0o755)
+        # These tests exercise theia, so the Go detector (a real binary only
+        # in the image) is replaced with one that reports nothing. Pass
+        # _ZAGWARE_CRYPTOSCAN_GO_BIN to override.
+        go_bin = self.dir / "zagware-cryptoscan-go"
+        go_bin.write_text("#!/bin/sh\nprintf '[]'\n", encoding="utf-8")
+        go_bin.chmod(0o755)
         defaults = {"ZAGWARE_CBOM_FAIL_ON": None, "ZAGWARE_CBOM_POLICY": None,
                     "ZAGWARE_CBOM_TIMEOUT": None, "ZAGWARE_EXCLUDE_PATHS": None,
-                    "ZAGWARE_MIN_SEVERITY": None}
+                    "ZAGWARE_MIN_SEVERITY": None, "_ZAGWARE_CRYPTOSCAN_GO_BIN": str(go_bin)}
         return self._reload(**{**defaults, "ZAGWARE_CBOM_ENABLED": "true",
                                "_ZAGWARE_THEIA_BIN": str(self.bin), **env})
 

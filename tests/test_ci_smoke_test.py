@@ -51,8 +51,29 @@ class TestBinaryExistenceCheckIncludesBetterleaks:
     def test_all_bundled_engines_are_checked(self):
         run = _step("Verify binaries exist")["run"]
         for path in ("/usr/local/bin/kics", "/usr/bin/syft", "/usr/bin/grype",
-                      "/usr/local/bin/betterleaks", "/usr/local/bin/cbomkit-theia"):
+                      "/usr/local/bin/betterleaks", "/usr/local/bin/cbomkit-theia",
+                      "/usr/local/bin/zagware-cryptoscan-go"):
             assert path in run, f"{path} missing from the binary existence check"
+
+    def test_python_cbom_package_is_importable_in_the_image(self):
+        """scanner.py imports zagware_cbom lazily, so only a CBOM-enabled scan
+        would notice it missing from the image (or from PYTHONPATH)."""
+        run = _step("Verify scanner entrypoint")["run"]
+        assert "import zagware_cbom.python_detector" in run
+
+
+class TestGoDetectorTestsRunInCi:
+    def test_go_tests_run_with_the_image_toolchain(self):
+        """The image build runs `go test` too, but without tests/ in its
+        context; this step is the one that sees tests/fixtures/cbom/go-app.
+        It must use the Dockerfile's pinned golang tag and digest, not a
+        second, unpinned toolchain."""
+        run = _step("Go detector tests (zagware-cryptoscan-go)")["run"]
+        assert "sed -n 's/^ARG GO_VERSION=//p' Dockerfile" in run
+        assert "sed -n 's/^ARG GO_DIGEST=//p' Dockerfile" in run
+        assert '"golang:${GO_VERSION}@${GO_DIGEST}"' in run
+        assert "-w /repo/tools/cryptoscan-go" in run
+        assert "go vet ./... && go test ./..." in run
 
 
 class TestSmokeTestExercisesRealEngines:
@@ -65,7 +86,7 @@ class TestSmokeTestExercisesRealEngines:
     def test_every_engine_version_is_checked(self):
         run = _step("Smoke test — run each engine against a real, known-bad fixture")["run"]
         for cmd in ("kics version", "syft version", "grype version", "betterleaks version",
-                    "cbomkit-theia --help"):
+                    "cbomkit-theia --help", "zagware-cryptoscan-go -version"):
             assert cmd in run
 
     def test_kics_query_tree_emptiness_is_guarded(self):
@@ -91,6 +112,17 @@ class TestSmokeTestExercisesRealEngines:
         assert "Grype found 0 vulnerabilities" in run
         assert "betterleaks found 0 secrets" in run
         assert "cbomkit-theia found 0 components" in run
+        assert "zagware-cryptoscan-go found 0 detections" in run
+
+    def test_go_detector_invocation_matches_scanner(self):
+        """_run_go_detector() runs `-root .` with cwd set to the tree; the
+        smoke test must do the same, and assert on the md5.New() rule."""
+        scanner_src = (REPO_ROOT / "src" / "scanner.py").read_text()
+        run = _step("Smoke test — run each engine against a real, known-bad fixture")["run"]
+        assert 'cmd = [_CRYPTOSCAN_GO_BIN, "-root", "."]' in scanner_src
+        assert "(cd /tmp/gocbom && zagware-cryptoscan-go -root .)" in run
+        assert "md5.New()" in run
+        assert 'd[\\"rule_id\\"] == \\"ZCB-GO-0001\\"' in run
 
     def test_theia_invocation_matches_the_cbom_contract(self):
         """Same rule as KICS: exercise the exact flags scanner.py passes."""
