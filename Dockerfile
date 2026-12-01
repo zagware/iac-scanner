@@ -116,6 +116,72 @@ RUN CGO_ENABLED=0 go build -trimpath \
 RUN mkdir -p /out/iac-rules/assets \
     && cp -r assets/queries assets/libraries /out/iac-rules/assets/
 
+# ── CBOMkit-theia: built from source at a pinned commit, not downloaded ───────
+# Cryptographic asset inventory (CBOM) of certificates and OpenSSL config,
+# Apache-2.0 (PQCA, Linux Foundation; originally IBM Research). Built exactly
+# like KICS above, for the same reasons: a content-addressed commit trusts no
+# release pipeline, and publish.yml's SUP-15 step proves the commit is what
+# refs/tags/${THEIA_VERSION} resolves to. v1.1.2's go.mod declares go 1.26.1,
+# so the shared GO_VERSION toolchain above builds it -- no second toolchain.
+FROM golang:${GO_VERSION}@${GO_DIGEST} AS theiabuild
+
+ARG THEIA_VERSION=v1.1.2
+ARG THEIA_COMMIT=dcd95ac86d1cbe6e867ff3ee059b9ef77bac6a59
+
+WORKDIR /src
+# Fetch the commit directly rather than cloning a branch: content-addressed, so
+# immune to tag rewrites and force-pushes.
+RUN git init -q . \
+    && git remote add origin https://github.com/cbomkit/cbomkit-theia.git \
+    && git fetch --depth=1 --quiet origin ${THEIA_COMMIT} \
+    && git checkout --quiet ${THEIA_COMMIT}
+
+# Vendored-module overrides. We compile theia, so a fixed module release is a
+# remedy we can apply ourselves -- tool-currency/promote attribute every
+# `cbomkit-theia` finding to us for exactly that reason. Measured effect
+# (govulncheck -mode binary, docs/specs/cbom-spike.md §1.2): 57 findings as
+# pinned -> 1 (GO-2026-6859, net/http stdlib, fixed in go1.26.11; it affects
+# kics and govulncheck equally and goes away with the next GO_VERSION bump).
+#   golang.org/x/crypto              -> v0.59.0  17 advisories
+#   golang.org/x/net                 -> v0.62.0  15 advisories
+#   containerd/containerd/v2         -> v2.4.2   11 advisories
+#   google.golang.org/grpc           -> v1.85.0   4 advisories
+#   go.opentelemetry.io/otel(/trace) -> v1.47.0   3 advisories
+#   golang.org/x/text                -> v0.44.0   2 advisories
+#   klauspost/compress               -> v1.20.2   2 advisories
+#   moby/sys/user                    -> v0.5.1    1 advisory
+#   andybalholm/brotli               -> v1.2.7    1 advisory
+#   moby/go-archive                  -> v0.3.0    GHSA-hfg8-hc9c-6c3h (High). govulncheck
+#                                                 misses it but Grype does not, and it was
+#                                                 the one actionable finding promote.yml's
+#                                                 gate attributed to cbomkit-theia
+# Most of this surface (containerd, grpc, otel, moby) is vendored for theia's
+# `image` subcommand, which scanner.py never calls; compiling it out would mean
+# forking, so the override list is the price. `go mod tidy` afterwards is
+# required: the containerd bump pulls in containerd/log/otel, whose go.sum
+# entry is otherwise missing. Both verify every module against sum.golang.org.
+# The bumps raise the go directive to 1.26.6, still within GO_VERSION. Drop
+# each override once the pinned theia release carries an equal or newer version.
+RUN go get \
+        golang.org/x/net@v0.62.0 \
+        golang.org/x/crypto@v0.59.0 \
+        golang.org/x/text@v0.44.0 \
+        google.golang.org/grpc@v1.85.0 \
+        github.com/containerd/containerd/v2@v2.4.2 \
+        github.com/klauspost/compress@v1.20.2 \
+        github.com/andybalholm/brotli@v1.2.7 \
+        go.opentelemetry.io/otel@v1.47.0 \
+        go.opentelemetry.io/otel/trace@v1.47.0 \
+        github.com/moby/sys/user@v0.5.1 \
+        github.com/moby/go-archive@v0.3.0 \
+    && go mod tidy
+
+# Static, reproducible build -- same flags and rationale as KICS above.
+RUN CGO_ENABLED=0 go build -trimpath \
+        -ldflags "-s -w -X github.com/cbomkit/cbomkit-theia/scanner.Version=${THEIA_VERSION}" \
+        -o /out/cbomkit-theia . \
+    && /out/cbomkit-theia --help >/dev/null
+
 # ── Download/verify stage: Syft, Grype, Betterleaks ───────────────────────────
 # curl and dpkg are only needed here; the runtime image has neither.
 FROM debian:bookworm-slim@${DEBIAN_DIGEST} AS builder
@@ -222,9 +288,9 @@ RUN apk upgrade --no-cache \
 
 # ── Non-root runtime user ──────────────────────────────────────────────────────
 # This image clones and scans untrusted pull-request content (scanner.py's
-# clone_branch()) and runs five third-party binaries -- kics, syft, grype,
-# betterleaks, osv-scanner -- directly over attacker-authored input
-# (Terraform/YAML, lockfiles, arbitrary repo blobs). A parser bug in any of
+# clone_branch()) and runs six third-party binaries -- kics, syft, grype,
+# betterleaks, osv-scanner, cbomkit-theia -- directly over attacker-authored input
+# (Terraform/YAML, lockfiles, certificates, arbitrary repo blobs). A parser bug in any of
 # them must degrade to an unprivileged crash, not root-in-container. See
 # SUP-06.
 # busybox addgroup/adduser, not shadow's groupadd/useradd: they are already in
@@ -250,13 +316,15 @@ COPY --from=builder   --chmod=755 /tmp/betterleaks /usr/local/bin/betterleaks
 # osv-scanner ships in BOTH images (advisory matching in core; call analysis in
 # the reachability variant, where a Go toolchain is present).
 COPY --from=builder   --chmod=755 /tmp/osv-scanner /usr/local/bin/osv-scanner
+# CBOM engine; only runs when ZAGWARE_CBOM_ENABLED=true.
+COPY --from=theiabuild --chmod=755 /out/cbomkit-theia /usr/local/bin/cbomkit-theia
 
 # ── Zagware scanner entrypoint ────────────────────────────────────────────────
 COPY --chmod=755 src/scanner.py /usr/local/bin/zagware-scan
 
 # ── OCI labels — links package to repo; GHCR inherits repo visibility ─────────
 LABEL org.opencontainers.image.source="https://github.com/zagware/zagware-scanner"
-LABEL org.opencontainers.image.description="Zagware Security Scanner — IaC (KICS) + SCA (Grype) + Secrets (betterleaks) for CI pipelines"
+LABEL org.opencontainers.image.description="Zagware Security Scanner — IaC (KICS) + SCA (Grype) + Secrets (betterleaks) + CBOM (CBOMkit-theia, beta) for CI pipelines"
 LABEL org.opencontainers.image.licenses="Apache-2.0 AND MIT"
 
 ENV ZAGWARE_QUERIES_PATH=/opt/iac-rules/assets/queries

@@ -57,6 +57,21 @@ govulncheck
   Role:      Go reachability analysis. Present ONLY in the :reachability
              image, not in the default core image.
 
+CBOMkit-theia
+  Vendor:    PQCA (Linux Foundation); originally IBM Research
+  License:   Apache-2.0
+  Source:    https://github.com/cbomkit/cbomkit-theia
+  Version:   v1.1.2 (built from source)
+  Built from: cbomkit/cbomkit-theia at commit dcd95ac86d1cbe6e867ff3ee059b9ef77bac6a59
+               (the commit the v1.1.2 tag points to)
+  Modules:   golang.org/x/net, x/crypto, x/text, grpc, containerd/v2,
+             klauspost/compress, andybalholm/brotli, otel, moby/sys/user and
+             moby/go-archive
+             are raised above the commit's go.mod to patched releases at
+             build time (see the CBOMkit-theia stage in Dockerfile)
+  Role:      Cryptographic asset inventory (CBOM) of certificates and OpenSSL
+             configuration; runs only when ZAGWARE_CBOM_ENABLED=true.
+
 --------------------------------------------------------------------------------
 
 The runtime image is built on `cgr.dev/chainguard/wolfi-base` (pinned by

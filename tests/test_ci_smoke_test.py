@@ -48,10 +48,10 @@ class TestBinaryExistenceCheckIncludesBetterleaks:
         run = _step("Verify binaries exist")["run"]
         assert "/usr/local/bin/betterleaks" in run
 
-    def test_all_four_engines_are_checked(self):
+    def test_all_bundled_engines_are_checked(self):
         run = _step("Verify binaries exist")["run"]
         for path in ("/usr/local/bin/kics", "/usr/bin/syft", "/usr/bin/grype",
-                      "/usr/local/bin/betterleaks"):
+                      "/usr/local/bin/betterleaks", "/usr/local/bin/cbomkit-theia"):
             assert path in run, f"{path} missing from the binary existence check"
 
 
@@ -64,7 +64,8 @@ class TestSmokeTestExercisesRealEngines:
 
     def test_every_engine_version_is_checked(self):
         run = _step("Smoke test — run each engine against a real, known-bad fixture")["run"]
-        for cmd in ("kics version", "syft version", "grype version", "betterleaks version"):
+        for cmd in ("kics version", "syft version", "grype version", "betterleaks version",
+                    "cbomkit-theia --help"):
             assert cmd in run
 
     def test_kics_query_tree_emptiness_is_guarded(self):
@@ -89,6 +90,22 @@ class TestSmokeTestExercisesRealEngines:
         assert "Syft found 0 packages" in run
         assert "Grype found 0 vulnerabilities" in run
         assert "betterleaks found 0 secrets" in run
+        assert "cbomkit-theia found 0 components" in run
+
+    def test_theia_invocation_matches_the_cbom_contract(self):
+        """Same rule as KICS: exercise the exact flags scanner.py passes."""
+        run = _step("Smoke test — run each engine against a real, known-bad fixture")["run"]
+        assert "cbomkit-theia dir . -p certificates,opensslconf \\" in run
+        assert "problematicca" not in run
+        assert "--config /tmp/out/theia_smoke.yaml --log-level warn" in run
+
+    def test_theia_fixture_is_the_repo_certificate(self):
+        """The step runs with no repo mount, so the certificate is inlined;
+        it must stay byte-identical to the checked-in fixture."""
+        run = _step("Smoke test — run each engine against a real, known-bad fixture")["run"]
+        cert = (REPO_ROOT / "tests/fixtures/cbom/certs-and-config/"
+                "legacy-rsa1024-sha1-cert.crt").read_text()
+        assert cert.replace("\n", "\\n") in run
 
     def test_fixtures_are_written_before_they_are_scanned(self):
         run = _step("Smoke test — run each engine against a real, known-bad fixture")["run"]

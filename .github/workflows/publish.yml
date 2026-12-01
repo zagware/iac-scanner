@@ -335,6 +335,59 @@ jobs:
           echo "✓ KICS_RULES_COMMIT ${KICS_RULES_COMMIT} is the commit behind Checkmarx/kics v${KICS_VERSION}"
           echo "  (commit pin + release-tag provenance only -- upstream release commits are unsigned, so this is not signature verification)"
 
+      # Same SUP-15 provenance check for CBOMkit-theia, which the Dockerfile
+      # also builds from a content-addressed commit: THEIA_COMMIT must still
+      # be the object refs/tags/${THEIA_VERSION} resolves to. The canonical
+      # repo is cbomkit/cbomkit-theia -- PQCA/cbomkit-theia 301-redirects, and
+      # `curl --fail` without -L fails on the redirect, so the old name must
+      # not be used here. v1.1.2 is a lightweight tag (the ref object is the
+      # commit), but an annotated tag is peeled exactly as for KICS.
+      - name: Verify pinned CBOMkit-theia commit matches the release tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -z "$THEIA_COMMIT" ] || [ -z "$THEIA_VERSION" ]; then
+            echo "::error::THEIA_COMMIT / THEIA_VERSION were not exported from the Dockerfile ARGs -- the theia pin cannot be verified. See SUP-15."
+            exit 1
+          fi
+
+          REF_JSON=$(curl -sS --fail \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/cbomkit/cbomkit-theia/git/ref/tags/${THEIA_VERSION}") || REF_JSON=""
+
+          if [ -z "$REF_JSON" ]; then
+            echo "::error::Could not resolve refs/tags/${THEIA_VERSION} in cbomkit/cbomkit-theia -- failing closed rather than building against an unverified pin. See SUP-15."
+            exit 1
+          fi
+
+          REF_TYPE=$(printf '%s' "$REF_JSON" | jq -r '.object.type // ""')
+          REF_SHA=$(printf '%s' "$REF_JSON" | jq -r '.object.sha // ""')
+
+          # An annotated tag points at a tag object, not the commit -- deref it.
+          if [ "$REF_TYPE" = "tag" ]; then
+            REF_SHA=$(curl -sS --fail \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "https://api.github.com/repos/cbomkit/cbomkit-theia/git/tags/${REF_SHA}" \
+              | jq -r '.object.sha // ""') || REF_SHA=""
+          fi
+
+          if [ -z "$REF_SHA" ]; then
+            echo "::error::Could not read the commit SHA behind cbomkit/cbomkit-theia tag ${THEIA_VERSION}. See SUP-15."
+            exit 1
+          fi
+
+          if [ "$REF_SHA" != "$THEIA_COMMIT" ]; then
+            echo "::error::Dockerfile THEIA_COMMIT ($THEIA_COMMIT) is NOT the commit cbomkit/cbomkit-theia ${THEIA_VERSION} points to ($REF_SHA). Either the pin and the version disagree, or the upstream tag moved. See SUP-15."
+            exit 1
+          fi
+
+          echo "✓ THEIA_COMMIT ${THEIA_COMMIT} is the commit behind cbomkit/cbomkit-theia ${THEIA_VERSION}"
+          echo "  (commit pin + release-tag provenance only -- not signature verification)"
+
       # ── Build ─────────────────────────────────────────────────────────────────
 
       # sbom: true and provenance: true require the docker-container buildx driver
@@ -425,7 +478,7 @@ jobs:
           # build OF that release.
           labels: |
             org.opencontainers.image.title=Zagware Security Scanner
-            org.opencontainers.image.description=IaC (KICS) + SCA (Grype) + Secrets (Betterleaks) security scanner for CI pipelines
+            org.opencontainers.image.description=IaC (KICS) + SCA (Grype) + Secrets (Betterleaks) + CBOM (CBOMkit-theia, beta) security scanner for CI pipelines
             org.opencontainers.image.vendor=Zagware Ltd
             org.opencontainers.image.licenses=Apache-2.0 AND MIT
             org.opencontainers.image.source=https://github.com/zagware/zagware-scanner

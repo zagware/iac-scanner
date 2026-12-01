@@ -38,9 +38,9 @@ class TestNoticeFile:
     def test_notice_file_exists(self):
         assert (REPO_ROOT / "NOTICE").exists()
 
-    def test_notice_lists_all_four_bundled_components(self):
+    def test_notice_lists_all_bundled_components(self):
         text = (REPO_ROOT / "NOTICE").read_text()
-        for name in ("KICS", "Syft", "Grype", "betterleaks"):
+        for name in ("KICS", "Syft", "Grype", "betterleaks", "CBOMkit-theia"):
             assert name in text, f"NOTICE is missing {name}"
 
     def test_notice_gives_vendor_license_and_version_per_component(self):
@@ -48,6 +48,8 @@ class TestNoticeFile:
         assert "Checkmarx" in text and "Apache-2.0" in text
         assert "Anchore" in text
         assert "MIT" in text  # betterleaks -- the one non-Apache-2.0 component
+        assert "PQCA (Linux Foundation); originally IBM Research" in text
+        assert "https://github.com/cbomkit/cbomkit-theia" in text
         # Versions are asserted against the Dockerfile in
         # test_notice_versions_match_dockerfile_pins rather than hardcoded
         # here. Hardcoding meant every bump broke two tests for no added
@@ -82,3 +84,5 @@ class TestNoticeFile:
         assert arg("GRYPE_VERSION") in notice
         assert arg("BETTERLEAKS_VERSION") in notice
         assert arg("KICS_RULES_COMMIT") in notice
+        assert arg("THEIA_VERSION") in notice
+        assert arg("THEIA_COMMIT") in notice

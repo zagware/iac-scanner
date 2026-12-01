@@ -100,7 +100,7 @@ jobs:
       - name: Verify binaries exist
         run: |
           docker run --rm --entrypoint sh zagware-scanner:ci-test -c '
-            for bin in /usr/local/bin/kics /usr/bin/syft /usr/bin/grype /usr/local/bin/betterleaks /usr/local/bin/osv-scanner; do
+            for bin in /usr/local/bin/kics /usr/bin/syft /usr/bin/grype /usr/local/bin/betterleaks /usr/local/bin/osv-scanner /usr/local/bin/cbomkit-theia; do
               if [ ! -x "$bin" ]; then echo "ERROR: $bin not found"; exit 1; fi
               echo "✓ $bin"
             done
@@ -114,10 +114,10 @@ jobs:
       - name: Smoke test — run each engine against a real, known-bad fixture
         # SUP-14: existence + py_compile catch neither a broken/non-functional
         # binary (wrong arch, missing shared lib, corrupt download) nor an
-        # empty KICS query tree, and prove nothing about whether the four
+        # empty KICS query tree, and prove nothing about whether the five
         # engines actually produce findings. This step invokes each engine
         # with the EXACT flags src/scanner.py itself uses (run_scan(),
-        # _run_syft(), _run_grype(), run_secrets_scan()) against fixtures each
+        # _run_syft(), _run_grype(), run_secrets_scan(), the CBOM engine) against fixtures each
         # engine is guaranteed to flag, and fails the build if any of them
         # comes back empty.
         run: |
@@ -128,6 +128,7 @@ jobs:
             syft version
             grype version
             betterleaks version
+            cbomkit-theia --help >/dev/null
 
             QCOUNT=$(ls /opt/iac-rules/assets/queries | wc -l)
             echo "KICS query platforms: $QCOUNT"
@@ -180,7 +181,20 @@ jobs:
             echo "betterleaks findings: $SECRETCOUNT"
             if [ "$SECRETCOUNT" -lt 1 ]; then echo "ERROR: betterleaks found 0 secrets against a fixture with a PEM private-key block"; exit 1; fi
 
-            echo "✓ All four engines executed and produced real findings against known-bad fixtures"
+            echo "--- CBOMkit-theia (CBOM inventory) ---"
+            # Real CBOM asset: an RSA-1024 / SHA-1 certificate (bytes of
+            # tests/fixtures/cbom/certs-and-config/legacy-rsa1024-sha1-cert.crt).
+            # theia always exits 0, so emptiness is the only failure signal.
+            mkdir -p /tmp/cbom
+            printf -- "-----BEGIN CERTIFICATE-----\nMIICGTCCAYKgAwIBAgIUBG1n7TBwqpQR7l58Knj3NppI4QUwDQYJKoZIhvcNAQEF\nBQAwLjEsMCoGA1UEAwwjZml4dHVyZS1yc2ExMDI0LWxlZ2FjeS56YWd3YXJlLnRl\nc3QwIBcNMjYxMjAxMTE1OTM3WhgPMjEyNjExMDcxMTU5MzdaMC4xLDAqBgNVBAMM\nI2ZpeHR1cmUtcnNhMTAyNC1sZWdhY3kuemFnd2FyZS50ZXN0MIGfMA0GCSqGSIb3\nDQEBAQUAA4GNADCBiQKBgQDbn5/Xbqho+NRwybTE3h5r1VWd+V/Jb2NfsVPMplLf\nARFNyPJDZmjOsCagQfXSwItj5clvwQkwZckV4ew/H9rPzEt+Cf4/rC8Q7Ak7d7cT\nNSjfMQnyk/N0NMj20Tpkui5+Phtr4Q0Pw0Mjyjvm6Kj4vQrAwvQSBqSwJxnoLBd0\nBwIDAQABozIwMDAdBgNVHQ4EFgQUSuvwcpYGv2fXY+CJdLkVACc3Q8UwDwYDVR0T\nAQH/BAUwAwEB/zANBgkqhkiG9w0BAQUFAAOBgQCLEQ/hpkmvB7rRhlypD75bU2YT\n4UCet4kqeh1fANcUiI64kjClX7evkdIUrqxeX0Ahew7rXLD2qMgtHRObK0XbHYjp\novhUEVwQZUYQdu/3k0ZJqPk47HTuczwt5oscmE63lOpwErdNB3luf7FJUF9C5Lr7\ncETWPyl9QzW7ebDqlA==\n-----END CERTIFICATE-----\n" > /tmp/cbom/legacy.crt
+            printf "plugins:\n  - certificates\n  - opensslconf\nignore: []\nlog_level: warn\n" > /tmp/out/theia_smoke.yaml
+            (cd /tmp/cbom && cbomkit-theia dir . -p certificates,opensslconf \
+              --config /tmp/out/theia_smoke.yaml --log-level warn) > /tmp/out/cbom.json
+            CBOMCOUNT=$(python3 -c "import json; print(len(json.load(open(\"/tmp/out/cbom.json\")).get(\"components\") or []))")
+            echo "CBOMkit-theia components: $CBOMCOUNT"
+            if [ "$CBOMCOUNT" -lt 1 ]; then echo "ERROR: cbomkit-theia found 0 components against a fixture with an RSA-1024/SHA-1 certificate"; exit 1; fi
+
+            echo "✓ All five engines executed and produced real findings against known-bad fixtures"
           '
 
       - name: Build reachability image (no push)
