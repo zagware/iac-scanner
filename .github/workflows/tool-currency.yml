@@ -80,8 +80,11 @@ jobs:
           #   source  GitHub release we compile ourselves (see the escalation
           #           rule in the issue step)
           #   gomod   Go module we `go install`, looked up on proxy.golang.org
-          # KICS is compared by tag even though we build it from source: the
-          # question "is there a newer KICS" is unchanged by how we obtain it.
+          # KICS and CBOMkit-theia are compared by tag even though we build
+          # them from source: the question "is there a newer release" is
+          # unchanged by how we obtain it. Both are `source`, so a fixable CVE
+          # in their vendored modules is reported as ours (module override or
+          # toolchain bump), never as an escalation.
           #
           # osv-scanner belongs here for the same reason as the rest -- it is a
           # pinned third-party binary in BOTH published images -- and it was
@@ -95,6 +98,7 @@ jobs:
           # the authority for a module.
           TOOLS=$(cat <<EOF
           Checkmarx/kics|v${KICS_VERSION}|KICS|source
+          cbomkit/cbomkit-theia|${THEIA_VERSION}|CBOMkit-theia|source
           anchore/syft|${SYFT_VERSION}|Syft|binary
           anchore/grype|${GRYPE_VERSION}|Grype|binary
           betterleaks/betterleaks|v${BETTERLEAKS_VERSION}|betterleaks|binary
@@ -277,7 +281,7 @@ jobs:
           echo "Base image pins:"
           check "Wolfi (runtime)"                "cgr.dev"              "chainguard/wolfi-base" "$WOLFI_DIGEST"
           check "Debian (builder)"               "registry-1.docker.io" "library/debian"        "$DEBIAN_DIGEST"
-          check "Go ${GO_VERSION} (kics build)"  "registry-1.docker.io" "library/golang"        "$GO_DIGEST"
+          check "Go ${GO_VERSION} (kics/theia build)" "registry-1.docker.io" "library/golang"   "$GO_DIGEST"
 
       - name: Open or update the currency issue
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -295,7 +299,8 @@ jobs:
             const binaryOf = { KICS: 'kics', Syft: 'syft', Grype: 'grype',
                                betterleaks: 'betterleaks',
                                'osv-scanner': 'osv-scanner',
-                               govulncheck: 'govulncheck' };
+                               govulncheck: 'govulncheck',
+                               'CBOMkit-theia': 'cbomkit-theia' };
 
             const rows = [], escalations = [], behind = [], ours = [];
             for (const t of tools) {

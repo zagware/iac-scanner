@@ -10,6 +10,61 @@ Versions are published as container tags — see the
 
 ## [Unreleased]
 
+## [3.6.0] — unreleased
+
+A fifth engine, **CBOM**: a cryptography inventory (CycloneDX 1.6 Cryptography Bill of
+Materials) for each branch, with net-new risky cryptography reported in the PR comment. It is an
+**opt-in beta**. With `ZAGWARE_CBOM_ENABLED` unset, the comment, artifacts, summary and exit code
+are unchanged, apart from the version string. Design: `docs/specs/cbom.md`; measurements behind
+every choice below: `docs/specs/cbom-spike.md`.
+
+### Added
+
+- **CBOM engine (`ZAGWARE_CBOM_ENABLED=true`).** [CBOMkit-theia](https://github.com/cbomkit/cbomkit-theia)
+  inventories X.509 certificates and `openssl.cnf` in both branches. Every asset is classified
+  by classical status (broken / deprecated / acceptable) and quantum status (vulnerable /
+  weakened / resistant), and gets a severity from those (broken HIGH, deprecated MEDIUM,
+  quantum-vulnerable LOW, weakened INFO). The comment gains a "🔐 Zagware CBOM" section that
+  lists only what the PR adds. Findings diff by fingerprint, suppress with
+  `/zagware suppress` or `.zagware/suppressions.yaml`, honour `ZAGWARE_MIN_SEVERITY`, and upload to
+  `/api/v1/cbom/upload` (a platform without that endpoint returns 404, which is logged quietly).
+  Phase 1 does not yet cover source code, standalone key files or `java.security`.
+- **`ZAGWARE_CBOM_FAIL_ON`** (`none` | `broken` | `vulnerable`). CBOM findings **never** count
+  toward `ZAGWARE_FAIL_ON_NEW` in the beta. This is the only way they block a merge.
+  `ZAGWARE_CBOM_POLICY` (only `default` so far) and `ZAGWARE_CBOM_TIMEOUT` (300 s) complete the
+  configuration. An invalid gate or policy value stops the run rather than leaving the gate open.
+- **Three artifacts when CBOM runs:** `cbom-base.cdx.json` and `cbom-head.cdx.json` (the full
+  CycloneDX inventories) and `cbom-new.json` (net-new findings with `similarity_id`). `summary.json`
+  gains CBOM counts. Local scans gain `engines/counts/findings.cbom`, `cbom.json` and
+  `cbom.cdx.json`. Telemetry gains `cbom_scanned` and a bucketed `cbom_new_findings_bucket`.
+
+### Security
+
+- **No key material leaves the engine.** Theia's output embeds public-key bytes. The scanner reads
+  it through an allow-list and rebuilds the CycloneDX document from normalised findings, so no
+  key bytes reach the comment, artifacts, platform or telemetry. Theia's console output is never
+  logged, because upstream warns it can print scanned file contents.
+- **A pull request cannot narrow its own CBOM scan.** Theia unconditionally honours a
+  `.cbomkitignore` in the scanned root, so a PR adding `**` there would have hidden all of its
+  crypto. The scanner deletes that file from its own clones, and symlinks escaping the repository,
+  which theia follows. The CBOM scan runs after every other engine, so no other engine sees the
+  difference.
+- **Theia exits 0 even when its scan fails**, so an empty or unparseable output is treated as a
+  scanner failure (exit 1), never as "no cryptography found".
+
+### Changed
+
+- **New binary in both images: `cbomkit-theia` v1.1.2**, built from source at the commit its tag
+  resolves to (publish.yml verifies this, fail-closed). Upstream publishes no binaries. Eleven
+  vendored modules are raised at build time. That takes govulncheck from 57 findings to 1, and the
+  `moby/go-archive` raise (GHSA-hfg8-hc9c-6c3h) clears the one High that Grype found and govulncheck
+  did not. The one left, GO-2026-6859 (`net/http`, Medium, fixed in go1.26.11), comes from
+  `GO_VERSION` and is shared with KICS and govulncheck. Run against the built image, promote.yml's
+  own gate logic gives **0 critical/high attributed to `cbomkit-theia`**. The gate's 5 actionable
+  findings are the same 5 as 3.5.0's: `kics` GO-2026-6865 and Wolfi glibc CVE-2026-84243. The image
+  grows by **27.9 MB** (the theia layer), and the core image is now ~512 MB. tool-currency.yml
+  watches the new pin and attributes its CVEs to us, like KICS.
+
 ## [3.5.0] — 2026-11-04
 
 Every bundled vendor binary moved to its current release, three vulnerable

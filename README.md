@@ -10,7 +10,7 @@ Zagware Scanner runs on every pull request and posts a focused comment showing o
 findings *introduced by that PR* — not the hundreds that may already exist in the codebase.
 Your team sees exactly what they need to act on, nothing more.
 
-Four scan engines, one container:
+Five scan engines, one container:
 
 | Engine | What it scans | Detects |
 |---|---|---|
@@ -18,6 +18,7 @@ Four scan engines, one container:
 | **[Syft](https://github.com/anchore/syft)** (Anchore, Apache 2.0) | Package manifests and lockfiles — generates the SBOM Grype scans | Software Bill of Materials (SPDX) |
 | **[Grype](https://github.com/anchore/grype)** (Anchore, Apache 2.0) | Package manifests and lockfiles (npm, pip, Go, Maven, Gem…) | CVEs, GHSA advisories — with CVSS, EPSS, and KEV catalog status |
 | **[betterleaks](https://github.com/betterleaks/betterleaks)** (betterleaks, MIT) | Filesystem contents (working-tree state) | Leaked credentials — API keys, tokens, private keys, and other secret patterns |
+| **[CBOMkit-theia](https://github.com/cbomkit/cbomkit-theia)** (PQCA, Apache 2.0) — *opt-in beta* | X.509 certificates and `openssl.cnf` files | Cryptography inventory (CycloneDX CBOM) — classically broken and quantum-vulnerable crypto |
 
 ---
 
@@ -30,6 +31,7 @@ Four scan engines, one container:
 - [Supported IaC formats](#supported-iac-formats-kics)
 - [Supported dependency ecosystems](#supported-dependency-ecosystems-syft--grype)
 - [Secrets detection](#secrets-detection-betterleaks)
+- [Cryptography inventory (CBOM)](#cryptography-inventory-cbom)
 - [Configuration](#configuration)
 - [Scan artifacts](#scan-artifacts)
 - [How findings are fingerprinted](#how-findings-are-fingerprinted)
@@ -48,7 +50,8 @@ Four scan engines, one container:
 ## How it works
 
 1. **Clone** your base branch and the PR branch (using your CI token — no extra credentials needed).
-2. **Scan both** — KICS on IaC files, Syft+Grype on package manifests, betterleaks on the working tree — in parallel.
+2. **Scan both** — KICS on IaC files, Syft+Grype on package manifests, betterleaks on the working
+   tree, and (when `ZAGWARE_CBOM_ENABLED` is on) CBOMkit-theia on certificates and TLS config.
 3. **Diff by fingerprint**, not line number. A finding that existed in the base branch is never
    reported as new, even after refactoring or line shifts.
 4. **Post the delta** directly as a PR comment, updated in place on every push.
@@ -488,6 +491,24 @@ Comparing `main` → `feat/add-storage`
 |`stripe-access-token`|`config/payments.rb`|5|🔴 Valid|
 
 ---
+
+## 🔐 Zagware CBOM — Cryptography Inventory
+
+| | Base | This PR | New |
+|---|:---:|:---:|:---:|
+| Broken (classical) | 0 | 1 | 1 |
+| Deprecated (classical) | 0 | 0 | 0 |
+| Quantum-vulnerable | 4 | 5 | 1 |
+| Quantum-weakened | 0 | 0 | 0 |
+| Quantum-resistant | 0 | 0 | 0 |
+
+> ⚠️ **1 new risky crypto asset(s) introduced by this PR**
+
+| Severity | Asset | Type | File | Line | Status |
+|---|---|---|---|:---:|---|
+| 🟠 HIGH | `RSA-1024 (legacy.example.com)` | certificate | `deploy/legacy.crt` | — | broken · quantum vulnerable |
+
+---
 <sub>Zagware Scanner &nbsp;·&nbsp; [zagware/zagware-scanner](https://github.com/zagware/zagware-scanner)</sub>
 ```
 
@@ -559,6 +580,83 @@ the credential is live). Set `ZAGWARE_SECRETS_ENABLED=false` to disable it.
 
 ---
 
+## Cryptography inventory (CBOM)
+
+> **Beta, opt-in.** Set `ZAGWARE_CBOM_ENABLED=true`. With it unset, the comment, artifacts and exit
+> code are exactly what they were before.
+
+Post-quantum migration guidance (NIST IR 8547, CNSA 2.0, NCSC) starts with the same control: an
+inventory of the cryptography you use. When enabled, the scanner builds that inventory for both
+branches as a [CycloneDX 1.6 CBOM](https://cyclonedx.org/capabilities/cbom/), classifies every
+asset, and comments only on **risky cryptography the PR adds**, with the same diffing,
+suppressions, artifacts and platform upload as the other engines.
+
+**What is detected today (Phase 1).** [CBOMkit-theia](https://github.com/cbomkit/cbomkit-theia),
+built from source in the image, reads the working tree for:
+
+| Source | Becomes |
+|---|---|
+| X.509 certificates (PEM, DER, PKCS#7; `.pem` `.crt` `.cer` `.der` `.p7b`… and PEM blocks in any file) | One `certificate` asset per certificate: public-key algorithm and size (RSA bits, EC curve), signature algorithm, subject, expiry |
+| `openssl.cnf` | `MinProtocol`/`MaxProtocol` as a TLS `protocol` asset, and `default_md` as a hash |
+
+Not yet: source code (Python and Go arrive next, then Java and JavaScript/TypeScript), standalone
+key files, `java.security`, and cipher-suite strings. Keys inside certificates are inventoried;
+bare `PRIVATE KEY` files remain betterleaks' job.
+
+> ⚠️ **This is an inventory, not proof of absence.** Static detection cannot see cryptography chosen
+> at runtime, loaded from configuration, behind reflection, or inside native libraries. A clean
+> CBOM section means "nothing risky in what the scanner can see", not "no risky crypto".
+
+**Classification.** Every asset gets a classical and a quantum status:
+
+| Family / condition | Classical | Quantum |
+|---|---|---|
+| RSA, DSA, DH (≥2048 bits), ECDSA/ECDH (P-224 and up), EdDSA, X25519/X448, ElGamal | acceptable | **vulnerable** |
+| RSA/DSA/DH below 2048 bits, P-192 | **broken** | **vulnerable** |
+| ML-KEM, ML-DSA, SLH-DSA, LMS, XMSS, FN-DSA, hybrid KEMs (e.g. `X25519MLKEM768`) | acceptable | resistant |
+| AES-256, ChaCha20-Poly1305, SHA-384/512, SHA3-384/512, HMAC-SHA-256+ | acceptable | resistant |
+| AES-128/192, SHA-256, SHA3-256 | acceptable | weakened (CNSA 2.0 wants 256-bit) |
+| MD5, SHA-1, DES, 3DES, RC2, RC4, ECB mode | **broken** | — |
+| Blowfish, HMAC-MD5, HMAC-SHA-1 | deprecated | — |
+| TLS ≤1.1, SSLv2/v3 | **broken** | — |
+| TLS 1.2/1.3 | acceptable | unknown: the pinned CBOMkit-theia (v1.1.2) does not report a config's key-exchange `Groups`, so the negotiated key exchange is not known |
+| Anything unrecognised | unknown | unknown |
+
+A certificate takes its quantum status from its public key, and is classically as bad as the
+worse of its key and its signature digest, so an RSA-2048 certificate signed with SHA-1 is
+**broken**.
+
+**Severity** (`ZAGWARE_CBOM_POLICY=default`, the only policy so far):
+
+| Condition | Severity |
+|---|---|
+| classical **broken** | HIGH |
+| classical **deprecated** | MEDIUM |
+| quantum **vulnerable** | LOW |
+| quantum **weakened**, or anything unknown | INFO |
+| acceptable and quantum-resistant | not a finding — counted in the comment, listed in `cbom-head.cdx.json` |
+
+`ZAGWARE_MIN_SEVERITY` applies to CBOM findings exactly as it does to IaC.
+
+**Gating.** While CBOM is in beta its findings **never** count toward `ZAGWARE_FAIL_ON_NEW`. Opt in
+to blocking with `ZAGWARE_CBOM_FAIL_ON`: `broken` fails the build on net-new classically broken
+crypto, and `vulnerable` also fails it on net-new quantum-vulnerable crypto (any RSA or ECDSA
+certificate, for example).
+
+**Scope and exclusions.** `ZAGWARE_EXCLUDE_PATHS` applies. Vendored CA bundles (`node_modules/`,
+`vendor/`, `.venv/`) and test fixtures dominate an inventory quickly, so exclude them if they are
+not yours. A `.cbomkitignore` in the repository is **ignored** in CI runs: the scanner deletes it from
+its own clone before scanning, so a pull request cannot hide its own cryptography. Symlinks that
+point outside the repository are never followed. In a [local scan](#local-scanning), a
+`.cbomkitignore` is honoured (it is your tree) and reported in `engines.cbom`.
+
+**What never leaves the engine.** No key bytes, PEM, or base64 key material — not in the comment,
+artifacts, platform upload, or telemetry. The CycloneDX artifacts are rebuilt from normalised
+findings rather than passed through from the tool, which embeds public-key bytes. Certificates are
+identified by a SHA-256 of their public key.
+
+---
+
 ## Configuration
 
 ### Scan behaviour
@@ -573,10 +671,13 @@ it is never silently misread as the opposite of what you intended.
 | `ZAGWARE_PLATFORM_URL` | — | Base URL of the Zagware platform, e.g. `https://app.zagware.io`. No trailing slash. Required for dashboard upload. |
 | `ZAGWARE_PLATFORM_TOKEN` | — | API token (`gtp_…`) from **Settings → API Tokens**. Required for dashboard upload. |
 | `ZAGWARE_MIN_SEVERITY` | all | Minimum severity to report: `CRITICAL` `HIGH` `MEDIUM` `LOW` `INFO` `TRACE`. Findings below this level are excluded from both scan and PR comment. |
-| `ZAGWARE_FAIL_ON_NEW` | `false` | Exit 1 when the PR introduces new findings, blocking the merge. Counts IaC, SCA **and Secrets** findings in one total: IaC/SCA findings count only at or above `ZAGWARE_MIN_SEVERITY`, while new secrets always count — betterleaks has no severity, so `ZAGWARE_MIN_SEVERITY` never filters them. |
+| `ZAGWARE_FAIL_ON_NEW` | `false` | Exit 1 when the PR introduces new findings, blocking the merge. Counts IaC, SCA **and Secrets** findings in one total: IaC/SCA findings count only at or above `ZAGWARE_MIN_SEVERITY`, while new secrets always count — betterleaks has no severity, so `ZAGWARE_MIN_SEVERITY` never filters them. CBOM findings never count here; see `ZAGWARE_CBOM_FAIL_ON`. |
 | `ZAGWARE_EXCLUDE_PATHS` | `.git` | Comma-separated paths or globs to exclude from IaC scanning. |
 | `ZAGWARE_SCA_ENABLED` | `true` | Set `false` to skip Grype dependency scanning entirely. |
 | `ZAGWARE_SECRETS_ENABLED` | `true` | Set `false` to skip betterleaks secrets scanning entirely. |
+| `ZAGWARE_CBOM_ENABLED` | `false` | Set `true` to run the [cryptography inventory (CBOM)](#cryptography-inventory-cbom) engine (beta). Off, it adds nothing to the comment, artifacts or exit code. |
+| `ZAGWARE_CBOM_FAIL_ON` | `none` | CBOM's own gate: `none`, `broken` (exit 1 on net-new classically broken crypto) or `vulnerable` (also on net-new quantum-vulnerable crypto). Independent of `ZAGWARE_FAIL_ON_NEW`. Any other value stops the run with a configuration error. |
+| `ZAGWARE_CBOM_POLICY` | `default` | Severity policy for CBOM findings. Only `default` exists so far; any other value stops the run with a configuration error. |
 | `ZAGWARE_SCA_REACHABILITY` | `true` | Set `false` to skip advisory reachability enrichment (govulncheck / npm audit / osv-scanner) and upload plain Grype findings only. Disabling it removes the extra scan time and image runtimes those tools need. |
 | `ZAGWARE_ENRICH_TIMEOUT` | `150` | Per-tool wall-clock budget (seconds) for each reachability enricher. A tool that exceeds it is abandoned and its findings stay plain Grype matches — enrichment never blocks or fails the scan. |
 | `ZAGWARE_SECRETS_FAIL_ON_PUBLIC` | `true` | Exit 1 when a new secret is found in a **public** repository, regardless of `ZAGWARE_FAIL_ON_NEW`. Betterleaks has no severity to gate on, so repo visibility is the priority signal instead. |
@@ -625,26 +726,32 @@ hide a real IaC misconfiguration.
 | `ZAGWARE_LOCAL_OUTPUT` | `/out` | Directory for the local report. May be absolute — unlike `ZAGWARE_OUTPUT_DIR` this is operator-supplied, with no pull-request content able to redirect it. |
 | `ZAGWARE_IAC_ENABLED` | `true` | Set `false` to skip KICS IaC scanning in a local scan. Local-mode only — the CI flow always runs IaC. Pairs with `ZAGWARE_SCA_ENABLED` and `ZAGWARE_SECRETS_ENABLED`, which apply to both modes. |
 
+With `ZAGWARE_CBOM_ENABLED=true`, the local result also carries `engines.cbom`, `counts.cbom` and
+`findings.cbom` (the risky assets), and `ZAGWARE_LOCAL_OUTPUT` gains `cbom.json` plus the full
+inventory as `cbom.cdx.json`. With it off, the local output is unchanged.
+
 ### Debugging & advanced
 
 | Variable | Default | Description |
 |---|---|---|
 | `ZAGWARE_DEBUG` | `false` | Set `true` for debug-level log output — the most useful first step when a scan behaves unexpectedly. |
 | `ZAGWARE_SCAN_TIMEOUT` | `600` | Seconds allowed for a single KICS invocation, per branch (so a full run allows up to 2×). Raise it for large monorepos — exceeding it is reported as an explicit scanner failure, not as "no findings". |
+| `ZAGWARE_CBOM_TIMEOUT` | `300` | Seconds allowed for one CBOMkit-theia run, per branch. Exceeding it is a scanner failure, not "no findings". |
 | `ZAGWARE_SCANNER_BIN` | `/usr/local/bin/kics` | Path to the KICS binary. Override only in a [self-hosted](#self-hosting) build. |
 | `ZAGWARE_SYFT_BIN` | `/usr/bin/syft` | Path to the Syft binary (SBOM generation). Override only in a self-hosted build. |
 | `ZAGWARE_GRYPE_BIN` | `/usr/bin/grype` | Path to the Grype binary (dependency vulnerabilities). Override only in a self-hosted build. |
 | `ZAGWARE_SECRETS_BIN` | `/usr/local/bin/betterleaks` | Path to the betterleaks binary (secrets). Override only in a self-hosted build. |
+| `_ZAGWARE_THEIA_BIN` | `/usr/local/bin/cbomkit-theia` | Path to the CBOMkit-theia binary (CBOM). Override only in a self-hosted build. |
 
 **Exit codes:** `0` = clean, `1` = a policy gate fired (`ZAGWARE_FAIL_ON_NEW`, public-repo
-secrets) or a scan failed, `2` = the scanner itself crashed. `2` is deliberately distinct so a
+secrets, `ZAGWARE_CBOM_FAIL_ON`) or a scan failed, `2` = the scanner itself crashed. `2` is deliberately distinct so a
 broken tool is never mistaken for a PR that legitimately has findings.
 
 ---
 ## Scan artifacts
 
 Every run writes eleven files to `zagware-scan-results/` (or `ZAGWARE_OUTPUT_DIR` if set), whether
-or not the platform integration is configured:
+or not the platform integration is configured, and fourteen when `ZAGWARE_CBOM_ENABLED` is on:
 
 | File | Contents |
 |---|---|
@@ -657,8 +764,11 @@ or not the platform integration is configured:
 | `secrets-base.json` | betterleaks findings on the base branch (rule id, file path, line, tags, validation status — **never** the secret value) |
 | `secrets-head.json` | betterleaks findings on the PR branch |
 | `secrets-new.json` | Net-new Secrets findings introduced by this PR — `[].similarity_id` for suppression ids |
+| `cbom-base.cdx.json` | *CBOM only.* CycloneDX 1.6 cryptography inventory of the base branch — every asset, risky or not |
+| `cbom-head.cdx.json` | *CBOM only.* CycloneDX 1.6 cryptography inventory of the PR branch |
+| `cbom-new.json` | *CBOM only.* Net-new risky crypto findings introduced by this PR (asset, family, parameter, classical/quantum status, severity) — `[].similarity_id` for suppression ids |
 | `pr-comment.md` | The rendered markdown comment posted to the PR |
-| `summary.json` | Metadata (repo, branches, PR number, repo visibility), per-engine base/head/new finding counts, and per-phase timings in seconds. Contains no `similarity_id` — use the `*-new.json` files above for suppression ids. |
+| `summary.json` | Metadata (repo, branches, PR number, repo visibility), per-engine base/head/new finding counts (plus `cbom_assets_head` and `cbom_quantum_vulnerable_head` when CBOM ran), and per-phase timings in seconds. Contains no `similarity_id` — use the `*-new.json` files above for suppression ids. |
 
 Each of the four example CI files ([GitHub Actions](examples/github-actions.yml),
 [GitLab CI](examples/gitlab-ci.yml), [Bitbucket Pipelines](examples/bitbucket-pipelines.yml),
@@ -678,7 +788,13 @@ Each Secrets finding is fingerprinted as `sha256(betterleaks_fingerprint)`, wher
 betterleaks' own `Fingerprint` field (`file_path:rule_id:line`) — hashed rather than shown raw so
 the suppress-command id doesn't expose the file path directly, consistent with IaC/SCA.
 
-Both approaches mean:
+Each CBOM finding is fingerprinted as
+`sha256("cbom:" + asset_type + ":" + algorithm_family + ":" + parameter + ":" + file_path)`, with
+the certificate's public-key SHA-256 and expiry appended for certificates (so two certificates in one
+file stay distinct, and a re-issued certificate is new). The unit is "this asset in this file":
+the same algorithm used twice in one file is one finding.
+
+All of these approaches mean:
 - Code reformatting or line shifts do not create spurious new findings.
 - Fixing a finding removes its fingerprint from the diff, even if similar issues remain elsewhere.
 - Moving a vulnerable package to a new manifest file is treated as a new finding.
@@ -719,6 +835,7 @@ Every release of `ghcr.io/zagware/zagware-scanner` is built with a verifiable su
 | Layer | How |
 |---|---|
 | **KICS binary** | **Built from source** in the image build, from a pinned Checkmarx/kics commit — not downloaded. Checkmarx don't always publish release binaries, and a source build removes any dependence on their release pipeline, which is exactly what TeamPCP compromised. CI verifies the pinned commit is the one `refs/tags/v${KICS_VERSION}` resolves to before building |
+| **CBOMkit-theia binary** | **Built from source** from a pinned cbomkit/cbomkit-theia commit (upstream publishes no binaries), with vulnerable vendored modules raised at build time. CI verifies the pinned commit is the one `refs/tags/${THEIA_VERSION}` resolves to before building |
 | **Syft binary** | SHA256 checksum verified at build time; cosign signature on checksums verified in CI before build |
 | **Grype binary** | SHA256 checksum verified at build time; cosign signature on checksums verified in CI before build |
 | **betterleaks binary** | SHA256 checksum hardcoded in the Dockerfile and verified at build time; cosign sigstore-bundle signature verified in CI before build |
@@ -766,10 +883,10 @@ docker buildx imagetools inspect ghcr.io/zagware/zagware-scanner:latest \
 
 ### Keeping the tools current
 
-This image bundles five third-party scanners — KICS, Syft, Grype, betterleaks and osv-scanner —
-plus govulncheck in the reachability variant, and three base images. Every one is pinned, and a
-pin that nobody watches is just a slow-motion vulnerability. A
-[weekly workflow](.github/workflows/tool-currency.yml) checks all nine and maintains a single,
+This image bundles six third-party scanners — KICS, Syft, Grype, betterleaks, osv-scanner and
+CBOMkit-theia — plus govulncheck in the reachability variant, and three base images. Every one is
+pinned, and a pin that nobody watches is just a slow-motion vulnerability. A
+[weekly workflow](.github/workflows/tool-currency.yml) checks all ten and maintains a single,
 continuously-updated issue. It **never edits a pin**; it reports, and a human decides. GitHub
 Actions pins are kept current separately, by Dependabot pull requests with a 7-day cooldown.
 
@@ -786,7 +903,7 @@ It distinguishes five situations, because they call for different responses:
 |---|---|---|
 | **Behind** | Upstream published a newer release than we pin | Routine: bump, re-checksum, release |
 | **Escalate** | A vendor binary carries **fixable** CRITICAL/HIGH CVEs **and** upstream has gone quiet (no release in 90 days) or has stopped shipping `linux/amd64` binaries | Consider building that tool from source — see below |
-| **Ours** | A tool we already build from source (KICS, govulncheck) carries **fixable** CRITICAL/HIGH CVEs | Override the module with `go get` in its Dockerfile build stage, or bump `GO_VERSION`. For KICS the promotion gate blocks until we do |
+| **Ours** | A tool we already build from source (KICS, CBOMkit-theia, govulncheck) carries **fixable** CRITICAL/HIGH CVEs | Override the module with `go get` in its Dockerfile build stage, or bump `GO_VERSION`. For KICS and CBOMkit-theia the promotion gate blocks until we do |
 | **Unpullable pin** | The registry answered, and the pinned digest is gone | Re-pin before the next build fails |
 | **Unchecked pin** | The registry did not answer the manifest `HEAD`, so nothing is known either way | Transient (rate limit, auth, DNS); re-run the workflow |
 
@@ -816,17 +933,17 @@ built. A source build replaces that cryptographic attribution with a bare commit
 addressed, but not provably from the vendor. It also means our binary matches no published
 artifact, so you can no longer check it against upstream's own checksums.
 
-So we require a specific justification, and only KICS currently meets it:
+So we require a specific justification, and only KICS and CBOMkit-theia currently meet it:
 
-| | KICS | Syft / Grype / betterleaks |
-|---|---|---|
-| Upstream publishes a usable binary | **No** | Yes, current |
-| Release pipeline known-compromised | **Yes** — TeamPCP, Mar–Apr 2026 | No |
-| Signed releases we can verify | No | Yes (keyless cosign) |
-| **Built from source?** | **Yes** | No |
+| | KICS | CBOMkit-theia | Syft / Grype / betterleaks |
+|---|---|---|---|
+| Upstream publishes a usable binary | **No** | **No** — source releases only | Yes, current |
+| Release pipeline known-compromised | **Yes** — TeamPCP, Mar–Apr 2026 | No | No |
+| Signed releases we can verify | No | No | Yes (keyless cosign) |
+| **Built from source?** | **Yes** | **Yes** | No |
 
-For KICS there was no signature to give up and no binary to consume, so the trade was free. For the
-others it would swap a working control for `stdlib` findings we cannot apply the fix to ourselves
+For KICS and CBOMkit-theia there was no signature to give up and no binary to consume, so the
+trade was free. For the others it would swap a working control for `stdlib` findings we cannot apply the fix to ourselves
 anyway.
 
 **How long that wait actually is, measured rather than assumed.** Go 1.26.6 closed six of the
@@ -1057,6 +1174,11 @@ Yes — set `ZAGWARE_SCA_ENABLED=false` in the environment.
 **Can I disable secrets scanning without disabling IaC/SCA?**
 Yes — set `ZAGWARE_SECRETS_ENABLED=false` in the environment.
 
+**Will the CBOM engine fail my build?**
+Not unless you ask it to. It is off by default (`ZAGWARE_CBOM_ENABLED`), its findings never count
+toward `ZAGWARE_FAIL_ON_NEW`, and only `ZAGWARE_CBOM_FAIL_ON=broken|vulnerable` makes it block. A
+CBOM *scan failure* does fail the run once you have enabled it, the same as every other engine.
+
 **Can I use it without the Zagware platform?**
 Yes. The scanner posts PR comments standalone. `ZAGWARE_PLATFORM_URL` and `ZAGWARE_PLATFORM_TOKEN`
 are optional — omit them and the scanner works without any platform account.
@@ -1118,7 +1240,8 @@ Failing that, find the full `similarity_id` in the scan artifacts (see [Scan art
 1. **IaC** — `iac-head.json` → `queries[].files[].similarity_id`
 2. **SCA** — `sca-new.json` → `[].similarity_id`
 3. **Secrets** — `secrets-new.json` → `[].similarity_id`
-4. **Platform** — the findings detail view on `app.zagware.io`
+4. **CBOM** — `cbom-new.json` → `[].similarity_id`
+5. **Platform** — the findings detail view on `app.zagware.io`
 
 For SCA findings, the `similarity_id` is `sha256(cve_id:package_name:package_version)`. For Secrets
 findings, the `similarity_id` is `sha256(betterleaks_fingerprint)`, where the fingerprint itself is
@@ -1128,7 +1251,7 @@ betterleaks' `file_path:rule_id:line`.
 
 - The scanner reads `.zagware/suppressions.yaml` from the **PR branch** (not main)
 - Suppressed findings are excluded from the "new findings" diff — they won't appear in the PR comment
-- Suppressed IaC/SCA/Secrets findings are still uploaded to the platform's scan history (for audit trail) but marked as suppressed
+- Suppressed IaC/SCA/Secrets/CBOM findings are still uploaded to the platform's scan history (for audit trail) but marked as suppressed
 - The suppression count is logged in the scan output
 
 ### Suppression audit trail
@@ -1206,11 +1329,11 @@ credentials are ever sent.** Full transparency below — this is exactly what le
 | `platform` | `"github"` | Which CI provider (github / gitlab / bitbucket / azure_devops) |
 | `repo_id`, `org_id` | `"cea56b328a1226dd"` | SHA-256 hash (16 chars) of your repo/org — **not** the plaintext name (see opt-in below) |
 | `is_pr` | `true` | Whether this run scanned a PR/MR |
-| `sca_enabled`, `secrets_enabled`, `iac_scanned`, `sca_scanned`, `secrets_scanned` | `true` | Which scan types ran |
+| `sca_enabled`, `secrets_enabled`, `iac_scanned`, `sca_scanned`, `secrets_scanned`, `cbom_scanned` | `true` | Which scan types ran |
 | `has_platform_integration` | `false` | Whether `ZAGWARE_PLATFORM_URL`/`TOKEN` are configured (not their values) |
 | `min_severity_filter`, `fail_on_new` | `"HIGH"`, `false` | Your configured thresholds |
 | `duration_seconds` | `93.9` | Total scan time |
-| `iac_new_findings_bucket`, `sca_new_findings_bucket`, `secrets_new_findings_bucket` | `"1-5"` | **Bucketed**, not exact — `0`, `1-5`, `6-20`, `21+`. We deliberately never transmit a precise vulnerability count tied to your org, only a coarse usage signal |
+| `iac_new_findings_bucket`, `sca_new_findings_bucket`, `secrets_new_findings_bucket`, `cbom_new_findings_bucket` | `"1-5"` | **Bucketed**, not exact — `0`, `1-5`, `6-20`, `21+`. We deliberately never transmit a precise vulnerability count tied to your org, only a coarse usage signal. No algorithm names or certificate details are ever sent |
 | `suppressions_used` | `true` | Whether `.zagware/suppressions.yaml` had any entries |
 | `exit_code` | `0` | 0 or 1 |
 | `scanner_version` | `"2.8.2"` | For understanding rollout/adoption of new releases |

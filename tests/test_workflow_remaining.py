@@ -756,6 +756,105 @@ class TestKicsRulesVerificationBehaviour:
         assert "::error::" in (proc.stdout + proc.stderr)
 
 
+# ── SUP-15 for CBOMkit-theia: same provenance gate as KICS ───────────────────
+
+THEIA_STEP = "Verify pinned CBOMkit-theia commit matches the release tag"
+THEIA_COMMIT = "dcd95ac86d1cbe6e867ff3ee059b9ef77bac6a59"
+
+
+def _run_theia_verify(tmp_path: Path, ref_json: dict, *,
+                      tag_object_json: dict | None = None,
+                      theia_commit: str = THEIA_COMMIT,
+                      theia_version: str = "v1.1.2",
+                      curl_fails: bool = False) -> subprocess.CompletedProcess:
+    script = _run_block(".github/workflows/publish.yml", THEIA_STEP)
+    assert "${{" not in script, "secrets must reach this step via env:, never inline"
+
+    ref_path = tmp_path / "ref.json"
+    ref_path.write_text(json.dumps(ref_json))
+    tag_path = tmp_path / "tagobj.json"
+    tag_path.write_text(json.dumps(tag_object_json or {}))
+
+    return _bash(
+        script, tmp_path,
+        env_overrides={
+            "GH_TOKEN": "test-token",
+            "THEIA_COMMIT": theia_commit,
+            "THEIA_VERSION": theia_version,
+            "FAKE_REF_JSON": str(ref_path),
+            "FAKE_TAG_OBJECT_JSON": str(tag_path),
+            "FAKE_CURL_FAIL": "1" if curl_fails else "",
+        },
+        fakes={"curl": FAKE_CURL_KICS},
+    )
+
+
+class TestTheiaVerificationIsWiredIn:
+    def test_step_runs_before_the_docker_build(self):
+        steps = _workflow(".github/workflows/publish.yml")["jobs"]["build-sign-push"]["steps"]
+        names = [s.get("name") for s in steps]
+        assert THEIA_STEP in names, "no CBOMkit-theia provenance step in publish.yml"
+        build = next(i for i, s in enumerate(steps)
+                     if str(s.get("uses", "")).startswith("docker/build-push-action@"))
+        assert names.index(THEIA_STEP) < build
+
+    def test_token_is_passed_via_env_not_interpolated_into_the_command(self):
+        step = _step(".github/workflows/publish.yml", THEIA_STEP)
+        assert step["env"]["GH_TOKEN"].strip() == "${{ secrets.GITHUB_TOKEN }}"
+        assert "secrets." not in step["run"]
+
+    def test_values_it_checks_are_dockerfile_args(self):
+        dockerfile = (REPO_ROOT / "Dockerfile").read_text()
+        for arg in ("THEIA_COMMIT", "THEIA_VERSION"):
+            assert re.search(rf"^ARG {arg}=\S+", dockerfile, re.M)
+
+    def test_queries_the_canonical_cbomkit_repo(self):
+        """PQCA/cbomkit-theia 301-redirects and `curl --fail` (no -L) fails on
+        it, so the old org name would fail closed on every publish."""
+        script = _run_block(".github/workflows/publish.yml", THEIA_STEP)
+        assert "repos/cbomkit/cbomkit-theia/git/ref/tags/" in script
+        assert "PQCA/cbomkit-theia/git" not in script
+
+
+@pytest.mark.integration
+class TestTheiaVerificationBehaviour:
+    def test_matching_lightweight_tag_passes(self, tmp_path):
+        proc = _run_theia_verify(tmp_path, {"object": {"type": "commit", "sha": THEIA_COMMIT}})
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert THEIA_COMMIT in proc.stdout
+
+    def test_annotated_tag_is_dereferenced_to_its_commit(self, tmp_path):
+        proc = _run_theia_verify(
+            tmp_path,
+            {"object": {"type": "tag", "sha": KICS_TAG_OBJECT}},
+            tag_object_json={"object": {"type": "commit", "sha": THEIA_COMMIT}},
+        )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+
+    def test_tag_pointing_elsewhere_fails_closed(self, tmp_path):
+        moved = "0" * 40
+        proc = _run_theia_verify(tmp_path, {"object": {"type": "commit", "sha": moved}})
+        assert proc.returncode != 0
+        combined = proc.stdout + proc.stderr
+        assert "::error::" in combined
+        assert THEIA_COMMIT in combined and moved in combined
+
+    def test_api_failure_fails_closed(self, tmp_path):
+        proc = _run_theia_verify(tmp_path, {"object": {"type": "commit", "sha": THEIA_COMMIT}},
+                                 curl_fails=True)
+        assert proc.returncode != 0
+        assert "::error::" in (proc.stdout + proc.stderr)
+
+    @pytest.mark.parametrize("missing", ["THEIA_COMMIT", "THEIA_VERSION"])
+    def test_missing_dockerfile_arg_fails_closed(self, tmp_path, missing):
+        kwargs = ({"theia_commit": ""} if missing == "THEIA_COMMIT"
+                  else {"theia_version": ""})
+        proc = _run_theia_verify(tmp_path, {"object": {"type": "commit", "sha": THEIA_COMMIT}},
+                                 **kwargs)
+        assert proc.returncode != 0
+        assert "::error::" in (proc.stdout + proc.stderr)
+
+
 @pytest.mark.integration
 class TestCoolingPeriodIsSevenDays:
     """The threshold itself, asserted behaviourally. The tests above use ages
@@ -810,8 +909,16 @@ class TestToolCurrencyWorkflow:
     def test_watches_every_bundled_tool(self):
         text = (REPO_ROOT / ".github/workflows/tool-currency.yml").read_text()
         for repo in ("Checkmarx/kics", "anchore/syft", "anchore/grype",
-                     "betterleaks/betterleaks"):
+                     "betterleaks/betterleaks", "cbomkit/cbomkit-theia"):
             assert repo in text, f"{repo} is not watched"
+
+    def test_theia_is_a_source_build_attributed_to_its_binary(self):
+        """Like KICS, theia is compiled here, so fixable CVEs in its vendored
+        modules must surface as 'ours' -- which needs `source` origin and a
+        binaryOf entry matching the name grype attributes findings to."""
+        text = (REPO_ROOT / ".github/workflows/tool-currency.yml").read_text()
+        assert "cbomkit/cbomkit-theia|${THEIA_VERSION}|CBOMkit-theia|source" in text
+        assert "'CBOMkit-theia': 'cbomkit-theia'" in text
 
     def test_watches_every_pinned_base_image(self):
         text = (REPO_ROOT / ".github/workflows/tool-currency.yml").read_text()

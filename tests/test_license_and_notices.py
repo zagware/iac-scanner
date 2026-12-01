@@ -113,3 +113,20 @@ class TestImageLicenseLabelReflectsBundledMIT:
                           if l.strip().startswith("org.opencontainers.image.licenses=")]
         assert license_lines, "no org.opencontainers.image.licenses label in Docker metadata step"
         assert license_lines[0] == "org.opencontainers.image.licenses=Apache-2.0 AND MIT"
+
+
+class TestImageDescriptionNamesEveryEngine:
+    """The description label is what GHCR shows; it must name the CBOM engine
+    in both the Dockerfile and the published metadata."""
+
+    def test_dockerfile_description(self):
+        text = (REPO_ROOT / "Dockerfile").read_text()
+        match = re.search(r'LABEL org\.opencontainers\.image\.description="([^"]+)"', text)
+        assert match and "CBOM (CBOMkit-theia" in match.group(1)
+
+    def test_publish_yml_description(self):
+        doc = yaml.safe_load((REPO_ROOT / ".github/workflows/publish.yml").read_text())
+        steps = doc["jobs"]["build-sign-push"]["steps"]
+        labels = next(s for s in steps if s.get("name") == "Docker metadata")["with"]["labels"]
+        desc = [l for l in labels.splitlines() if "image.description=" in l]
+        assert desc and "CBOM (CBOMkit-theia" in desc[0]

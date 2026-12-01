@@ -20,6 +20,7 @@ Optional (all platforms):
 from __future__ import annotations
 
 import base64
+import fnmatch
 import re as _re
 import json
 import logging
@@ -34,6 +35,7 @@ import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
 from pathlib import Path
@@ -75,7 +77,13 @@ import hashlib
 # actionable critical/high that kept :stable from ever being promoted. Scanner
 # code is unchanged; betterleaks 1.9.0 adds 46 rules, so new secrets findings
 # can appear once. See CHANGELOG.md.
-__version__ = "3.5.0"
+#
+# 3.6.0 adds a fourth engine, CBOM: a CycloneDX 1.6 cryptography inventory of
+# certificates and openssl.cnf (CBOMkit-theia, built from source), classified
+# for classical and quantum risk and diffed base vs PR like the others. It is
+# opt-in (ZAGWARE_CBOM_ENABLED) and gates nothing unless ZAGWARE_CBOM_FAIL_ON
+# is set; with the flag unset, output is unchanged. See CHANGELOG.md.
+__version__ = "3.6.0"
 
 # Boolean-shaped env vars previously used five different, mutually incompatible
 # parsing conventions (.lower()=="true", .lower()!="false", bare truthiness, and
@@ -232,6 +240,19 @@ _SECRETS_FAIL_ON_PUBLIC = _env_bool("ZAGWARE_SECRETS_FAIL_ON_PUBLIC", True)
 # can never be resolved and the operator has independently confirmed the repo
 # is private.
 _ASSUME_PRIVATE = _env_bool("ZAGWARE_ASSUME_PRIVATE", False)
+
+# ── CBOM (CBOMkit-theia) constants ─────────────────────────────────────────────
+# Cryptography inventory (CycloneDX CBOM), opt-in beta. Off by default through
+# 3.x (docs/specs/cbom.md D1); when on, a CBOM scan failure fails the run like
+# any other engine (D2). CBOM findings never count toward ZAGWARE_FAIL_ON_NEW;
+# ZAGWARE_CBOM_FAIL_ON is the only CBOM gate.
+_CBOM_ENABLED = _env_bool("ZAGWARE_CBOM_ENABLED", False)
+_THEIA_BIN    = os.environ.get("_ZAGWARE_THEIA_BIN", "/usr/local/bin/cbomkit-theia")
+_CBOM_TIMEOUT = _env_int("ZAGWARE_CBOM_TIMEOUT", 300)
+_CBOM_FAIL_ON = os.environ.get("ZAGWARE_CBOM_FAIL_ON", "").strip().lower() or "none"
+_CBOM_POLICY  = os.environ.get("ZAGWARE_CBOM_POLICY", "").strip().lower() or "default"
+_CBOM_FAIL_ON_VALUES = ("none", "broken", "vulnerable")
+_CBOM_POLICIES = ("default",)  # pqc-strict / cnsa2 arrive in Phase 4
 
 def _severities_below() -> list[str]:
     """Return severities to pass to --exclude-severities based on ZAGWARE_MIN_SEVERITY.
@@ -422,6 +443,7 @@ def track_scan_completed(
     iac_new: int, sca_new: int | None, iac_scanned: bool, sca_scanned: bool,
     suppressions_used: bool, exit_code: int,
     secrets_new: int | None = None, secrets_scanned: bool = False,
+    cbom_new: int | None = None, cbom_scanned: bool = False,
 ) -> None:
     distinct_id, props = _telemetry_identity(platform_name, repo)
     props.update({
@@ -429,9 +451,12 @@ def track_scan_completed(
         "iac_new_findings_bucket":    _bucket_count(iac_new),
         "sca_new_findings_bucket":    _bucket_count(sca_new) if sca_scanned and sca_new is not None else "not_scanned",
         "secrets_new_findings_bucket": _bucket_count(secrets_new) if secrets_scanned and secrets_new is not None else "not_scanned",
+        # Bucketed count and a bool only: never algorithm names or paths (§6.7).
+        "cbom_new_findings_bucket":   _bucket_count(cbom_new) if cbom_scanned and cbom_new is not None else "not_scanned",
         "iac_scanned":                iac_scanned,
         "sca_scanned":                sca_scanned,
         "secrets_scanned":            secrets_scanned,
+        "cbom_scanned":               cbom_scanned,
         "suppressions_used":          suppressions_used,
         "exit_code":                  exit_code,
         "_distinct_id":               distinct_id,
@@ -2247,6 +2272,913 @@ def new_secrets_findings(
             and f["similarity_id"] not in supp]
 
 
+# ── CBOM (CBOMkit-theia) ──────────────────────────────────────────────────────
+#
+# Inventory the cryptographic assets theia can see (Phase 1: X.509 certificates
+# and openssl.cnf) as findings in one shared shape, classify them, and REBUILD a
+# CycloneDX 1.6 CBOM from those findings. Theia's own document is never passed
+# through. It carries public-key bytes in relatedCryptoMaterialProperties.value,
+# random per-run bom-refs and spec 1.7, and its stderr may echo file contents.
+# See docs/specs/cbom.md and the measurements in docs/specs/cbom-spike.md.
+
+# Severity-relevant ordering of classical statuses (worst first wins).
+_CLASSICAL_RANK = {"broken": 3, "deprecated": 2, "unknown": 1, "acceptable": 0}
+
+# Classification table: one place, versioned with the scanner, and a source per
+# row, because NIST/NCSC timelines move (docs/specs/cbom.md §9). Keyed by
+# normalised family. Rows are (condition, classical, quantum) and the first
+# match wins. Conditions on `parameter`: "*" anything, "?" unknown (empty),
+# "<N" / ">=N" key or digest bits, "=X" an exact parameter string.
+# "not-applicable" quantum status means the algorithm is already classically
+# broken or deprecated, so its quantum status is moot.
+_CBOM_ALGO_CLASS: dict[str, tuple[tuple[str, str, str], ...]] = {
+    # Shor breaks every family in this block. NIST SP 800-131A Rev.2 disallows
+    # RSA/DSA/DH below 2048 bits and curves below 224 bits (112-bit security);
+    # NIST IR 8547 deprecates the quantum-vulnerable public-key families from
+    # 2030 and disallows them from 2035.
+    "RSA":     (("<2048", "broken", "vulnerable"), ("*", "acceptable", "vulnerable")),
+    "DSA":     (("<2048", "broken", "vulnerable"), ("*", "acceptable", "vulnerable")),
+    "DH":      (("<2048", "broken", "vulnerable"), ("*", "acceptable", "vulnerable")),
+    "ECDSA":   (("=P-192", "broken", "vulnerable"), ("*", "acceptable", "vulnerable")),
+    "ECDH":    (("=P-192", "broken", "vulnerable"), ("*", "acceptable", "vulnerable")),
+    "EdDSA":   (("*", "acceptable", "vulnerable"),),
+    "X25519":  (("*", "acceptable", "vulnerable"),),
+    "X448":    (("*", "acceptable", "vulnerable"),),
+    "ElGamal": (("*", "acceptable", "vulnerable"),),
+    # Post-quantum standards: FIPS 203 (ML-KEM), FIPS 204 (ML-DSA), FIPS 205
+    # (SLH-DSA), SP 800-208 (LMS, XMSS), FIPS 206 draft (FN-DSA / Falcon).
+    "ML-KEM":  (("*", "acceptable", "resistant"),),
+    "ML-DSA":  (("*", "acceptable", "resistant"),),
+    "SLH-DSA": (("*", "acceptable", "resistant"),),
+    "LMS":     (("*", "acceptable", "resistant"),),
+    "XMSS":    (("*", "acceptable", "resistant"),),
+    "FN-DSA":  (("*", "acceptable", "resistant"),),
+    # Hybrid KEM groups (X25519MLKEM768, SecP256r1MLKEM768, ...): as strong as
+    # their ML-KEM half (draft-ietf-tls-ecdhe-mlkem).
+    "Hybrid-KEM": (("*", "acceptable", "resistant"),),
+    # Grover roughly halves symmetric and hash strength. CNSA 2.0 requires
+    # AES-256 and SHA-384+, so AES-128/192 and SHA-256 are "weakened".
+    "AES":     ((">=256", "acceptable", "resistant"), ("?", "acceptable", "unknown"),
+                ("*", "acceptable", "weakened")),
+    "ChaCha20-Poly1305": (("*", "acceptable", "resistant"),),
+    "SHA-2":   ((">=384", "acceptable", "resistant"), ("?", "acceptable", "unknown"),
+                ("*", "acceptable", "weakened")),
+    "SHA-3":   ((">=384", "acceptable", "resistant"), ("?", "acceptable", "unknown"),
+                ("*", "acceptable", "weakened")),
+    # HMAC stays sound with a weak hash for longer than signatures do, but
+    # SP 800-131A Rev.2 still steers new use away from HMAC-SHA-1/MD5.
+    "HMAC":    (("=MD5", "deprecated", "not-applicable"), ("=SHA-1", "deprecated", "not-applicable"),
+                ("?", "acceptable", "unknown"), ("*", "acceptable", "resistant")),
+    # Collision-broken digests and retired ciphers: MD5 (RFC 6151), SHA-1
+    # (SHAttered, 2017; disallowed for signatures by SP 800-131A), DES, RC2,
+    # RC4 (RFC 7465), 3DES (SP 800-131A Rev.2: disallowed for encryption
+    # after 2023).
+    "MD2":     (("*", "broken", "not-applicable"),),
+    "MD4":     (("*", "broken", "not-applicable"),),
+    "MD5":     (("*", "broken", "not-applicable"),),
+    "SHA-1":   (("*", "broken", "not-applicable"),),
+    "DES":     (("*", "broken", "not-applicable"),),
+    "3DES":    (("*", "broken", "not-applicable"),),
+    "RC2":     (("*", "broken", "not-applicable"),),
+    "RC4":     (("*", "broken", "not-applicable"),),
+    # 64-bit block (Sweet32), with no formal disallowance.
+    "Blowfish": (("*", "deprecated", "not-applicable"),),
+    # RFC 8996 deprecates TLS 1.0/1.1 (and DTLS 1.0); RFC 6176 and RFC 7568
+    # prohibit SSLv2/SSLv3. A TLS 1.2/1.3 config's quantum status depends on
+    # the key exchange it negotiates, which is "unknown" unless the config
+    # pins its groups (see _theia_openssl_conf).
+    "TLS":     (("=1.0", "broken", "not-applicable"), ("=1.1", "broken", "not-applicable"),
+                ("=1.2", "acceptable", "unknown"), ("=1.3", "acceptable", "unknown")),
+    "DTLS":    (("=1.0", "broken", "not-applicable"),
+                ("=1.2", "acceptable", "unknown"), ("=1.3", "acceptable", "unknown")),
+    "SSL":     (("*", "broken", "not-applicable"),),
+}
+
+# Finding-model primitive per family (docs/specs/cbom.md §4). Every value is
+# also a valid CycloneDX 1.6 algorithmProperties.primitive.
+_CBOM_PRIMITIVE = {
+    "RSA": "pke", "ElGamal": "pke", "DSA": "signature", "ECDSA": "signature",
+    "EdDSA": "signature", "ML-DSA": "signature", "SLH-DSA": "signature",
+    "LMS": "signature", "XMSS": "signature", "FN-DSA": "signature",
+    "DH": "key-agree", "ECDH": "key-agree", "X25519": "key-agree", "X448": "key-agree",
+    "ML-KEM": "kem", "Hybrid-KEM": "kem",
+    "AES": "block-cipher", "DES": "block-cipher", "3DES": "block-cipher",
+    "Blowfish": "block-cipher", "RC2": "block-cipher", "RC4": "stream-cipher",
+    "ChaCha20-Poly1305": "ae", "HMAC": "mac",
+    "MD2": "hash", "MD4": "hash", "MD5": "hash", "SHA-1": "hash", "SHA-2": "hash", "SHA-3": "hash",
+}
+
+# Public-key algorithm OIDs (RFC 8017, RFC 5480, RFC 8410, RFC 3279, FIPS
+# 203/204/205 NIST CSOR arcs). Theia reports them on key and algorithm components.
+_CBOM_OID_FAMILY = {
+    "1.2.840.113549.1.1.1": "RSA", "1.2.840.113549.1.1.10": "RSA",
+    "1.2.840.10045.2.1": "ECDSA", "1.2.840.10040.4.1": "DSA", "1.2.840.113549.1.3.1": "DH",
+    "1.3.101.110": "X25519", "1.3.101.111": "X448",
+    "1.3.101.112": "EdDSA", "1.3.101.113": "EdDSA",
+    "2.16.840.1.101.3.4.4.1": "ML-KEM", "2.16.840.1.101.3.4.4.2": "ML-KEM",
+    "2.16.840.1.101.3.4.4.3": "ML-KEM",
+    "2.16.840.1.101.3.4.3.17": "ML-DSA", "2.16.840.1.101.3.4.3.18": "ML-DSA",
+    "2.16.840.1.101.3.4.3.19": "ML-DSA",
+    **{f"2.16.840.1.101.3.4.3.{n}": "SLH-DSA" for n in range(20, 32)},
+}
+
+# Key-algorithm names as theia (Go crypto/x509) spells them, after _cbom_key().
+_CBOM_KEY_NAME_FAMILY = {
+    "RSA": "RSA", "RSAPSS": "RSA", "ECDSA": "ECDSA", "EC": "ECDSA", "ECPUBLICKEY": "ECDSA",
+    "ED25519": "EdDSA", "ED448": "EdDSA", "DSA": "DSA", "DH": "DH",
+    "X25519": "X25519", "X448": "X448", "MLKEM": "ML-KEM", "MLDSA": "ML-DSA", "SLHDSA": "SLH-DSA",
+}
+
+# Digest names (after _cbom_key) -> (family, parameter).
+_CBOM_HASH = {
+    "MD2": ("MD2", ""), "MD4": ("MD4", ""), "MD5": ("MD5", ""), "SHA1": ("SHA-1", ""),
+    "SHA224": ("SHA-2", "224"), "SHA256": ("SHA-2", "256"),
+    "SHA384": ("SHA-2", "384"), "SHA512": ("SHA-2", "512"),
+    "SHA3224": ("SHA-3", "224"), "SHA3256": ("SHA-3", "256"),
+    "SHA3384": ("SHA-3", "384"), "SHA3512": ("SHA-3", "512"),
+}
+
+# Named-curve OIDs as DER bytes, searched for inside a SubjectPublicKeyInfo so
+# ECDSA keys get a curve without an ASN.1 parser (theia reports none).
+_CBOM_SPKI_CURVES = (
+    (bytes.fromhex("06082a8648ce3d030107"), "P-256"),
+    (bytes.fromhex("06052b81040022"), "P-384"),
+    (bytes.fromhex("06052b81040023"), "P-521"),
+    (bytes.fromhex("06052b81040021"), "P-224"),
+    (bytes.fromhex("06082a8648ce3d030101"), "P-192"),
+    (bytes.fromhex("06052b8104000a"), "secp256k1"),
+)
+
+_THEIA_PLUGINS = ("certificates", "opensslconf")
+# Detector name -> pinned version reported in its own output; feeds the
+# CycloneDX metadata.tools list. Filled in by each detector run.
+_CBOM_TOOL_VERSIONS: dict[str, str] = {}
+
+
+def _cbom_config_error() -> str | None:
+    """Validation message for an unusable CBOM setting, or None. A typo in a
+    gate must stop the run rather than silently leave the gate open."""
+    if _CBOM_FAIL_ON not in _CBOM_FAIL_ON_VALUES:
+        return (f"Invalid ZAGWARE_CBOM_FAIL_ON='{_CBOM_FAIL_ON}' — must be one of: "
+                + ", ".join(_CBOM_FAIL_ON_VALUES))
+    if _CBOM_POLICY not in _CBOM_POLICIES:
+        return (f"Invalid ZAGWARE_CBOM_POLICY='{_CBOM_POLICY}' — must be one of: "
+                + ", ".join(_CBOM_POLICIES))
+    return None
+
+
+def _cbom_cond_match(cond: str, parameter: str) -> bool:
+    if cond == "*":
+        return True
+    if cond == "?":
+        return parameter == ""
+    if cond.startswith("="):
+        return parameter.upper() == cond[1:].upper()
+    if not parameter.isdigit():
+        return False
+    bits = int(parameter)
+    if cond.startswith(">="):
+        return bits >= int(cond[2:])
+    if cond.startswith("<"):
+        return bits < int(cond[1:])
+    return False
+
+
+def _classify(family: str, parameter: str = "", mode: str = "") -> tuple[str, str]:
+    """(classical_status, quantum_status) for a normalised family + parameter,
+    from _CBOM_ALGO_CLASS. Unrecognised -> ("unknown", "unknown")."""
+    classical, quantum = "unknown", "unknown"
+    for cond, c, q in _CBOM_ALGO_CLASS.get(family, ()):
+        if _cbom_cond_match(cond, parameter or ""):
+            classical, quantum = c, q
+            break
+    # ECB leaks plaintext structure whatever the cipher underneath.
+    if (mode or "").lower() == "ecb":
+        classical = "broken"
+    return classical, quantum
+
+
+def _cbom_severity(classical: str, quantum: str) -> str | None:
+    """Default policy (docs/specs/cbom.md §5). None = inventory only, not a finding."""
+    if classical == "broken":
+        return "HIGH"
+    if classical == "deprecated":
+        return "MEDIUM"
+    if quantum == "vulnerable":
+        return "LOW"
+    if quantum == "weakened" or "unknown" in (classical, quantum):
+        return "INFO"
+    return None
+
+
+def _cbom_key(value) -> str:
+    return _re.sub(r"[^A-Z0-9]", "", str(value or "").upper())
+
+
+def _cbom_text(value, limit: int = 200) -> str:
+    """A display string from tool output: scalar only, bounded. Sanitised for
+    markdown later by _cell -- this only stops nested JSON or megabyte
+    strings from riding into findings."""
+    if isinstance(value, (str, int, float)) and not isinstance(value, bool):
+        return str(value)[:limit]
+    return ""
+
+
+def _cbom_rel_path(location) -> str | None:
+    """Repo-relative POSIX path, or None for anything that is not one
+    (absolute, drive-letter, traversing, empty)."""
+    if not isinstance(location, str):
+        return None
+    p = location.replace("\\", "/").strip()
+    while p.startswith("./"):
+        p = p[2:]
+    if (not p or p.startswith("/") or _re.match(r"^[A-Za-z]:", p)
+            or ".." in p.split("/")):
+        return None
+    return p
+
+
+def _cbom_sim_id(asset_type: str, family: str, parameter: str, file_path: str,
+                 extra: str = "") -> str:
+    """sha256("cbom:" + asset_type + ":" + family + ":" + parameter + ":" +
+    file_path [+ ":" + extra]). No line number, so line shifts don't churn the
+    id. *extra* distinguishes two certificates (public-key hash + expiry), two
+    key materials (private/public) or two modes in the same file."""
+    key = f"cbom:{asset_type}:{family}:{parameter}:{file_path}"
+    if extra:
+        key += f":{extra}"
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+def _cbom_display(family: str, parameter: str, mode: str = "") -> str:
+    if family == "SHA-2" and parameter:
+        name = f"SHA-{parameter}"
+    elif family == "SHA-3" and parameter:
+        name = f"SHA3-{parameter}"
+    elif family in ("TLS", "DTLS", "SSL") and parameter:
+        name = f"{family} {parameter}"
+    elif family == "Hybrid-KEM" and parameter:
+        name = parameter
+    elif parameter:
+        name = f"{family}-{parameter}"
+    else:
+        name = family
+    return f"{name}-{mode.upper()}" if mode else name
+
+
+def _cbom_finding(*, asset_type: str, primitive: str, family: str, parameter: str,
+                  file_path: str, line: int | None, detector: str, rule_id: str,
+                  evidence: str, oid: str = "", mode: str = "", extra: str = "",
+                  classical: str | None = None, quantum: str | None = None,
+                  **fields) -> dict:
+    """Build one finding in the shared model (docs/specs/cbom.md §4)."""
+    c, q = _classify(family, parameter, mode)
+    classical = classical or c
+    quantum = quantum or q
+    fp_extra = ":".join(x for x in (extra, mode.lower()) if x)
+    return {
+        "similarity_id":    _cbom_sim_id(asset_type, family, parameter, file_path, fp_extra),
+        "asset_type":       asset_type,
+        "asset_name":       _cbom_display(family, parameter, mode),
+        "primitive":        primitive,
+        "algorithm_family": family,
+        "parameter":        parameter,
+        "oid":              oid,
+        "file_path":        file_path,
+        "line":             line,
+        "detector":         detector,
+        "rule_id":          rule_id,
+        "classical_status": classical,
+        "quantum_status":   quantum,
+        "severity":         _cbom_severity(classical, quantum),
+        "evidence":         evidence,
+        **fields,
+    }
+
+
+def _cbom_locations(component: dict) -> list[tuple[str, int | None]]:
+    """Safe (repo-relative path, line) pairs from a component's occurrences."""
+    out: list[tuple[str, int | None]] = []
+    occurrences = (component.get("evidence") or {}).get("occurrences") or []
+    for o in occurrences if isinstance(occurrences, list) else []:
+        if not isinstance(o, dict):
+            continue
+        path = _cbom_rel_path(o.get("location"))
+        if path is None:
+            continue
+        line = o.get("line")
+        line = line if isinstance(line, int) and not isinstance(line, bool) and line > 0 else None
+        if (path, line) not in out:
+            out.append((path, line))
+    return out
+
+
+def _cbom_spki(value) -> bytes:
+    """Decode a base64 SubjectPublicKeyInfo. Used only to hash it and to find a
+    curve OID inside it. The bytes never leave the normaliser (§6.1)."""
+    if not isinstance(value, str) or not value:
+        return b""
+    try:
+        return base64.b64decode(value, validate=True)
+    except (ValueError, TypeError):
+        return b""
+
+
+def _cbom_curve(spki: bytes) -> str:
+    for der, name in _CBOM_SPKI_CURVES:
+        if der in spki:
+            return name
+    return ""
+
+
+def _cbom_key_family(oid: str, name: str) -> str:
+    return (_CBOM_OID_FAMILY.get(oid)
+            or _CBOM_KEY_NAME_FAMILY.get(_cbom_key(str(name).split("-")[0]))
+            or "")
+
+
+def _cbom_key_parameter(family: str, size, spki: bytes) -> str:
+    if family in ("RSA", "DSA", "DH") and isinstance(size, int) and not isinstance(size, bool) and size > 0:
+        return str(size)
+    if family in ("ECDSA", "ECDH"):
+        return _cbom_curve(spki)
+    return ""
+
+
+def _cbom_sig_hash(sig_name: str) -> tuple[str, str] | None:
+    """The digest inside a signature-algorithm name such as SHA1-RSA,
+    ECDSA-SHA256 or SHA256-RSAPSS. None for pure schemes (Ed25519)."""
+    for token in _re.split(r"[-_ /]", sig_name or ""):
+        digest = _CBOM_HASH.get(_cbom_key(token))
+        if digest:
+            return digest
+    return None
+
+
+def _cbom_group(name: str) -> tuple[str, str] | None:
+    """Normalise one OpenSSL `Groups` entry to (family, parameter)."""
+    raw = name.strip().lstrip("*?")
+    k = _cbom_key(raw)
+    if not k:
+        return None
+    if k.startswith("MLKEM"):
+        return "ML-KEM", k[5:]
+    if "MLKEM" in k:
+        return "Hybrid-KEM", raw[:64]
+    if k in ("X25519", "X448"):
+        return k, ""
+    curves = {"P256": "P-256", "PRIME256V1": "P-256", "SECP256R1": "P-256",
+              "P384": "P-384", "SECP384R1": "P-384", "P521": "P-521", "SECP521R1": "P-521",
+              "P224": "P-224", "SECP224R1": "P-224", "SECP256K1": "secp256k1"}
+    if k in curves:
+        return "ECDH", curves[k]
+    m = _re.fullmatch(r"FFDHE(\d+)", k)
+    if m:
+        return "DH", m.group(1)
+    return raw[:64], ""
+
+
+def _cbom_protocol(value) -> tuple[str, str] | None:
+    """`TLSv1` / `TLSv1.2` / `SSLv3` / `DTLSv1.2` -> (family, version)."""
+    m = _re.fullmatch(r"\s*(D?TLS|SSL)v?(\d(?:\.\d)?)\s*", value or "", _re.IGNORECASE)
+    if not m:
+        return None
+    family, version = m.group(1).upper(), m.group(2)
+    if family != "SSL" and "." not in version:
+        version += ".0"
+    return family, version
+
+
+def _theia_certificate(c: dict, by_ref: dict[str, dict], consumed: set[str]) -> list[dict]:
+    """One finding per location of a certificate component.
+
+    The certificate's public-key algorithm/size decides both statuses, except
+    that a broken or deprecated signature digest (SHA1-RSA, MD5-RSA) makes the
+    certificate classically as bad as that digest. The referenced signature
+    and key components are folded in here and marked consumed, so they are
+    not reported a second time as free-standing assets."""
+    cp = c.get("cryptoProperties") or {}
+    props = cp.get("certificateProperties") or {}
+    sig_ref, pk_ref = props.get("signatureAlgorithmRef"), props.get("subjectPublicKeyRef")
+    sig = by_ref.get(sig_ref) or {} if isinstance(sig_ref, str) else {}
+    pk = by_ref.get(pk_ref) or {} if isinstance(pk_ref, str) else {}
+    pk_cp = pk.get("cryptoProperties") or {}
+    rcm = pk_cp.get("relatedCryptoMaterialProperties") or {}
+    alg_ref = rcm.get("algorithmRef")
+    alg = by_ref.get(alg_ref) or {} if isinstance(alg_ref, str) else {}
+    consumed.update(r for r in (sig_ref, pk_ref, alg_ref) if isinstance(r, str))
+
+    oid = _cbom_text((alg.get("cryptoProperties") or {}).get("oid") or pk_cp.get("oid"), 64)
+    family = _cbom_key_family(oid, alg.get("name") or pk.get("name") or "") or "unknown"
+    spki = _cbom_spki(rcm.get("value"))
+    parameter = _cbom_key_parameter(family, rcm.get("size"), spki)
+    classical, quantum = _classify(family, parameter)
+    sig_name = _cbom_text(sig.get("name"), 64)
+    digest = _cbom_sig_hash(sig_name)
+    if digest:
+        digest_classical, _ = _classify(*digest)
+        if (digest_classical in ("broken", "deprecated")
+                and _CLASSICAL_RANK[digest_classical] > _CLASSICAL_RANK.get(classical, 1)):
+            classical = digest_classical
+    not_after = _cbom_text(props.get("notValidAfter"), 40)
+    spki_sha256 = hashlib.sha256(spki).hexdigest() if spki else ""
+    cert = {
+        "subject_cn":        _cbom_text(props.get("subjectName") or c.get("name")),
+        "issuer_cn":         _cbom_text(props.get("issuerName")),
+        "not_before":        _cbom_text(props.get("notValidBefore"), 40),
+        "not_after":         not_after,
+        "sig_alg":           sig_name,
+        "sig_alg_oid":       _cbom_text((sig.get("cryptoProperties") or {}).get("oid"), 64),
+        "public_key_sha256": spki_sha256,
+    }
+    return [
+        _cbom_finding(
+            asset_type="certificate", primitive="signature", family=family,
+            parameter=parameter, file_path=path, line=line,
+            detector="theia:certificates", rule_id="ZCB-CERT-0001",
+            evidence=f"X.509 certificate, {sig_name or 'unknown signature'}", oid=oid,
+            extra=f"{spki_sha256 or cert['subject_cn']}:{not_after}",
+            classical=classical, quantum=quantum, cert=cert,
+        )
+        for path, line in _cbom_locations(c)
+    ]
+
+
+def _theia_openssl_conf(c: dict) -> list[dict]:
+    """Findings from theia's openssl.cnf `file` component properties.
+
+    Read from the properties rather than theia's protocol components: theia
+    only emits a protocol component when the file ALSO names cipher suites,
+    so `MinProtocol = TLSv1` alone would otherwise go unreported. Cipher
+    suites themselves are not classified in Phase 1: theia expands
+    `DEFAULT` into dozens of suites whose HMAC-SHA1 would read as a broken
+    SHA-1."""
+    props: dict[str, str] = {}
+    for p in c.get("properties") or []:
+        if isinstance(p, dict) and isinstance(p.get("name"), str) and isinstance(p.get("value"), str):
+            props.setdefault(p["name"], p["value"])
+    groups = [g for g in (_cbom_group(x) for x in _re.split(
+        r"[:/,\s]+", props.get("theia:openssl:Groups") or props.get("theia:openssl:Curves") or ""))
+        if g]
+    # Pinned groups settle the key exchange's quantum status; without them a
+    # TLS 1.2/1.3 config stays "unknown".
+    tls_quantum = None
+    if groups:
+        tls_quantum = ("resistant" if any(f in ("ML-KEM", "Hybrid-KEM") for f, _ in groups)
+                       else "vulnerable")
+    digest = _CBOM_HASH.get(_cbom_key(props.get("theia:openssl:default_md")))
+    out: list[dict] = []
+    for path, line in _cbom_locations(c):
+        for key in ("MinProtocol", "MaxProtocol"):
+            proto = _cbom_protocol(props.get(f"theia:openssl:{key}"))
+            if not proto:
+                continue
+            classical, quantum = _classify(*proto)
+            if tls_quantum and classical == "acceptable":
+                quantum = tls_quantum
+            out.append(_cbom_finding(
+                asset_type="protocol", primitive="other", family=proto[0], parameter=proto[1],
+                file_path=path, line=line, detector="theia:opensslconf", rule_id="ZCB-TLS-0001",
+                evidence=f"openssl.cnf {key}", classical=classical, quantum=quantum,
+            ))
+        for family, parameter in groups:
+            out.append(_cbom_finding(
+                asset_type="algorithm", primitive=_CBOM_PRIMITIVE.get(family, "other"),
+                family=family, parameter=parameter, file_path=path, line=line,
+                detector="theia:opensslconf", rule_id="ZCB-TLS-0002", evidence="openssl.cnf Groups",
+            ))
+        if digest:
+            out.append(_cbom_finding(
+                asset_type="algorithm", primitive="hash", family=digest[0], parameter=digest[1],
+                file_path=path, line=line, detector="theia:opensslconf", rule_id="ZCB-CFG-0001",
+                evidence="openssl.cnf default_md",
+            ))
+    return out
+
+
+def _theia_key(c: dict, by_ref: dict[str, dict]) -> list[dict]:
+    """Key material not already folded into a certificate. Phase 1 runs
+    without theia's secrets plugin, so this only fires on output from other
+    plugin sets. Algorithm and size only, never `value`. Generic gitleaks
+    secrets (API tokens etc.) are betterleaks' job and are dropped."""
+    cp = c.get("cryptoProperties") or {}
+    rcm = cp.get("relatedCryptoMaterialProperties") or {}
+    kind = rcm.get("type")
+    if kind not in ("private-key", "public-key", "secret-key"):
+        return []
+    alg_ref = rcm.get("algorithmRef")
+    alg = by_ref.get(alg_ref) or {} if isinstance(alg_ref, str) else {}
+    oid = _cbom_text(cp.get("oid") or (alg.get("cryptoProperties") or {}).get("oid"), 64)
+    family = _cbom_key_family(oid, c.get("name") or "")
+    if not family:
+        return []
+    parameter = _cbom_key_parameter(family, rcm.get("size"), _cbom_spki(rcm.get("value")))
+    return [
+        _cbom_finding(
+            asset_type="related-crypto-material", primitive=_CBOM_PRIMITIVE.get(family, "other"),
+            family=family, parameter=parameter, file_path=path, line=line,
+            detector="theia:secrets", rule_id="ZCB-KEY-0001", evidence=kind, oid=oid,
+            extra=kind, material_type=kind,
+        )
+        for path, line in _cbom_locations(c)
+    ]
+
+
+def _normalise_theia(doc: dict) -> list[dict]:
+    """Theia CycloneDX -> findings, through an explicit allow-list.
+
+    Only the fields read by the helpers above are touched. `value` (key bytes)
+    is decoded only to hash it or find a curve. Unknown component types and
+    fields are ignored. A malformed component is skipped with a warning that
+    names the exception type only, never tool-supplied content."""
+    components = doc.get("components")
+    if components is None:
+        return []
+    if not isinstance(components, list):
+        raise ScanFailure("CBOM: cbomkit-theia output has a non-list `components` — unreadable output; "
+                          "this is NOT 'no findings'.")
+    by_ref = {c["bom-ref"]: c for c in components
+              if isinstance(c, dict) and isinstance(c.get("bom-ref"), str)}
+    consumed: set[str] = set()
+    findings: list[dict] = []
+
+    def _safely(fn, c, *args) -> None:
+        try:
+            findings.extend(fn(c, *args))
+        except (AttributeError, KeyError, TypeError, ValueError) as exc:
+            log.warning("CBOM: skipping malformed cbomkit-theia component (%s)", type(exc).__name__)
+
+    def _asset_type(c: dict) -> str:
+        cp = c.get("cryptoProperties")
+        return cp.get("assetType", "") if isinstance(cp, dict) else ""
+
+    # Certificates first, so the key and algorithm refs they consume are
+    # known before free-standing key material is considered.
+    for c in components:
+        if not isinstance(c, dict):
+            log.warning("CBOM: skipping malformed cbomkit-theia component (not an object)")
+        elif c.get("type") == "cryptographic-asset" and _asset_type(c) == "certificate":
+            _safely(_theia_certificate, c, by_ref, consumed)
+    for c in components:
+        if not isinstance(c, dict):
+            continue
+        if c.get("type") == "file" and str(c.get("name", "")).endswith("openssl.cnf"):
+            _safely(_theia_openssl_conf, c)
+        elif (c.get("type") == "cryptographic-asset"
+              and _asset_type(c) == "related-crypto-material"
+              and c.get("bom-ref") not in consumed):
+            _safely(_theia_key, c, by_ref)
+    return findings
+
+
+def _theia_version(doc: dict) -> str:
+    services = ((doc.get("metadata") or {}).get("tools") or {}).get("services") or []
+    for s in services if isinstance(services, list) else []:
+        if isinstance(s, dict) and s.get("name") == "cbomkit-theia":
+            return _cbom_text(s.get("version"), 64) or "unknown"
+    return "unknown"
+
+
+def _cbom_exclusions() -> tuple[list[str], list[str]]:
+    """ZAGWARE_EXCLUDE_PATHS (+ .git) split into literal paths and globs."""
+    literals: list[str] = []
+    globs: list[str] = []
+    for e in _scan_exclude_paths().split(","):
+        e = e.strip().replace("\\", "/")
+        while e.startswith("./"):
+            e = e[2:]
+        e = e.strip("/")
+        if e:
+            (globs if any(ch in e for ch in "*?[") else literals).append(e)
+    return literals, globs
+
+
+def _cbom_excluded(rel: str, literals: list[str], globs: list[str]) -> bool:
+    if any(rel == e or rel.startswith(e + "/") for e in literals):
+        return True
+    parts = rel.split("/")
+    prefixes = ["/".join(parts[:i]) for i in range(1, len(parts) + 1)]
+    return any(fnmatch.fnmatchcase(p, g) for g in globs for p in prefixes)
+
+
+def _cbom_prepare_tree(path: str, owned_clone: bool, literals: list[str]) -> set[str]:
+    """Neutralise the two ways a scanned tree can steer theia, and return the
+    repo-relative paths of symlinks that escape the scan root.
+
+    - `.cbomkitignore` in the root is read unconditionally by theia, with no
+      flag to disable it, so a PR adding `**` there would hide all of its
+      crypto (spike §1.6). In our own clone (CI mode) it is deleted. In
+      local mode the user owns the tree, so it stays and a warning is logged.
+    - Theia FOLLOWS file symlinks: a link to /etc/ssl/cert.pem inventoried the
+      host's whole CA bundle. Escaping links are deleted from our own clone
+      and always filtered from the results. They are not passed as ignore
+      patterns, because v1.1.2 cannot anchor a root-level pattern, and a
+      bare name would also hide every same-named file deeper in the tree.
+    """
+    root = Path(path).resolve()
+    ignore_file = root / ".cbomkitignore"
+    if ignore_file.is_symlink() or ignore_file.exists():
+        if owned_clone:
+            try:
+                ignore_file.unlink()
+            except IsADirectoryError:
+                pass  # theia cannot read patterns from a directory
+            except OSError as exc:
+                raise ScanFailure(
+                    f"CBOM: could not remove the scanned tree's .cbomkitignore ({exc}); refusing to "
+                    "scan with repository-controlled exclusions.") from exc
+            log.info("CBOM: removed .cbomkitignore from the cloned tree — scan scope comes from "
+                     "ZAGWARE_EXCLUDE_PATHS only")
+        else:
+            log.warning("CBOM: %s/.cbomkitignore narrows this scan — cbomkit-theia honours it "
+                        "unconditionally", path)
+    escaping: set[str] = set()
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        rel_dir = Path(dirpath).relative_to(root).as_posix()
+
+        def _rel(name: str) -> str:
+            return name if rel_dir == "." else f"{rel_dir}/{name}"
+
+        dirnames[:] = [d for d in dirnames
+                       if not any(_rel(d) == e or _rel(d).startswith(e + "/") for e in literals)]
+        for name in filenames + dirnames:
+            full = Path(dirpath) / name
+            if not full.is_symlink():
+                continue
+            try:
+                inside = full.resolve().is_relative_to(root)
+            except (OSError, RuntimeError):  # dangling loop
+                inside = False
+            if inside:
+                continue
+            escaping.add(_rel(name))
+            if owned_clone:
+                try:
+                    full.unlink()
+                except OSError as exc:
+                    log.warning("CBOM: could not remove escaping symlink (%s); its findings are "
+                                "filtered instead", type(exc).__name__)
+    return escaping
+
+
+def _write_theia_config(tmp_dir: str, label: str, literals: list[str], globs: list[str]) -> Path:
+    """The config theia reads instead of $HOME/.cbomkit-theia/config.yaml.
+
+    Passing --config to an existing file is what keeps stdout clean: when theia
+    cannot create its config under $HOME (GitHub Actions injects a HOME this
+    image's uid 1000 cannot write), it prints the error to STDOUT ahead of the
+    JSON. Literal excludes get theia's anchored directory form (`vendor/`;
+    a bare `vendor` excludes nothing), with doublestar metacharacters escaped.
+    Values are JSON strings, which are valid YAML double-quoted scalars."""
+    patterns = [_re.sub(r"([\[\]{}*?\\])", r"\\\1", e) + "/" for e in literals] + globs
+    lines = ["plugins:", *(f"  - {p}" for p in _THEIA_PLUGINS), "ignore:"]
+    lines += [f"  - {json.dumps(p)}" for p in patterns] if patterns else ["  []"]
+    lines.append("log_level: warn")
+    cfg = Path(tmp_dir) / f"theia_{label}.yaml"
+    cfg.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return cfg
+
+
+def _run_theia(path: str, tmp_dir: str, label: str) -> list[dict]:
+    """Run cbomkit-theia over *path* and normalise its output.
+
+    Theia exits 0 even when the scan itself failed: it logs the error and
+    writes nothing to stdout (spike §1.3). The exit code therefore cannot be
+    the success signal. Empty, non-JSON or non-CycloneDX stdout is a
+    ScanFailure, and only a parsed document, even one with
+    `components: null`, counts as a scan. Console output is never logged:
+    upstream warns it may print scanned file contents to stderr (SEC-08)."""
+    literals, globs = _cbom_exclusions()
+    cfg = _write_theia_config(tmp_dir, label, literals, globs)
+    out_path = Path(tmp_dir) / f"theia_{label}.cdx.json"
+    err_path = Path(tmp_dir) / f"theia_{label}.stderr"
+    home = Path(tmp_dir) / f"theia_home_{label}"
+    home.mkdir(exist_ok=True)
+    # viper reads THEIA_* from the environment (AutomaticEnv), so a CI
+    # variable could re-scope the scan. Strip them. HOME points somewhere
+    # writable and throwaway, as a second guard on the stdout problem above.
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("THEIA_")}
+    env["HOME"] = str(home)
+    cmd = [_THEIA_BIN, "dir", ".", "-p", ",".join(_THEIA_PLUGINS),
+           "--config", str(cfg), "--log-level", "warn"]
+    log.info("CBOM: running cbomkit-theia on %s...", label)
+    try:
+        with open(out_path, "wb") as out, open(err_path, "wb") as err:
+            # cwd=path + "." keeps every occurrence repo-relative, so ids are
+            # stable across base/head's different tmp dirs.
+            result = subprocess.run(cmd, stdout=out, stderr=err, cwd=path, env=env,
+                                    timeout=_CBOM_TIMEOUT)
+    except subprocess.TimeoutExpired as exc:
+        raise ScanFailure(
+            f"CBOM: cbomkit-theia timed out after {_CBOM_TIMEOUT}s for {label} — raise "
+            "ZAGWARE_CBOM_TIMEOUT for very large trees. This is NOT 'no findings'; it is a "
+            "scanner failure.") from exc
+    except OSError as exc:
+        raise ScanFailure(
+            f"CBOM: cbomkit-theia unavailable for {label}: {exc} — this is NOT 'no findings'; "
+            "it is a scanner failure.") from exc
+    if result.returncode != 0:
+        raise ScanFailure(
+            f"CBOM: cbomkit-theia exited {result.returncode} for {label} — console output withheld "
+            "because it can echo scanned file contents. This is NOT 'no findings'.")
+    raw = out_path.read_bytes()
+    if not raw.strip():
+        raise ScanFailure(
+            f"CBOM: cbomkit-theia produced no output for {label} (it exits 0 on internal errors) — "
+            "this is NOT 'no findings'; it is a scanner failure.")
+    try:
+        doc = json.loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ScanFailure(
+            f"CBOM: could not parse cbomkit-theia output for {label} ({type(exc).__name__}) — this is "
+            "NOT 'no findings'; it is a scanner failure.") from exc
+    if not isinstance(doc, dict) or doc.get("bomFormat") != "CycloneDX":
+        raise ScanFailure(
+            f"CBOM: cbomkit-theia output for {label} is not a CycloneDX document — this is NOT "
+            "'no findings'; it is a scanner failure.")
+    _CBOM_TOOL_VERSIONS["cbomkit-theia"] = _theia_version(doc)
+    return _normalise_theia(doc)
+
+
+# Detector registry: later phases append (name, fn(path, tmp_dir, label)).
+_CBOM_DETECTORS = [("theia", _run_theia)]
+
+
+def run_cbom_scan(path: str, tmp_dir: str, label: str, owned_clone: bool = True) -> list[dict] | None:
+    """Inventory the cryptography in *path* with every registered detector.
+
+    *owned_clone* is True for the scanner's own CI clones, which it may modify
+    (see _cbom_prepare_tree). It is False for a user's working tree in local mode.
+
+    Returns:
+        None  — CBOM disabled (ZAGWARE_CBOM_ENABLED unset/false).
+        [...] — every asset found, one per (asset, file). `severity` is None for
+                inventory-only assets (acceptable and quantum-resistant), which
+                feed the CycloneDX document but are never findings. May be [].
+
+    Raises:
+        ScanFailure — a detector crashed, timed out, or produced unreadable output.
+        Callers MUST NOT treat it as an empty inventory (QUAL-01).
+    """
+    if not _CBOM_ENABLED:
+        return None
+    literals, globs = _cbom_exclusions()
+    try:
+        escaping = _cbom_prepare_tree(path, owned_clone, literals)
+    except OSError as exc:
+        raise ScanFailure(f"CBOM: could not walk {label} tree: {exc}") from exc
+    merged: dict[str, dict] = {}
+    for _name, detector in _CBOM_DETECTORS:
+        for f in detector(path, tmp_dir, label):
+            fp = f["file_path"]
+            if (_cbom_excluded(fp, literals, globs)
+                    or any(fp == s or fp.startswith(s + "/") for s in escaping)):
+                continue
+            prev = merged.get(f["similarity_id"])
+            if prev is None:
+                merged[f["similarity_id"]] = f
+            elif f["line"] is not None and (prev["line"] is None or f["line"] < prev["line"]):
+                prev["line"] = f["line"]  # one finding per (asset, file); first occurrence wins
+    findings = list(merged.values())
+    log.info("CBOM %s: %d asset(s), %d finding(s)", label, len(findings),
+             sum(1 for f in findings if f["severity"]))
+    return findings
+
+
+def _cbom_is_finding(f: dict) -> bool:
+    """A risky asset at or above ZAGWARE_MIN_SEVERITY (inventory-only assets
+    have severity None and never qualify)."""
+    sev = f.get("severity")
+    return bool(sev) and sev not in _severities_below()
+
+
+def new_cbom_findings(
+    base: list[dict] | None, head: list[dict] | None,
+    suppressed: set[str] | None = None,
+) -> list[dict]:
+    base_sims = {f["similarity_id"] for f in (base or [])}
+    supp = suppressed or set()
+    return [f for f in (head or [])
+            if _cbom_is_finding(f)
+            and f["similarity_id"] not in base_sims
+            and f["similarity_id"] not in supp]
+
+
+def _cbom_slug(text: str) -> str:
+    return _re.sub(r"[^a-z0-9.+-]+", "-", text.lower()).strip("-") or "unknown"
+
+
+def build_cbom_document(findings: list[dict], meta: dict) -> dict:
+    """A CycloneDX 1.6 CBOM rebuilt from normalised findings (§4, §6.1).
+
+    One component per asset (deterministic bom-ref from the fingerprint inputs
+    minus file_path), every location as an occurrence. Certificates get
+    signature-algorithm and public-key components wired through
+    certificateProperties. No key bytes exist in the findings, so none can
+    appear here."""
+    comps: dict[str, dict] = {}
+
+    def _component(ref: str, name: str, crypto: dict) -> dict:
+        if ref not in comps:
+            comps[ref] = {"type": "cryptographic-asset", "bom-ref": ref, "name": name,
+                          "cryptoProperties": crypto}
+        return comps[ref]
+
+    def _algorithm(name: str, primitive: str, family: str = "", parameter: str = "",
+                   oid: str = "") -> str:
+        props: dict = {"primitive": primitive}
+        if parameter and family in ("ECDSA", "ECDH"):
+            props["curve"] = parameter
+        elif parameter:
+            props["parameterSetIdentifier"] = parameter
+        crypto: dict = {"assetType": "algorithm", "algorithmProperties": props}
+        if oid:
+            crypto["oid"] = oid
+        ref = f"crypto/algorithm/{_cbom_slug(name)}"
+        _component(ref, name, crypto)
+        return ref
+
+    # similarity_id breaks ties (a private and public key in one file share the
+    # rest), so the document does not depend on the detector's output order.
+    for f in sorted(findings, key=lambda x: (x["asset_type"], x["asset_name"], x["file_path"],
+                                              x["similarity_id"])):
+        at, name, family, parameter = f["asset_type"], f["asset_name"], f["algorithm_family"], f["parameter"]
+        if at == "certificate":
+            cert = f.get("cert") or {}
+            key = f"{cert.get('public_key_sha256') or cert.get('subject_cn', '')}:{cert.get('not_after', '')}"
+            ref = f"crypto/certificate/{hashlib.sha256(key.encode()).hexdigest()[:16]}"
+            sig_name = cert.get("sig_alg") or "unknown-signature"
+            sig_ref = _algorithm(sig_name, "signature", oid=cert.get("sig_alg_oid", ""))
+            key_alg_ref = _algorithm(name, _CBOM_PRIMITIVE.get(family, "other"), family, parameter, f.get("oid", ""))
+            pk_ref = (f"crypto/related-crypto-material/public-key/"
+                      f"{(cert.get('public_key_sha256') or _cbom_slug(name))[:16]}")
+            rcm: dict = {"type": "public-key", "algorithmRef": key_alg_ref}
+            if parameter.isdigit():
+                rcm["size"] = int(parameter)
+            _component(pk_ref, name, {"assetType": "related-crypto-material",
+                                      "relatedCryptoMaterialProperties": rcm})
+            cp = {"signatureAlgorithmRef": sig_ref, "subjectPublicKeyRef": pk_ref,
+                  "certificateFormat": "X.509"}
+            for src, dst in (("subject_cn", "subjectName"), ("issuer_cn", "issuerName"),
+                             ("not_before", "notValidBefore"), ("not_after", "notValidAfter")):
+                if cert.get(src):
+                    cp[dst] = cert[src]
+            comp = _component(ref, cert.get("subject_cn") or name,
+                              {"assetType": "certificate", "certificateProperties": cp})
+        elif at == "protocol":
+            # A protocol's quantum status depends on the groups its own config
+            # pins, not just its version, so it is part of the identity:
+            # TLS 1.2 with a hybrid ML-KEM group and TLS 1.2 without are
+            # different assets and must not share one status label.
+            ref = f"crypto/protocol/{_cbom_slug(name)}-quantum-{f['quantum_status']}"
+            comp = _component(ref, name, {"assetType": "protocol", "protocolProperties": {
+                "type": "tls" if family == "TLS" else "other", "version": parameter}})
+        elif at == "related-crypto-material":
+            kind = f.get("material_type") or "unknown"
+            key_alg_ref = _algorithm(name, _CBOM_PRIMITIVE.get(family, "other"), family, parameter, f.get("oid", ""))
+            rcm = {"type": kind, "algorithmRef": key_alg_ref}
+            if parameter.isdigit():
+                rcm["size"] = int(parameter)
+            ref = f"crypto/related-crypto-material/{_cbom_slug(kind)}/{_cbom_slug(name)}"
+            comp = _component(ref, name, {"assetType": "related-crypto-material",
+                                          "relatedCryptoMaterialProperties": rcm})
+        else:
+            ref = _algorithm(name, f.get("primitive") or "other", family, parameter, f.get("oid", ""))
+            comp = comps[ref]
+        props = [{"name": "zagware:classical-status", "value": f["classical_status"]},
+                 {"name": "zagware:quantum-status", "value": f["quantum_status"]}]
+        if f.get("severity"):
+            props.append({"name": "zagware:severity", "value": f["severity"]})
+        comp.setdefault("properties", props)
+        occurrence: dict = {"location": f["file_path"]}
+        if isinstance(f.get("line"), int):
+            occurrence["line"] = f["line"]
+        occurrences = comp.setdefault("evidence", {"occurrences": []})["occurrences"]
+        if occurrence not in occurrences:
+            occurrences.append(occurrence)
+
+    repo, branch = meta.get("repo") or "unknown", meta.get("branch") or ""
+    ids = ",".join(sorted(f["similarity_id"] for f in findings))
+    target: dict = {"type": "application", "bom-ref": "scan-target", "name": repo}
+    if branch:
+        target["version"] = branch
+    tools = [{"type": "application", "name": "zagware-scanner", "version": __version__}]
+    tools += [{"type": "application", "name": n, "version": v}
+              for n, v in sorted(_CBOM_TOOL_VERSIONS.items())]
+    return {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "serialNumber": "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, f"zagware-cbom:{repo}:{branch}:{ids}")),
+        "version": 1,
+        "metadata": {
+            "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "tools": {"components": tools},
+            "component": target,
+        },
+        "components": list(comps.values()),
+    }
+
+
 # ── Interactive suppression from PR comments ──────────────────────────────────
 
 _SUPPRESS_ALLOWED_ASSOCIATIONS = {
@@ -2330,6 +3262,7 @@ def parse_suppression_commands(comments: list[dict]) -> list[tuple[str, str, str
 
 def resolve_suppression_id(
     prefix: str, novel: list[dict], novel_sca: list[dict], novel_secrets: list[dict] | None = None,
+    novel_cbom: list[dict] | None = None,
 ) -> tuple[str, str | None, int]:
     """Resolve a (possibly truncated) similarity_id prefix against current novel findings.
 
@@ -2356,7 +3289,7 @@ def resolve_suppression_id(
         sid = f.get("similarity_id", "")
         if sid == prefix or (is_prefix_ok and sid.startswith(prefix)):
             candidates.add(sid)
-    for f in (novel_secrets or []):
+    for f in [*(novel_secrets or []), *(novel_cbom or [])]:
         sid = f.get("similarity_id", "")
         if sid == prefix or (is_prefix_ok and sid.startswith(prefix)):
             candidates.add(sid)
@@ -3113,6 +4046,93 @@ def render_secrets_section(
     return "\n".join(L)
 
 
+_CBOM_README_URL = "https://github.com/zagware/zagware-scanner#cryptography-inventory-cbom"
+
+
+def render_cbom_section(
+    base_cbom: list[dict] | None, head_cbom: list[dict] | None, novel_cbom: list[dict],
+    collapsible: bool = True, suppressed: set[str] | None = None,
+) -> str:
+    """Return the CBOM block to append to the PR comment (QUAL-08 outcomes).
+
+      CBOM disabled     -> "" (opt-in beta; a CBOM-off comment is unchanged)
+      scanned, no new   -> the summary table and a ✅ line
+      new risky assets  -> the summary table and the findings table
+
+    The summary counts every asset by status (Broken/Deprecated classically,
+    then quantum-vulnerable/weakened/resistant). "New" counts head assets absent
+    from base and not suppressed. Inventory-only assets (acceptable and
+    quantum-resistant) appear only as a count (D5); the full list is the
+    cbom-head.cdx.json artifact.
+    """
+    if not _CBOM_ENABLED:
+        return ""
+    base_list = base_cbom or []
+    head_list = head_cbom or []
+    base_ids = {f["similarity_id"] for f in base_list}
+    supp = suppressed or set()
+    new_assets = [f for f in head_list
+                  if f["similarity_id"] not in base_ids and f["similarity_id"] not in supp]
+    rows = (
+        ("Broken (classical)", "classical_status", "broken"),
+        ("Deprecated (classical)", "classical_status", "deprecated"),
+        ("Quantum-vulnerable", "quantum_status", "vulnerable"),
+        ("Quantum-weakened", "quantum_status", "weakened"),
+        ("Quantum-resistant", "quantum_status", "resistant"),
+    )
+    L = [
+        "", "---", "## 🔐 Zagware CBOM — Cryptography Inventory", "",
+        "| | Base | This PR | New |",
+        "|---|:---:|:---:|:---:|",
+    ]
+    for label, field, value in rows:
+        counts = [sum(1 for f in fs if f.get(field) == value) for fs in (base_list, head_list, new_assets)]
+        L.append(f"| {label} | {counts[0]} | {counts[1]} | **{counts[2]}** |")
+    L.append("")
+    inventory_only = sum(1 for f in head_list if not f.get("severity"))
+    if inventory_only:
+        L += [f"> ℹ️ {inventory_only} inventory-only asset(s) in this PR (classically acceptable and "
+              "quantum-resistant) are not listed — see `cbom-head.cdx.json`.", ""]
+    if not novel_cbom:
+        L += ["✅ **No new risky cryptography introduced by this PR.**", ""]
+    else:
+        by_sev: dict[str, int] = {}
+        for f in novel_cbom:
+            by_sev[f["severity"]] = by_sev.get(f["severity"], 0) + 1
+        summary = " &nbsp;·&nbsp; ".join(
+            f"{_SEVERITY_EMOJI.get(s, '❓')} **{by_sev[s]}** {s}" for s in _SEVERITY_ORDER if s in by_sev)
+        L += [f"> ⚠️ **{len(novel_cbom)} new risky crypto asset(s) introduced by this PR**",
+              f"> {summary}", ""]
+        if collapsible:
+            L += ["<details>",
+                  f"<summary>🔐 <strong>CBOM</strong> — {len(novel_cbom)} finding(s)</summary>", ""]
+        else:
+            L += ["---", f"### 🔐 CBOM — {len(novel_cbom)} finding(s)", ""]
+        L += ["| Severity | Asset | Type | File | Line | Status |",
+              "|---|---|---|---|:---:|---|"]
+        rank = {s: i for i, s in enumerate(_SEVERITY_ORDER)}
+        for f in sorted(novel_cbom, key=lambda x: (rank.get(x["severity"], 99), x["file_path"], x["asset_name"])):
+            # Asset names, certificate subjects and paths all come from the
+            # PR's own tree (a certificate's CN is attacker-chosen), so every
+            # cell is sanitised. See SEC-06.
+            asset = f.get("asset_name", "")
+            subject = (f.get("cert") or {}).get("subject_cn")
+            if subject:
+                asset += f" ({subject})"
+            classical, quantum = f.get("classical_status", "unknown"), f.get("quantum_status", "unknown")
+            status = classical if quantum == "not-applicable" else f"{classical} · quantum {quantum}"
+            sev = f["severity"]
+            L.append(f"| {_SEVERITY_EMOJI.get(sev, '❓')} {sev} | `{_cell(asset)}` | {_cell(f.get('asset_type', ''), 30)}"
+                     f" | `{_cell(f.get('file_path', ''))}` | {_cell(f.get('line') or '—', 12)} | {_cell(status, 60)} |")
+        if collapsible:
+            L += ["", "</details>"]
+        L.append("")
+    L.append("> 🔐 _Beta: an inventory of the cryptography the scanner can see, not proof that nothing "
+             "else exists. CBOM findings do not count toward `ZAGWARE_FAIL_ON_NEW`; gate them with "
+             f"`ZAGWARE_CBOM_FAIL_ON`. [How CBOM works]({_CBOM_README_URL})_")
+    return "\n".join(L)
+
+
 def _truncate_comment(comment: str, limit: int = _MAX_COMMENT) -> str:
     """Trim *comment* to *limit* at a line boundary, closing any open block.
 
@@ -3157,12 +4177,12 @@ def _truncate_comment(comment: str, limit: int = _MAX_COMMENT) -> str:
 
 def render_suppression_hints(
     novel: list[dict], novel_sca: list[dict], novel_secrets: list[dict] | None = None,
-    collapsible: bool = True,
+    collapsible: bool = True, novel_cbom: list[dict] | None = None,
 ) -> str:
     """Render a collapsible section listing similarity IDs for /zagware suppress commands.
 
-    Covers IaC (novel), SCA (novel_sca), and Secrets (novel_secrets) findings. IDs are
-    shown as a 16-char prefix; the scanner resolves prefixes >=6 chars against real
+    Covers IaC (novel), SCA (novel_sca), Secrets (novel_secrets) and CBOM (novel_cbom)
+    findings. IDs are shown as a 16-char prefix; the scanner resolves prefixes >=6 chars against real
     findings, so the truncated display is always safe to copy-paste.
     """
     items: list[tuple[str, str, str]] = []  # (similarity_id, description, location)
@@ -3183,6 +4203,12 @@ def render_suppression_hints(
         items.append((
             f.get("similarity_id", ""),
             f.get("rule_id", ""),
+            f.get("file_path", ""),
+        ))
+    for f in (novel_cbom or []):
+        items.append((
+            f.get("similarity_id", ""),
+            f"{f.get('asset_name', '')} ({f.get('asset_type', '')})",
             f.get("file_path", ""),
         ))
     if not items:
@@ -3228,6 +4254,7 @@ def collect_suppression_records(
     head_secrets: list[dict] | None,
     suppressed_ids: set[str],
     just_suppressed: list[tuple[str, str, str, str]],
+    head_cbom: list[dict] | None = None,
 ) -> list[dict]:
     """Build one audit record per currently-active suppression: who added it, when,
     why, and which finding it covers.
@@ -3276,6 +4303,10 @@ def collect_suppression_records(
         sid = f.get("similarity_id", "")
         if sid:
             finding_info[sid] = (f.get("rule_id", ""), f.get("file_path", ""), "secrets")
+    for f in (head_cbom or []):
+        sid = f.get("similarity_id", "")
+        if sid:
+            finding_info[sid] = (f.get("asset_name", ""), f.get("file_path", ""), "cbom")
 
     file_records = _parse_suppressions_file(pr_dir)
     just_by_id = {sid: (reason, author, created_at)
@@ -3496,6 +4527,52 @@ def upload_secrets_to_platform(
     except Exception as e:
         log.warning('Failed to upload secrets results to platform: %s', e)
 
+def upload_cbom_to_platform(
+    platform_url: str, platform_token: str,
+    repo: str, base_branch: str, head_branch: str,
+    pr_number: int | None,
+    base_findings: list[dict], head_findings: list[dict],
+) -> None:
+    """Upload CBOM findings and the rebuilt CycloneDX document, base then head.
+    Non-fatal. The platform's /api/v1/cbom/upload endpoint ships separately,
+    so a 404 is expected and logged quietly rather than as a warning."""
+    try:
+        headers = {
+            'Authorization': f'Bearer {platform_token}',
+            'Content-Type': 'application/json',
+        }
+
+        def _post(branch: str, scan_type: str, comparison_id, findings: list[dict]) -> dict:
+            payload = {
+                'repo': repo, 'branch': branch,
+                'scan_type': scan_type, 'pr_number': pr_number,
+                'pr_comparison_id': comparison_id,
+                'scanner_version': __version__,
+                'repo_base_url': _repo_base_url() or None,
+                'findings': findings,
+                'cbom': build_cbom_document(findings, {"repo": repo, "branch": branch}),
+            }
+            req = urllib.request.Request(
+                f'{platform_url}/api/v1/cbom/upload',
+                data=json.dumps(payload).encode('utf-8'), headers=headers, method='POST',
+            )
+            with _urlopen(req) as resp:
+                return json.loads(resp.read().decode('utf-8'))
+
+        base_resp = _post(base_branch, 'pr_base' if pr_number else 'branch', None, base_findings)
+        base_scan_id = base_resp.get('scan_id') if isinstance(base_resp, dict) else None
+        if pr_number and base_scan_id:
+            _post(head_branch, 'pr_head', base_scan_id, head_findings)
+        log.info('CBOM results uploaded to platform (base: %s)', base_scan_id)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            log.info('Platform has no CBOM endpoint yet (404) — CBOM results not uploaded')
+        else:
+            log.warning('Failed to upload CBOM results to platform: %s', e)
+    except Exception as e:
+        log.warning('Failed to upload CBOM results to platform: %s', e)
+
+
 # ── Main ───────────────────────────────────────────────────────────────────────
 
 def _write_artifacts(
@@ -3512,6 +4589,9 @@ def _write_artifacts(
     novel_secrets: list[dict],
     timings: dict[str, float],
     meta: dict,
+    base_cbom: list[dict] | None = None,
+    head_cbom: list[dict] | None = None,
+    novel_cbom: list[dict] | None = None,
 ) -> None:
     """Write scan evidence to out_dir. Non-fatal: logs warning on any error."""
     try:
@@ -3547,6 +4627,16 @@ def _write_artifacts(
         (d / "secrets-base.json").write_text(json.dumps(base_secrets or [], **_J), encoding="utf-8")
         (d / "secrets-head.json").write_text(json.dumps(head_secrets or [], **_J), encoding="utf-8")
         (d / "secrets-new.json").write_text(json.dumps(novel_secrets, **_J), encoding="utf-8")
+
+        # CBOM, only when the engine ran, so a CBOM-off run's artifact set is
+        # unchanged. The .cdx.json documents are rebuilt from normalised
+        # findings and carry no key material (docs/specs/cbom.md §6.1).
+        if base_cbom is not None or head_cbom is not None:
+            for name, findings, branch in (("cbom-base.cdx.json", base_cbom, meta.get("base_branch")),
+                                           ("cbom-head.cdx.json", head_cbom, meta.get("head_branch"))):
+                doc = build_cbom_document(findings or [], {"repo": meta.get("repo"), "branch": branch})
+                (d / name).write_text(json.dumps(doc, **_J), encoding="utf-8")
+            (d / "cbom-new.json").write_text(json.dumps(novel_cbom or [], **_J), encoding="utf-8")
 
         # Rendered PR comment (markdown)
         (d / "pr-comment.md").write_text(comment, encoding="utf-8")
@@ -3584,6 +4674,26 @@ def _secrets_public_gate(repo_visibility: str, has_novel_secrets: bool) -> tuple
     return False, None
 
 
+def _cbom_gate(novel_cbom: list[dict]) -> list[dict]:
+    """The net-new CBOM findings that ZAGWARE_CBOM_FAIL_ON says must fail the
+    build ([] = gate does not fire). Pure, like _secrets_public_gate.
+
+      none        -> never (default: CBOM is a beta inventory, D1)
+      broken      -> classically broken crypto (MD5, SHA-1, RSA<2048, TLS<=1.1, ...)
+      vulnerable  -> broken, or quantum-vulnerable (RSA, ECDSA, ECDH, ...)
+
+    *novel_cbom* is already filtered by suppressions and ZAGWARE_MIN_SEVERITY,
+    so a quantum-vulnerable (LOW) finding below the severity floor never gates,
+    the same as IaC.
+    """
+    if _CBOM_FAIL_ON == "broken":
+        return [f for f in novel_cbom if f.get("classical_status") == "broken"]
+    if _CBOM_FAIL_ON == "vulnerable":
+        return [f for f in novel_cbom
+                if f.get("classical_status") == "broken" or f.get("quantum_status") == "vulnerable"]
+    return []
+
+
 def main() -> int:
     t_start = time.perf_counter()
     log.info("Zagware IaC Scanner starting")
@@ -3612,6 +4722,13 @@ def main() -> int:
                  _MIN_SEVERITY, ", ".join(below) if below else "nothing")
     if _FAIL_ON_NEW:
         log.info("ZAGWARE_FAIL_ON_NEW=true — build will fail on new findings")
+    if _CBOM_ENABLED:
+        cbom_error = _cbom_config_error()
+        if cbom_error:
+            log.error("%s", cbom_error)
+            track_scan_failed(platform.name(), platform.repo(), "invalid_config")
+            return 1
+        log.info("CBOM: enabled (beta) — ZAGWARE_CBOM_FAIL_ON=%s", _CBOM_FAIL_ON)
 
     # A PR context is a hard precondition: the scanner's entire output is a
     # diff of the head against the base. Checked BEFORE clone_url() or
@@ -3800,10 +4917,44 @@ def main() -> int:
             )
             timings["platform_upload_secrets"] = time.perf_counter() - t0
 
+        # ── CBOM (CBOMkit-theia) ─────────────────────────────────────────────
+        # Runs last: it deletes .cbomkitignore and escaping symlinks from both
+        # clones (see _cbom_prepare_tree), which must not change what the
+        # other engines saw.
+        t0 = time.perf_counter()
+        try:
+            base_cbom = run_cbom_scan(base_dir, tmp, "base")
+        except ScanFailure as exc:
+            log.error("CBOM scan failed for base branch: %s", exc)
+            track_scan_failed(platform.name(), platform.repo(), "cbom_scan")
+            return 1
+        timings["cbom_base"] = time.perf_counter() - t0
+
+        t0 = time.perf_counter()
+        try:
+            head_cbom = run_cbom_scan(pr_dir, tmp, "pr")
+        except ScanFailure as exc:
+            log.error("CBOM scan failed for PR branch: %s", exc)
+            track_scan_failed(platform.name(), platform.repo(), "cbom_scan")
+            return 1
+        timings["cbom_head"] = time.perf_counter() - t0
+
+        if _platform_url and _platform_token and (base_cbom is not None or head_cbom is not None):
+            t0 = time.perf_counter()
+            upload_cbom_to_platform(
+                _platform_url, _platform_token,
+                platform.repo(),
+                base_branch, head_branch,
+                platform.pr_number(),
+                base_cbom or [], head_cbom or [],
+            )
+            timings["platform_upload_cbom"] = time.perf_counter() - t0
+
         # ── Diff ─────────────────────────────────────────────────────────────
         novel     = new_findings(base_results, pr_results, suppressed_ids)
         novel_sca = new_sca_findings(base_sca, head_sca, suppressed_ids)
         novel_secrets = new_secrets_findings(base_secrets, head_secrets, suppressed_ids)
+        novel_cbom = new_cbom_findings(base_cbom, head_cbom, suppressed_ids)
 
         # ── Check for interactive suppression commands in PR comments ────────
         # Resolve against THIS scan's novel findings (both IaC and SCA), apply,
@@ -3819,7 +4970,7 @@ def main() -> int:
                 resolved: list[tuple[str, str, str, str]] = []
                 for raw_id, reason, author, created_at in commands:
                     outcome, full_id, n = resolve_suppression_id(
-                        raw_id, novel, novel_sca, novel_secrets)
+                        raw_id, novel, novel_sca, novel_secrets, novel_cbom)
                     if outcome == "resolved":
                         resolved.append((full_id, reason, author, created_at))
                     elif outcome == "ambiguous":
@@ -3853,8 +5004,10 @@ def main() -> int:
                         novel     = new_findings(base_results, pr_results, suppressed_ids)
                         novel_sca = new_sca_findings(base_sca, head_sca, suppressed_ids)
                         novel_secrets = new_secrets_findings(base_secrets, head_secrets, suppressed_ids)
-                        log.info("Applied — recomputed: %d IaC new, %d SCA new, %d Secrets new",
-                                 count_findings(novel), len(novel_sca), len(novel_secrets))
+                        novel_cbom = new_cbom_findings(base_cbom, head_cbom, suppressed_ids)
+                        log.info("Applied — recomputed: %d IaC new, %d SCA new, %d Secrets new, "
+                                 "%d CBOM new", count_findings(novel), len(novel_sca),
+                                 len(novel_secrets), len(novel_cbom))
                     elif outcome == "failed":
                         # Surfaced in the comment below, not just the log: the
                         # requesting user is looking at the PR, and a silent
@@ -3872,6 +5025,7 @@ def main() -> int:
                 t0 = time.perf_counter()
                 suppression_records = collect_suppression_records(
                     pr_dir, pr_results, head_sca, head_secrets, suppressed_ids, just_suppressed,
+                    head_cbom=head_cbom,
                 )
                 upload_suppressions_to_platform(
                     _platform_url, _platform_token,
@@ -3913,10 +5067,16 @@ def main() -> int:
             repo_visibility,
             collapsible=platform.supports_html_details(),
         )
+        comment += render_cbom_section(
+            base_cbom, head_cbom, novel_cbom,
+            collapsible=platform.supports_html_details(),
+            suppressed=suppressed_ids,
+        )
         if platform.supports_interactive_suppression():
             comment += render_suppression_hints(
                 novel, novel_sca, novel_secrets,
                 collapsible=platform.supports_html_details(),
+                novel_cbom=novel_cbom,
             )
 
         # Single attribution footer for the whole comment (not per-section) — a
@@ -3956,12 +5116,23 @@ def main() -> int:
             "secrets_head_findings": len(head_secrets) if head_secrets is not None else None,
             "secrets_new_findings":  len(novel_secrets),
         }
+        if base_cbom is not None or head_cbom is not None:
+            # Only when CBOM ran, so a CBOM-off summary.json is unchanged.
+            meta.update({
+                "cbom_base_findings": sum(1 for f in base_cbom or [] if _cbom_is_finding(f)),
+                "cbom_head_findings": sum(1 for f in head_cbom or [] if _cbom_is_finding(f)),
+                "cbom_new_findings":  len(novel_cbom),
+                "cbom_assets_head":   len(head_cbom or []),
+                "cbom_quantum_vulnerable_head": sum(
+                    1 for f in head_cbom or [] if f.get("quantum_status") == "vulnerable"),
+            })
         _write_artifacts(
             _OUTPUT_DIR, comment,
             base_results, pr_results, novel,
             base_sca, head_sca, novel_sca,
             base_secrets, head_secrets, novel_secrets,
             timings, meta,
+            base_cbom=base_cbom, head_cbom=head_cbom, novel_cbom=novel_cbom,
         )
 
         # ── Print timing summary ──────────────────────────────────────────────
@@ -3974,9 +5145,12 @@ def main() -> int:
             "sca_head":             "  SCA head (Syft+Grype)",
             "secrets_base":         "  Secrets base (betterleaks)",
             "secrets_head":         "  Secrets head (betterleaks)",
+            "cbom_base":            "  CBOM base (CBOMkit-theia)",
+            "cbom_head":            "  CBOM head (CBOMkit-theia)",
             "platform_upload_iac":          "  Platform upload (IaC)",
             "platform_upload_sca":          "  Platform upload (SCA)",
             "platform_upload_secrets":      "  Platform upload (Secrets)",
+            "platform_upload_cbom":         "  Platform upload (CBOM)",
             "platform_upload_suppressions": "  Platform upload (Suppressions)",
             "total":                "  Total",
         }
@@ -3995,7 +5169,7 @@ def main() -> int:
         else:
             log.info("No PR detected — skipping comment post")
 
-    # ── Fail-on-new gate (IaC + SCA + Secrets combined) ───────────────────────
+    # ── Fail-on-new gate (IaC + SCA + Secrets combined; CBOM is gated separately) ──
     new_total  = new_count + len(novel_sca) + len(novel_secrets)
     exit_code  = 1 if (_FAIL_ON_NEW and new_total > 0) else 0
     if exit_code:
@@ -4022,6 +5196,13 @@ def main() -> int:
             "ZAGWARE_SECRETS_FAIL_ON_PUBLIC=true applies conservatively. Set ZAGWARE_ASSUME_PRIVATE=true "
             "to opt out (e.g. air-gapped installs where visibility can never be resolved).",
             len(novel_secrets))
+    # CBOM never counts toward ZAGWARE_FAIL_ON_NEW while it is in beta; it
+    # blocks only when the operator opts in with ZAGWARE_CBOM_FAIL_ON.
+    cbom_blocking = _cbom_gate(novel_cbom)
+    if cbom_blocking:
+        exit_code = 1
+        log.warning("Exiting 1 — %d new CBOM finding(s) match ZAGWARE_CBOM_FAIL_ON=%s",
+                    len(cbom_blocking), _CBOM_FAIL_ON)
 
     track_scan_completed(
         platform.name(), platform.repo(), timings.get("total", 0.0),
@@ -4033,6 +5214,7 @@ def main() -> int:
         (base_sca is not None or head_sca is not None),
         bool(suppressed_ids), exit_code,
         secrets_new=len(novel_secrets), secrets_scanned=(base_secrets is not None or head_secrets is not None),
+        cbom_new=len(novel_cbom), cbom_scanned=(base_cbom is not None or head_cbom is not None),
     )
 
     log.info("Done.")
@@ -4065,8 +5247,13 @@ def run_local() -> int:
     full KICS run. When ZAGWARE_LOCAL_OUTPUT is set, the split iac.json / sca.json /
     secrets.json / local-summary.json files are ALSO written there, best-effort.
 
-    Neither the IaC (redacted) nor SCA nor Secrets payloads carry raw secret values,
-    so emitting them on stdout is safe.
+    Neither the IaC (redacted) nor SCA nor Secrets nor CBOM payloads carry raw secret
+    values or key material, so emitting them on stdout is safe.
+
+    CBOM keys (`engines.cbom`, `counts.cbom`, `findings.cbom`, and cbom.json /
+    cbom.cdx.json under ZAGWARE_LOCAL_OUTPUT) appear only when ZAGWARE_CBOM_ENABLED
+    is on, so the output of a CBOM-off run is unchanged. `findings.cbom` holds the
+    risky assets; the full inventory is cbom.cdx.json.
 
     Gated by ZAGWARE_LOCAL_SCAN=1 in _run_cli(); returns 0 on success, 1 on a fatal
     setup error (bad path). Individual engine failures are recorded per-engine in the
@@ -4086,6 +5273,7 @@ def run_local() -> int:
     iac_queries: list[dict] = []
     sca_findings: list[dict] = []
     secrets_findings: list[dict] = []
+    cbom_assets: list[dict] = []
 
     with tempfile.TemporaryDirectory() as tmp:
         # ── IaC (KICS) ───────────────────────────────────────────────────────
@@ -4129,6 +5317,23 @@ def run_local() -> int:
         else:
             engines["secrets"] = "disabled"
 
+        # ── CBOM (CBOMkit-theia) ─────────────────────────────────────────────
+        # owned_clone=False: this is the user's own tree, so .cbomkitignore and
+        # escaping symlinks are respected-and-reported / filtered, never deleted.
+        if _CBOM_ENABLED:
+            t0 = time.perf_counter()
+            try:
+                cbom_assets = run_cbom_scan(scan_path, tmp, "local", owned_clone=False) or []
+                engines["cbom"] = "ok"
+                if (Path(scan_path) / ".cbomkitignore").is_file():
+                    engines["cbom"] = "ok (scope narrowed by .cbomkitignore in the scan root)"
+            except Exception as exc:  # noqa: BLE001 -- isolate engine failure
+                log.error("Local CBOM scan failed: %s", exc)
+                engines["cbom"] = f"error: {exc}"
+            timings["cbom"] = time.perf_counter() - t0
+
+    cbom_findings = [f for f in cbom_assets if _cbom_is_finding(f)]
+
     result: dict = {
         "schema": 1,
         "mode": "local",
@@ -4148,6 +5353,9 @@ def run_local() -> int:
             "secrets": secrets_findings,
         },
     }
+    if _CBOM_ENABLED:
+        result["counts"]["cbom"] = len(cbom_findings)
+        result["findings"]["cbom"] = cbom_findings
 
     # Primary contract: the complete result as one JSON document on stdout.
     sys.stdout.write(json.dumps(result, ensure_ascii=False))
@@ -4163,6 +5371,10 @@ def run_local() -> int:
             (d / "iac.json").write_text(json.dumps({"queries": iac_queries}, **_J), encoding="utf-8")
             (d / "sca.json").write_text(json.dumps(sca_findings, **_J), encoding="utf-8")
             (d / "secrets.json").write_text(json.dumps(secrets_findings, **_J), encoding="utf-8")
+            if _CBOM_ENABLED:
+                (d / "cbom.json").write_text(json.dumps(cbom_findings, **_J), encoding="utf-8")
+                doc = build_cbom_document(cbom_assets, {"repo": Path(scan_path).name})
+                (d / "cbom.cdx.json").write_text(json.dumps(doc, **_J), encoding="utf-8")
             summary = {k: v for k, v in result.items() if k != "findings"}
             (d / "local-summary.json").write_text(json.dumps(summary, **_J), encoding="utf-8")
         except OSError as exc:

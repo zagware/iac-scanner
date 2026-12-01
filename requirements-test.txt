@@ -13,3 +13,6 @@
 pytest>=8.0
 pytest-cov>=5.0
 PyYAML>=6.0
+# CycloneDX 1.6 schema validation of the rebuilt CBOM (tests/test_cbom_cyclonedx.py).
+# Test-only: never imported by src/scanner.py and never installed in the image.
+jsonschema>=4.18

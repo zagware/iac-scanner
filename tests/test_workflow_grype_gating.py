@@ -503,10 +503,11 @@ class TestVendorBinaryListIsSingleSourced:
             "syft", "grype", "betterleaks", "osv-scanner",
         ]
 
-    def test_kics_is_never_exempt(self):
-        """kics is built here, from source, with a Go toolchain pinned in the
-        Dockerfile -- every stdlib CVE it carries is closed by editing
-        GO_VERSION. Exempting it would silence the one class of stdlib finding
-        this repo can actually fix."""
+    def test_source_built_binaries_are_never_exempt(self):
+        """kics and cbomkit-theia are built here, from source, with a Go
+        toolchain pinned in the Dockerfile -- every stdlib CVE they carry is
+        closed by editing GO_VERSION. Exempting them would silence the one
+        class of stdlib finding this repo can actually fix."""
         for workflow in (".github/workflows/promote.yml", ".github/workflows/audit.yml"):
-            assert "kics" not in self._list(workflow)
+            for binary in ("kics", "cbomkit-theia"):
+                assert binary not in self._list(workflow)
