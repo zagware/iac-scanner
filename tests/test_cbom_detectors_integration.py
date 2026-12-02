@@ -1,8 +1,8 @@
-"""Phase 2 wiring (docs/specs/cbom.md §7 Phase 2): the Zagware-owned Python
-and Go detectors feed run_cbom_scan through one validating adapter, fail
-loudly rather than empty, diff per (asset, file), and land in a valid
-CycloneDX 1.6 document. The detectors' own rule coverage is tested in
-test_cbom_python_detector.py and tools/cryptoscan-go.
+"""Wiring of the Zagware-owned detectors (docs/specs/cbom.md §7 Phases 2–3):
+the Python, Go, JVM and JS/TS detectors feed run_cbom_scan through one
+validating adapter, fail loudly rather than empty, diff per (asset, file), and
+land in a valid CycloneDX 1.6 document. Each detector's own rule coverage is
+tested in test_cbom_{python,jvm,js}_detector.py and tools/cryptoscan-go.
 """
 from __future__ import annotations
 
@@ -147,12 +147,16 @@ class TestGoDetectorRunner:
             mod._run_go_detector(str(tmp_path / "repo"), str(tmp_path), "pr")
 
 
-class TestPythonDetectorRunner:
-    def test_missing_package_is_a_scan_failure(self, tmp_path, fake_theia, monkeypatch):
+class TestPackageDetectorRunners:
+    @pytest.mark.parametrize("name", ["python", "jvm", "js"])
+    def test_missing_package_is_a_scan_failure(self, tmp_path, fake_theia, monkeypatch, name):
         mod = fake_theia.install("empty.json")
+        # None in sys.modules makes the import fail even after another test
+        # imported the real module.
         monkeypatch.setitem(sys.modules, "zagware_cbom", None)
+        monkeypatch.setitem(sys.modules, f"zagware_cbom.{name}_detector", None)
         with pytest.raises(mod.ScanFailure, match="not importable"):
-            mod._run_python_detector(str(tmp_path), str(tmp_path), "pr")
+            getattr(mod, f"_run_{name}_detector")(str(tmp_path), str(tmp_path), "pr")
 
 
 # ── End to end through run_cbom_scan: every detector, base vs head ───────────
@@ -197,6 +201,49 @@ class TestDiffAcrossDetectors:
         assert by_name["RSA-2048"]["severity"] == "LOW"
         assert by_name["TLS 1.0"]["asset_type"] == "protocol"
         assert all(f["detector"] == "zagware:python" for f in findings)
+
+    def _fixture_findings(self, mod, tmp_path, name):
+        tree = tmp_path / name
+        shutil.copytree(CBOM_FIXTURES / name, tree)
+        return mod.run_cbom_scan(str(tree), str(tmp_path), "pr")
+
+    def test_jvm_fixture_through_the_scanner(self, tmp_path, fake_theia):
+        """Spec Phase 3 acceptance: AES/ECB/PKCS5Padding is broken, while
+        RSA/ECB/OAEPWith… is RSA (quantum-vulnerable), never ECB."""
+        mod, _ = _install_go(tmp_path, fake_theia, "printf '[]'")
+        findings = self._fixture_findings(mod, tmp_path, "jvm-app")
+        java = "src/main/java/com/example/LegacyCrypto.java"
+        by_key = {(f["file_path"], f["asset_name"]): f for f in findings}
+        ecb = by_key[(java, "AES-ECB")]
+        assert (ecb["classical_status"], ecb["severity"], ecb["line"]) == ("broken", "HIGH", 18)
+        rsa = by_key[(java, "RSA")]
+        assert (rsa["mode"], rsa["quantum_status"], rsa["severity"], rsa["line"]) == ("", "vulnerable", "LOW", 23)
+        assert by_key[(java, "RSA-1024")]["severity"] == "HIGH"
+        assert by_key[(java, "TLS 1.0")]["asset_type"] == "protocol"
+        kt = "src/main/kotlin/com/example/Modern.kt"
+        assert by_key[(kt, "ML-KEM-768")]["severity"] is None
+        assert all(f["detector"] == "zagware:jvm" for f in findings)
+
+    def test_java_security_reports_what_the_jdk_still_permits(self, tmp_path, fake_theia):
+        mod, _ = _install_go(tmp_path, fake_theia, "printf '[]'")
+        tree = tmp_path / "repo"
+        tree.mkdir()
+        shutil.copy(CBOM_FIXTURES / "certs-and-config" / "java.security", tree)
+        findings = mod.run_cbom_scan(str(tree), str(tmp_path), "pr")
+        assert sorted((f["asset_name"], f["severity"]) for f in findings) == [
+            ("DTLS 1.0", "HIGH"), ("TLS 1.0", "HIGH"), ("TLS 1.1", "HIGH")]
+
+    def test_js_fixture_through_the_scanner(self, tmp_path, fake_theia):
+        mod, _ = _install_go(tmp_path, fake_theia, "printf '[]'")
+        findings = self._fixture_findings(mod, tmp_path, "js-app")
+        by_key = {(f["file_path"], f["asset_name"]): f for f in findings}
+        assert by_key[("src/server.js", "MD5")]["severity"] == "HIGH"
+        assert by_key[("src/server.js", "AES-128-ECB")]["classical_status"] == "broken"
+        assert by_key[("src/server.js", "RSA-1024")]["severity"] == "HIGH"
+        assert by_key[("src/server.js", "JWT-none")]["severity"] == "HIGH"
+        assert by_key[("src/web.mjs", "RSA-2048")]["severity"] == "LOW"
+        assert not any(f["file_path"].startswith("dist/") or f["file_path"].endswith(".d.ts") for f in findings)
+        assert all(f["detector"] == "zagware:js" for f in findings)
 
 
 def _real_go_bin() -> str | None:

@@ -212,15 +212,24 @@ def fake_theia(tmp_path, reload_scanner):
     return FakeTheia(tmp_path / "fake-theia", reload_scanner)
 
 
-@pytest.fixture
-def cbom_tree(tmp_path):
-    """A private copy of tests/fixtures/cbom/certs-and-config (owned-clone mode
-    deletes files from the scanned tree, so never scan the fixture in place)."""
+def copy_theia_tree(dest: Path) -> Path:
+    """Copy tests/fixtures/cbom/certs-and-config for a theia test. Its
+    java.security is left out: it is the in-process JVM detector's input
+    (test_cbom_jvm_detector.py, test_cbom_detectors_integration.py), and
+    these trees are scanned against theia's captured output for the rest."""
     import shutil
 
-    dest = tmp_path / "repo"
-    shutil.copytree(CBOM_FIXTURES / "certs-and-config", dest, symlinks=True)
+    shutil.copytree(CBOM_FIXTURES / "certs-and-config", dest, symlinks=True,
+                    ignore=shutil.ignore_patterns("java.security"))
     return dest
+
+
+@pytest.fixture
+def cbom_tree(tmp_path):
+    """A private copy of the certs-and-config fixture for theia tests
+    (owned-clone mode deletes files from the scanned tree, so never scan the
+    fixture in place)."""
+    return copy_theia_tree(tmp_path / "repo")
 
 
 @pytest.fixture

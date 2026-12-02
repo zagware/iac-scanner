@@ -40,6 +40,7 @@ from abc import ABC, abstractmethod
 from datetime import datetime, timezone
 from pathlib import Path
 import hashlib
+import importlib
 
 
 # ── Internal constants ─────────────────────────────────────────────────────────
@@ -88,7 +89,11 @@ import hashlib
 # ast, in-process, src/zagware_cbom) and Go (zagware-cryptoscan-go, a
 # stdlib-only Go program built in the image), which also inventories
 # standalone key files. Rules are data (JSON), not code. Still opt-in.
-__version__ = "3.7.0"
+#
+# 3.8.0 adds Java/Kotlin (JCA, BouncyCastle, java.security policy files) and
+# JavaScript/TypeScript (Node crypto, WebCrypto, JWT and crypto libraries)
+# detectors to the same package, on a shared tokenizer. Still opt-in.
+__version__ = "3.8.0"
 
 # Boolean-shaped env vars previously used five different, mutually incompatible
 # parsing conventions (.lower()=="true", .lower()!="false", bare truthiness, and
@@ -3063,22 +3068,38 @@ def _cbom_from_detection(d) -> dict | None:
     )
 
 
-def _run_python_detector(path: str, tmp_dir: str, label: str) -> list[dict]:
-    """Python source detector (stdlib ast, in-process; src/zagware_cbom).
+def _run_package_detector(name: str, path: str) -> list[dict]:
+    """An in-process source detector from the zagware_cbom package
+    (zagware_cbom.<name>_detector: stdlib only, never executes scanned code).
 
     Imported lazily, so a scanner.py copied without its package fails the CBOM
     scan, which is visible, instead of every scan. Per-file parse errors are
     the detector's to skip. Anything else it raises propagates."""
     try:
-        from zagware_cbom import python_detector
+        detector = importlib.import_module(f"zagware_cbom.{name}_detector")
     except ImportError as exc:
         raise ScanFailure(
             f"CBOM: the zagware_cbom package is not importable ({exc}) — the image ships it at "
             "/usr/local/lib/zagware (PYTHONPATH). This is NOT 'no findings'.") from exc
     literals, globs = _cbom_exclusions()
-    detections = python_detector.scan(path, lambda rel: _cbom_excluded(rel, literals, globs))
-    _CBOM_TOOL_VERSIONS["zagware-cbom-python"] = f"{__version__}+rules.{python_detector.RULES_VERSION}"
+    detections = detector.scan(path, lambda rel: _cbom_excluded(rel, literals, globs))
+    _CBOM_TOOL_VERSIONS[f"zagware-cbom-{name}"] = f"{__version__}+rules.{detector.RULES_VERSION}"
     return [f for f in map(_cbom_from_detection, detections) if f]
+
+
+def _run_python_detector(path: str, tmp_dir: str, label: str) -> list[dict]:
+    """Python source (stdlib ast)."""
+    return _run_package_detector("python", path)
+
+
+def _run_jvm_detector(path: str, tmp_dir: str, label: str) -> list[dict]:
+    """Java/Kotlin source (JCA, BouncyCastle) and java.security policy files."""
+    return _run_package_detector("jvm", path)
+
+
+def _run_js_detector(path: str, tmp_dir: str, label: str) -> list[dict]:
+    """JavaScript/TypeScript source (Node crypto, WebCrypto, JWT and crypto libraries)."""
+    return _run_package_detector("js", path)
 
 
 def _run_go_detector(path: str, tmp_dir: str, label: str) -> list[dict]:
@@ -3121,7 +3142,10 @@ def _run_go_detector(path: str, tmp_dir: str, label: str) -> list[dict]:
 
 
 # Detector registry: later phases append (name, fn(path, tmp_dir, label)).
-_CBOM_DETECTORS = [("theia", _run_theia), ("python", _run_python_detector), ("go", _run_go_detector)]
+_CBOM_DETECTORS = [
+    ("theia", _run_theia), ("python", _run_python_detector), ("go", _run_go_detector),
+    ("jvm", _run_jvm_detector), ("js", _run_js_detector),
+]
 
 
 def run_cbom_scan(path: str, tmp_dir: str, label: str, owned_clone: bool = True) -> list[dict] | None:

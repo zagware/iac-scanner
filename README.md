@@ -19,7 +19,7 @@ Six scan engines, one container:
 | **[Grype](https://github.com/anchore/grype)** (Anchore, Apache 2.0) | Package manifests and lockfiles (npm, pip, Go, Maven, Gem…) | CVEs, GHSA advisories — with CVSS, EPSS, and KEV catalog status |
 | **[betterleaks](https://github.com/betterleaks/betterleaks)** (betterleaks, MIT) | Filesystem contents (working-tree state) | Leaked credentials — API keys, tokens, private keys, and other secret patterns |
 | **[CBOMkit-theia](https://github.com/cbomkit/cbomkit-theia)** (PQCA, Apache 2.0) — *opt-in beta* | X.509 certificates and `openssl.cnf` files | Cryptography inventory (CycloneDX CBOM) — classically broken and quantum-vulnerable crypto |
-| **Zagware CBOM detectors** (Zagware, Apache 2.0) — *opt-in beta* | Python and Go source, and standalone key files | The same inventory, from crypto API calls (`hashlib.md5`, `rsa.GenerateKey(…, 1024)`, `tls.Config{MinVersion: …}`) and PEM/OpenSSH keys |
+| **Zagware CBOM detectors** (Zagware, Apache 2.0) — *opt-in beta* | Python, Go, Java/Kotlin and JavaScript/TypeScript source, `java.security` policy files, and standalone key files | The same inventory, from crypto API calls (`hashlib.md5`, `rsa.GenerateKey(…, 1024)`, `Cipher.getInstance("AES/ECB/…")`, `createCipheriv('aes-128-ecb', …)`) and PEM/OpenSSH keys |
 
 ---
 
@@ -592,7 +592,7 @@ branches as a [CycloneDX 1.6 CBOM](https://cyclonedx.org/capabilities/cbom/), cl
 asset, and comments only on **risky cryptography the PR adds**, with the same diffing,
 suppressions, artifacts and platform upload as the other engines.
 
-**What is detected today.** Three detectors feed one inventory:
+**What is detected today.** Five detectors feed one inventory:
 
 | Source | Detector | Becomes |
 |---|---|---|
@@ -601,14 +601,20 @@ suppressions, artifacts and platform upload as the other engines.
 | Python source (`*.py`) | `zagware:python`: stdlib `ast`, in-process, import aliases resolved | `hashlib`, `hmac`, `ssl`, `secrets`, pyca `cryptography` (RSA/EC/EdDSA/X25519/DSA/DH keys, `Cipher(algorithm, mode)`, AEADs, hashes, KDFs, Fernet), PyCryptodome (`Crypto.*` / `Cryptodome.*`), PyNaCl, PyJWT and python-jose (`algorithm=` / `algorithms=[…]`, including `none`), paramiko keys, pyOpenSSL, `bcrypt`, python-rsa |
 | Go source (`*.go`) | `zagware:go`: `zagware-cryptoscan-go`, a stdlib-only Go program built in the image | `crypto/*` (md5, sha1/2/3, des, rc4, aes and cipher modes, rsa, ecdsa, ecdh, ed25519, dsa, hmac, mlkem, mldsa, pbkdf2, hkdf, hpke, rand), `golang.org/x/crypto/*` (md4, ripemd160, blowfish, cast5, chacha20(poly1305), salsa20, curve25519, bcrypt, scrypt, argon2, blake2, nacl), and `tls.Config` `MinVersion`/`MaxVersion`, RC4/3DES `CipherSuites` and `CurvePreferences` |
 | Key files (PEM `PRIVATE KEY`/`PUBLIC KEY` blocks of any kind, `openssh-key-v1`, `ssh-rsa`/`ssh-ed25519`/`ecdsa-sha2-*` lines, in any file) | `zagware:keys`: same Go program | One `related-crypto-material` asset per key: algorithm and size or curve, private or public. Never key bytes. Encrypted PKCS#8 keys are skipped. Certificates are left to theia |
+| Java and Kotlin source (`*.java`, `*.kt`, `*.kts`) | `zagware:jvm`: in-process tokenizer, imports resolved | JCA `getInstance` names for `Cipher` (transformations such as `AES/ECB/PKCS5Padding`; a bare `"AES"` is the provider's ECB default), `MessageDigest`, `Mac`, `Signature` (`SHA1withRSA` → RSA and SHA-1), `KeyPairGenerator`/`KeyGenerator` with the size from `initialize(n)`/`init(n)`, `KeyAgreement`, `SecretKeyFactory` (`PBKDF2WithHmac…`, `PBEWith…`), `KEM`, `SSLContext`, `SecureRandom`; enabled-protocol lists and `jdk.tls.*` system properties; BouncyCastle lightweight classes (digests, engines and modes, signers, PQC, KDFs) in files importing `org.bouncycastle` |
+| `java.security` policy files (and `*.security`) | `zagware:jvm` | What the JDK still **permits**: SSLv3, TLS 1.0/1.1, DTLS 1.0, RC4, DES, 3DES and MD5 not listed in `jdk.tls.disabledAlgorithms`, MD2/MD5/SHA-1 not in `jdk.certpath.disabledAlgorithms`, and weak `jdk.tls.legacyAlgorithms`. A property absent from the file reports nothing (it may be a partial override) |
+| JavaScript and TypeScript (`*.js` `*.mjs` `*.cjs` `*.jsx` `*.ts` `*.tsx` `*.mts` `*.cts`; not `*.d.ts` or `*.min.js`) | `zagware:js`: in-process tokenizer, `require`/`import` bindings resolved | Node `crypto` (hashes, HMAC, `createCipheriv` OpenSSL names such as `aes-128-ecb`, `generateKeyPair(Sync)` with `modulusLength`/`namedCurve`, sign/verify, PBKDF2, scrypt, HKDF, ECDH, DH, random), TLS `minVersion`/`maxVersion`/`secureProtocol`, WebCrypto `subtle.*` algorithm objects, `jsonwebtoken` and `jose` algorithms (including `none`), `node-forge`, `crypto-js`, `bcrypt`/`bcryptjs` |
 
 Key sizes, curves, digests and modes are read from **literal** arguments (`key_size=1024`,
-`ec.SECP256R1()`, `AES.MODE_ECB`, `make([]byte, 16)`). When a value comes from a variable, the
-asset is still reported at family level (e.g. `RSA` with no size). The rules are data (JSON:
-`src/zagware_cbom/rules/python.json`, `tools/cryptoscan-go/rules.json`), and every rule has a test.
+`ec.SECP256R1()`, `AES.MODE_ECB`, `make([]byte, 16)`, `initialize(1024)`, `{ modulusLength: 1024 }`).
+When a value comes from a variable, the asset is still reported at family level (e.g. `RSA` with no
+size); an algorithm *name* held in a variable or built with string interpolation is not reported.
+The rules are data (JSON: `src/zagware_cbom/rules/*.json`, `tools/cryptoscan-go/rules.json`), and
+every rule has a test.
 
-Not yet: Java/Kotlin (JCA, BouncyCastle, `java.security`) and JavaScript/TypeScript are next, then
-C#, Rust, C/C++ and IaC crypto settings.
+Not yet: C#, Rust, C/C++, PHP/Ruby and IaC crypto settings. Generated bundles you commit (for
+example a `dist/` directory) are scanned like any other source; exclude them with
+`ZAGWARE_EXCLUDE_PATHS`.
 
 > ⚠️ **This is an inventory, not proof of absence.** Static detection cannot see cryptography chosen
 > at runtime, loaded from configuration, behind reflection, or inside native libraries. A clean
@@ -623,7 +629,7 @@ C#, Rust, C/C++ and IaC crypto settings.
 | RSA/DSA/DH below 2048 bits, P-192 | **broken** | **vulnerable** |
 | ML-KEM, ML-DSA, SLH-DSA, LMS, XMSS, FN-DSA, hybrid KEMs (e.g. `X25519MLKEM768`) | acceptable | resistant |
 | AES-256, ChaCha20(-Poly1305), XSalsa20-Poly1305, SHA-384/512, SHA3-384/512, BLAKE2b, HMAC-SHA-256+ | acceptable | resistant |
-| PBKDF2, HKDF, scrypt, Argon2, bcrypt, an OS CSPRNG (`secrets`, `crypto/rand`) | acceptable | resistant |
+| PBKDF2, HKDF, scrypt, Argon2, bcrypt, an OS CSPRNG (`secrets`, `crypto/rand`, `SecureRandom`, `crypto.randomBytes`) | acceptable | resistant |
 | AES-128/192, SHA-256, SHA3-256, BLAKE2s | acceptable | weakened (CNSA 2.0 wants 256-bit) |
 | MD5, MD4, SHA-1, DES, 3DES, RC2, RC4, ECB mode, an unsigned JWT (`alg: none`) | **broken** | — |
 | Blowfish, CAST5, RIPEMD-160, HMAC-MD5, HMAC-SHA-1, PBKDF2/HKDF over MD5 | deprecated | — |
@@ -751,7 +757,7 @@ inventory as `cbom.cdx.json`. With it off, the local output is unchanged.
 | `ZAGWARE_GRYPE_BIN` | `/usr/bin/grype` | Path to the Grype binary (dependency vulnerabilities). Override only in a self-hosted build. |
 | `ZAGWARE_SECRETS_BIN` | `/usr/local/bin/betterleaks` | Path to the betterleaks binary (secrets). Override only in a self-hosted build. |
 | `_ZAGWARE_THEIA_BIN` | `/usr/local/bin/cbomkit-theia` | Path to the CBOMkit-theia binary (CBOM). Override only in a self-hosted build. |
-| `_ZAGWARE_CRYPTOSCAN_GO_BIN` | `/usr/local/bin/zagware-cryptoscan-go` | Path to the Go-source and key-file CBOM detector. Override only in a self-hosted build. The Python detector is the `zagware_cbom` package on `PYTHONPATH` (`/usr/local/lib/zagware` in the image). |
+| `_ZAGWARE_CRYPTOSCAN_GO_BIN` | `/usr/local/bin/zagware-cryptoscan-go` | Path to the Go-source and key-file CBOM detector. Override only in a self-hosted build. The Python, JVM and JS/TS detectors are the `zagware_cbom` package on `PYTHONPATH` (`/usr/local/lib/zagware` in the image). |
 
 **Exit codes:** `0` = clean, `1` = a policy gate fired (`ZAGWARE_FAIL_ON_NEW`, public-repo
 secrets, `ZAGWARE_CBOM_FAIL_ON`) or a scan failed, `2` = the scanner itself crashed. `2` is deliberately distinct so a

@@ -10,6 +10,58 @@ Versions are published as container tags — see the
 
 ## [Unreleased]
 
+## [3.8.0] — unreleased
+
+CBOM Phase 3: the cryptography inventory now reads **Java, Kotlin, JavaScript and TypeScript**
+source and **`java.security`** policy files. As in Phase 2, the detectors are written and owned
+here and add no runtime dependencies. CBOM is still an opt-in beta (`ZAGWARE_CBOM_ENABLED`). With
+it unset, nothing changes.
+
+### Added
+
+- **JVM detector (`zagware:jvm`), 25 rules.** For `*.java`, `*.kt` and `*.kts`, with class names
+  resolved through the file's imports:
+  - JCA `getInstance` names for `Cipher`, `MessageDigest`, `Mac`, `Signature`, `KeyPairGenerator`,
+    `KeyGenerator`, `KeyAgreement`, `SecretKeyFactory`, `KeyFactory`, `KEM`, `SSLContext` and
+    `SecureRandom`.
+  - Cipher transformations are parsed: `AES/ECB/PKCS5Padding` is AES in ECB mode (broken); a bare
+    `"AES"` is the provider's ECB default; `RSA/ECB/OAEPWith…` is RSA with no mode.
+  - Key sizes come from `initialize(n)`/`init(n)` on the generator's variable, from Kotlin
+    `.apply { initialize(n) }`, and from `RSAKeyGenParameterSpec`/`ECGenParameterSpec`.
+  - `SHA1withRSA`-style signature names report the key algorithm and the digest separately.
+  - Also covered: enabled-protocol lists, `jdk.tls.*`/`https.protocols` system properties, and
+    BouncyCastle lightweight classes (in files importing `org.bouncycastle`).
+- **`java.security` (`zagware:jvm`).** Reports what the JDK still permits: weak protocols and
+  algorithms missing from `jdk.tls.disabledAlgorithms` or `jdk.certpath.disabledAlgorithms`, and
+  weak `jdk.tls.legacyAlgorithms`. A property absent from the file reports nothing, since the file
+  may be a partial override.
+- **JS/TS detector (`zagware:js`), 38 rules.** For `*.js` `*.mjs` `*.cjs` `*.jsx` `*.ts` `*.tsx`
+  `*.mts` `*.cts` (not `*.d.ts` or `*.min.js`), with `require`, ES `import` and TS
+  `import = require` bindings resolved:
+  - Node `crypto`: hashes, HMAC, `createCipheriv` OpenSSL names (`aes-128-ecb`, `des-ede3-cbc`…),
+    `generateKeyPair(Sync)` with `modulusLength`/`namedCurve`, sign/verify, PBKDF2, scrypt, HKDF,
+    ECDH, DH and random.
+  - TLS options: `minVersion`/`maxVersion`/`secureProtocol`.
+  - WebCrypto `subtle.*` algorithm objects (name, `modulusLength`, `namedCurve`, `length`, `hash`).
+  - `jsonwebtoken` and `jose` algorithms (including `none`), `node-forge`, `crypto-js`,
+    `bcrypt`/`bcryptjs`.
+- **One tokenizer for both** (`zagware_cbom.clike`), not a parser. Comments are skipped; JS regex
+  literals, template literals, Java text blocks and Kotlin raw strings are handled; and an
+  interpolated string (`` `aes-${n}-cbc` ``, Kotlin `"AES/$mode"`) is never taken for a literal.
+  Both detectors skip files that mention no crypto API before tokenizing them. Worst case, with
+  every file tokenized: ~3.4 s per 100k LOC for Java/Kotlin and ~5.5 s for JS/TS. The spec target
+  is < 15 s.
+- **Rules are data:** `src/zagware_cbom/rules/jvm.json` and `rules/js.json`. Every rule id has a
+  positive test, and every family and parameter a rule can emit is checked against the
+  classification table.
+
+### Changed
+
+- The in-process detectors share one attacker-safe tree walk (`zagware_cbom.common`: no symlinks,
+  regular files ≤ 1 MiB, `.git` skipped). The Python detector's behaviour is unchanged.
+- **Image:** `+0.2 MB` (Python modules and rules only; no new binaries). promote.yml's actionable
+  Grype set is unchanged from 3.7.0.
+
 ## [3.7.0] — unreleased
 
 CBOM Phase 2: the cryptography inventory now reads **Python and Go source** and **standalone key

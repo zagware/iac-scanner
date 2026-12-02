@@ -18,32 +18,18 @@ import ast
 import hashlib
 import json
 import logging
-import os
 import re
-import stat
 import typing
 from collections.abc import Callable
 from pathlib import Path
 
+from .common import ASSET_TYPES, FAMILIES, MAX_FILE_BYTES, PRIMITIVES, finalize, walk
+
 DETECTOR = "zagware:python"
-MAX_FILE_BYTES = 1024 * 1024
 
 _RULES_PATH = Path(__file__).with_name("rules") / "python.json"
 _log = logging.getLogger(__name__)
 
-FAMILIES = frozenset({
-    "RSA", "DSA", "DH", "ECDSA", "ECDH", "EdDSA", "X25519", "X448", "ElGamal", "ML-KEM",
-    "ML-DSA", "SLH-DSA", "LMS", "XMSS", "FN-DSA", "Hybrid-KEM", "AES", "ChaCha20-Poly1305",
-    "ChaCha20", "XSalsa20-Poly1305", "Salsa20", "DES", "3DES", "RC2", "RC4", "Blowfish",
-    "CAST5", "Twofish", "MD2", "MD4", "MD5", "SHA-1", "SHA-2", "SHA-3", "BLAKE2", "RIPEMD-160",
-    "HMAC", "PBKDF2", "HKDF", "scrypt", "Argon2", "bcrypt", "TLS", "DTLS", "SSL", "CSPRNG",
-    "JWT-none",
-})
-PRIMITIVES = frozenset({
-    "pke", "signature", "kem", "key-agree", "hash", "mac", "block-cipher", "stream-cipher",
-    "ae", "kdf", "drbg", "other",
-})
-ASSET_TYPES = frozenset({"algorithm", "protocol", "related-crypto-material"})
 _FIELDS = ("asset_type", "primitive", "family", "parameter", "mode", "oid")
 _RULE_ID = re.compile(r"ZCB-PY-\d{4}\Z")
 _NON_ALNUM = re.compile(r"[^a-z0-9]")
@@ -619,22 +605,6 @@ def detect_source(tree: ast.Module, file_path: str) -> list[dict]:
 # Tree walk
 # --------------------------------------------------------------------------
 
-def _read_regular(path: str) -> bytes | None:
-    """File bytes, or None if not a regular file within the size cap. Opened
-    with O_NOFOLLOW (and O_NONBLOCK, so a FIFO swapped in cannot hang us)."""
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    fd = os.open(path, flags)
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_FILE_BYTES:
-            return None
-        with os.fdopen(fd, "rb", closefd=False) as fh:
-            data = fh.read(MAX_FILE_BYTES + 1)
-    finally:
-        os.close(fd)
-    return None if len(data) > MAX_FILE_BYTES else data
-
-
 def scan(root: str, is_excluded: Callable[[str], bool], stats: dict | None = None) -> list[dict]:
     """Detections for every ``*.py`` under ``root``, sorted by (file_path,
     line, rule_id, ...). ``is_excluded`` gets repo-relative POSIX paths of
@@ -644,46 +614,16 @@ def scan(root: str, is_excluded: Callable[[str], bool], stats: dict | None = Non
     (not regular / too large / unreadable) and parse_errors."""
     counts = {"files_seen": 0, "files_parsed": 0, "files_skipped": 0, "parse_errors": 0}
     found: list[dict] = []
-    root = os.fspath(root)
-    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
-        rel_dir = os.path.relpath(dirpath, root)
-        rel_dir = "" if rel_dir == "." else rel_dir.replace(os.sep, "/") + "/"
-        keep = []
-        for name in sorted(dirnames):
-            if name == ".git" or is_excluded(rel_dir + name):
-                continue
-            keep.append(name)
-        dirnames[:] = keep
-        for name in sorted(filenames):
-            if not name.endswith(".py"):
-                continue
-            rel = rel_dir + name
-            if is_excluded(rel):
-                continue
-            counts["files_seen"] += 1
-            path = os.path.join(dirpath, name)
-            try:
-                st = os.lstat(path)
-                data = None
-                if stat.S_ISREG(st.st_mode) and st.st_size <= MAX_FILE_BYTES:
-                    data = _read_regular(path)
-            except OSError:
-                data = None
-            if data is None:
-                counts["files_skipped"] += 1
-                continue
-            if not _PREFILTER.search(data):
-                continue
-            try:
-                tree = ast.parse(data, filename="<scanned>")
-                counts["files_parsed"] += 1
-                found.extend(detect_source(tree, rel))
-            except (SyntaxError, ValueError, RecursionError, MemoryError):
-                counts["parse_errors"] += 1
-                _log.debug("cbom python: skipped unparsable file %s", rel)
+    for rel, data in walk(root, is_excluded, lambda name: name.endswith(".py"), counts):
+        if not _PREFILTER.search(data):
+            continue
+        try:
+            tree = ast.parse(data, filename="<scanned>")
+            counts["files_parsed"] += 1
+            found.extend(detect_source(tree, rel))
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            counts["parse_errors"] += 1
+            _log.debug("cbom python: skipped unparsable file %s", rel)
     if stats is not None:
         stats.update(counts)
-    unique = {tuple(sorted(d.items())): d for d in found}
-    return sorted(unique.values(), key=lambda d: (
-        d["file_path"], d["line"], d["rule_id"], d["family"], d["parameter"], d["mode"],
-        d["asset_type"], d["primitive"], d["evidence"]))
+    return finalize(found)
