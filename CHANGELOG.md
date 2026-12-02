@@ -56,7 +56,10 @@ SHA-1 used only for ETags, cache keys and checksums. CBOM is still an opt-in bet
   ETags, cache keys, checksums or dedupe keys, or a `hashlib` call with `usedforsecurity=False`, is
   reported at INFO, marked as a heuristic, and never gates. One security-relevant use in the same
   file keeps the asset at its normal severity.
-- **Rule catalogue:** `docs/cbom/rules.md` now lists all 458 rules and the library map.
+- **CBOM documentation** in `docs/cbom/`: how a scan works (assets, identity, diffing, gating,
+  policy, failure handling, safety), per-language support with assumed defaults and known gaps, the
+  full classification table, and a catalogue of all 458 rules and the library map, generated from
+  the rules files (`tools/gen_cbom_rules_doc.py`; a test fails when it is stale).
 
 ### Changed
 
@@ -111,10 +114,6 @@ it unset, nothing changes.
 - **Rules are data:** `src/zagware_cbom/rules/jvm.json` and `rules/js.json`. Every rule id has a
   positive test, and every family and parameter a rule can emit is checked against the
   classification table.
-- **CBOM documentation** in `docs/cbom/`: how a scan works (assets, identity, diffing, gating,
-  failure handling, safety), per-language support with assumed defaults and known gaps, the full
-  classification table, and a rule catalogue generated from the rules files
-  (`tools/gen_cbom_rules_doc.py`; a test fails when it is stale).
 
 ### Changed
 
