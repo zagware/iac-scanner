@@ -110,24 +110,73 @@ worse of its public key's and its signature digest's, so:
 
 ## Severity
 
-The default policy (`ZAGWARE_CBOM_POLICY=default`, the only one so far) maps statuses to
-severities, checking the rows in order:
+`ZAGWARE_CBOM_POLICY` maps statuses to severities, checking the rows in order:
 
-| Condition | Severity |
-|---|---|
-| classical `broken` | HIGH |
-| classical `deprecated` | MEDIUM |
-| quantum `vulnerable` | LOW |
-| quantum `weakened`, or either status `unknown` | INFO |
-| everything else (acceptable and resistant) | none: inventory only |
+| Condition | `default` | `pqc-strict` | `cnsa2` |
+|---|---|---|---|
+| classical `broken` | HIGH | HIGH | HIGH |
+| classical `deprecated` | MEDIUM | MEDIUM | MEDIUM |
+| quantum `vulnerable` | LOW | MEDIUM | HIGH |
+| quantum `weakened` | INFO | LOW | MEDIUM |
+| either status `unknown` | INFO | INFO | INFO |
+| everything else (acceptable and resistant) | none: inventory only | same | same |
+
+`pqc-strict` suits a team planning a post-quantum migration. `cnsa2` follows NSA's CNSA 2.0, which
+wants quantum-vulnerable public-key crypto replaced and 256-bit symmetric keys and SHA-384+ hashes.
 
 Inventory-only assets are counted in the comment's summary table and listed in the CycloneDX
 documents, but are never findings. `ZAGWARE_MIN_SEVERITY` hides findings below a level, as it does
-for IaC. `ZAGWARE_CBOM_FAIL_ON=broken` fails the run on net-new HIGH findings, and
-`=vulnerable` also on net-new quantum-vulnerable ones.
+for IaC. `ZAGWARE_CBOM_FAIL_ON=broken` fails the run on net-new classically broken findings, and
+`=vulnerable` also on net-new quantum-vulnerable ones. The gate looks at **status**, so a policy
+changes what is shown, not what blocks.
 
-The spec plans two more policies: `pqc-strict` (quantum-vulnerable → MEDIUM, weakened → LOW) and
-`cnsa2` (quantum-vulnerable → HIGH, AES-128/SHA-256 → MEDIUM).
+### Per-repository overrides
+
+`.zagware/cbom-policy.yaml`, read from the PR branch, sets the severity of whole families after
+the profile has been applied:
+
+```yaml
+overrides:
+  MD5: INFO       # HIGH, MEDIUM, LOW, INFO, or none
+  SHA-1: none     # inventory only: never a finding, so never gated either
+  RSA: MEDIUM
+```
+
+- Keys are the families below, matched case- and punctuation-insensitively (`sha1` is `SHA-1`).
+- An unknown family, an unknown severity, or any other structure is a configuration error that
+  fails the CBOM scan. A typo never silently drops the policy.
+- The same policy judges base and PR, so adding the file does not create "new" findings.
+- The comment says which overrides are active, and each affected row is marked "repo policy".
+- A family override also applies to certificates of that family (`RSA: MEDIUM` covers RSA
+  certificates).
+- Like suppressions, the file is in the PR's own control. Review changes to it the same way.
+
+### Non-security hashing (heuristic)
+
+The Python and Go detectors mark an MD5 or SHA-1 *digest* call (not HMAC, signatures, KDFs or
+`cryptography`'s `hashes.MD5()` objects) as likely non-security use when:
+
+- **Python:** the call passes a literal `usedforsecurity=False`. Any other `usedforsecurity` value
+  disables the heuristic for that call.
+- **Python and Go:** the digest's value (followed through `.digest()`/`.hexdigest()`, f-strings,
+  Go's `h.Sum(nil)`, `x[:]`, `hex`/`base64` encoding and `fmt.Sprintf`) reaches only *sinks*:
+  - an attribute, struct field, keyword argument or dict/composite-literal key named for a sink;
+  - a subscript with such a key (`headers['ETag'] =`) or on such a container (`cache[k] =`);
+  - the key of a sink-named container, or an argument to its `get`/`set`/`add`/`pop`… methods
+    (Go: `Get`/`Set`/`Load`/`Store`…);
+  - a header setter with a sink-named key (`h.set('ETag', v)`, `w.Header().Set("ETag", v)`);
+  - `return` from a function or method named for a sink (`def cache_key`, `func (r) ETag()`).
+
+  A local name bound once and used only in those ways is followed (up to 8 hops). Any other use
+  (a comparison, a condition, another call, slicing to a prefix) means no context.
+- **Names:** split into words on punctuation, camelCase and digits. Sink words are *cache*, *etag*,
+  *checksum*, *dedup* and *dedupe*. A name that also contains *password*, *secret*, *token*,
+  *signature*, *auth*, *salt*, *hmac*, *nonce* or *credential* is never a sink.
+
+Such an asset is shown at INFO with "likely non-security use (heuristic)" and never gates. If any
+other use of the same digest in the file is not marked, the asset keeps its normal severity. A
+repo override wins over the heuristic. This is a heuristic: it can be fooled by naming, which is
+why it only lowers severity to INFO and never hides an asset.
 
 ## Asset names
 

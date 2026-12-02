@@ -164,5 +164,5 @@ class TestNoBrokenRelativeLinks:
     def test_every_relative_link_target_exists(self):
         text = (REPO_ROOT / "README.md").read_text()
         links = re.findall(r"\]\(((?!http|#)[^)]+)\)", text)
-        missing = [l for l in set(links) if not (REPO_ROOT / l).exists()]
+        missing = [l for l in set(links) if not (REPO_ROOT / l.split("#", 1)[0]).exists()]
         assert not missing, f"README links to non-existent file(s): {missing}"

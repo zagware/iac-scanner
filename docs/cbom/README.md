@@ -30,9 +30,16 @@ This directory goes deeper than the [main README's CBOM section](../../README.md
 | Java, Kotlin | `zagware:jvm` | `src/zagware_cbom/jvm_detector.py`: tokenizer, in-process |
 | `java.security` policy files | `zagware:jvm` | The same module, as a properties parser |
 | JavaScript, TypeScript | `zagware:js` | `src/zagware_cbom/js_detector.py`: tokenizer, in-process |
+| C#, .NET | `zagware:csharp` | `src/zagware_cbom/csharp_detector.py`: tokenizer, in-process |
+| Rust | `zagware:rust` | `src/zagware_cbom/rust_detector.py`: tokenizer, in-process |
+| C, C++, Objective-C | `zagware:c` | `src/zagware_cbom/c_detector.py`: tokenizer, in-process |
+| PHP | `zagware:php` | `src/zagware_cbom/php_detector.py`: tokenizer, in-process |
+| Ruby | `zagware:ruby` | `src/zagware_cbom/ruby_detector.py`: tokenizer, in-process |
+| Terraform, CloudFormation, ARM | `zagware:iac` | `src/zagware_cbom/iac_detector.py`: HCL/JSON/YAML-subset reader, in-process |
+| Crypto libraries in dependencies | `zagware:deps` | `src/zagware_cbom/deps_detector.py`: joins the SCA engine's SBOM with a curated package map |
 
-Not covered yet: C#/.NET, Rust, C/C++, PHP, Ruby, and crypto settings in IaC (KMS key specs, load
-balancer TLS policies). They are planned in the spec's Phase 4.
+Not covered yet: Swift, Kotlin Multiplatform's non-JVM targets, Bicep, and crypto chosen by a
+framework's configuration (Spring, ASP.NET) rather than code.
 
 ## How a scan works
 
@@ -42,15 +49,13 @@ flowchart LR
     prep["Tree hygiene: drop .cbomkitignore, escaping symlinks"]
   end
   prep --> theia["cbomkit-theia: certificates, openssl.cnf"]
-  prep --> py["zagware:python"]
   prep --> go["zagware-cryptoscan-go: zagware:go + zagware:keys"]
-  prep --> jvm["zagware:jvm"]
-  prep --> js["zagware:js"]
+  prep --> src["In-process: python, jvm, js, csharp, rust, c, php, ruby, iac"]
+  sbom["SCA's Syft SBOM"] --> deps["zagware:deps"]
   theia --> norm["Normalise and validate (allow-list)"]
-  py --> norm
   go --> norm
-  jvm --> norm
-  js --> norm
+  src --> norm
+  deps --> norm
   norm --> cls["Classify: classical + quantum status, severity"]
   cls --> merge["Merge: one asset per (asset, file)"]
   merge --> diff["Diff base vs PR by fingerprint"]
@@ -68,10 +73,14 @@ flowchart LR
    (`scanner._cbom_from_detection`) that re-validates every field. Unknown asset types, absolute or
    `..` paths and missing families are dropped, and text fields are length-capped.
 4. **Classification.** Each asset gets a classical status, a quantum status and a severity from
-   one table in `scanner.py`. See [classification.md](classification.md).
+   one table in `scanner.py` and the `ZAGWARE_CBOM_POLICY` profile. See
+   [classification.md](classification.md).
 5. **Merge.** Each asset counts once per file: the same algorithm with the same parameters called
    five times in one file is one asset, reported at its first line.
-6. **Diff.** Base and PR assets are compared by fingerprint (below). Only assets that are new in
+6. **Policy.** The context heuristic lowers non-security MD5/SHA-1 uses to INFO, then the PR's
+   `.zagware/cbom-policy.yaml` overrides, if any, set family severities (the same policy is
+   applied to base and PR). See [classification.md](classification.md#per-repository-overrides).
+7. **Diff.** Base and PR assets are compared by fingerprint (below). Only assets that are new in
    the PR **and** have a severity become findings in the comment.
 
 ## Assets and findings
@@ -80,7 +89,7 @@ An **asset** is one cryptographic thing in one file. It has:
 
 | Field | Meaning | Example |
 |---|---|---|
-| `asset_type` | `algorithm`, `protocol`, `certificate`, or `related-crypto-material` (a key) | `algorithm` |
+| `asset_type` | `algorithm`, `protocol`, `certificate`, `related-crypto-material` (a key), or `library` (a crypto library among the dependencies) | `algorithm` |
 | `algorithm_family` | The family from a fixed vocabulary | `AES`, `RSA`, `TLS`, `JWT-none` |
 | `parameter` | Key size, curve, digest or version, when a literal shows it; otherwise empty | `1024`, `P-256`, `SHA-256`, `1.0` |
 | `mode` | The cipher mode, when known | `ecb`, `gcm` |
@@ -91,6 +100,8 @@ An **asset** is one cryptographic thing in one file. It has:
 A **finding** is an asset with a severity. Acceptable and quantum-resistant assets (AES-256-GCM,
 SHA-384, ML-KEM-768, a CSPRNG) have no severity: they are **inventory only**. They are counted in
 the comment's summary table and listed in the CycloneDX documents, but never reported as findings.
+`library` assets are always inventory only: depending on a crypto library says nothing about which
+algorithms the code uses.
 
 ### Identity and diffing
 
@@ -187,11 +198,12 @@ This is an inventory, not proof of absence:
   injection, or native libraries.
 - **Values come from literals.** A key size or curve held in a variable is reported at family
   level (`RSA` with no size). An algorithm *name* held in a non-constant variable, or built by
-  string interpolation, is not reported at all. Simple same-file constants are followed in Go,
-  Java/Kotlin and JS/TS.
-- **Dependencies are not scanned.** Crypto inside your libraries is theirs; only your tree is read.
-  Committed bundles and vendored code *are* your tree, so exclude them with `ZAGWARE_EXCLUDE_PATHS`
-  if they are noise.
+  string interpolation, is not reported at all. Simple same-file constants are followed by every
+  detector except Python's.
+- **Dependencies are not scanned as code.** Crypto inside your libraries is theirs; only your tree
+  is read. The dependency inventory lists crypto libraries you depend on (from the SCA SBOM), not
+  what they do. Committed bundles and vendored code *are* your tree, so exclude them with
+  `ZAGWARE_EXCLUDE_PATHS` if they are noise.
 - **Name-based detection has false positives.** In Go, a local variable that shadows a crypto
   package name is still matched. Usage in tests, fixtures and comments-as-strings counts like any
   other code; suppress it or exclude the directory.
@@ -208,6 +220,13 @@ Rules are data. Adding coverage means adding entries to a rules file, not code:
 | `zagware:go`, `zagware:keys` | `tools/cryptoscan-go/rules.json` (embedded in the binary) | `ZCB-GO-NNNN`, `ZCB-KEY-NNNN` |
 | `zagware:jvm` | `src/zagware_cbom/rules/jvm.json` | `ZCB-JV-NNNN` |
 | `zagware:js` | `src/zagware_cbom/rules/js.json` | `ZCB-JS-NNNN` |
+| `zagware:csharp` | `src/zagware_cbom/rules/csharp.json` | `ZCB-CS-NNNN` |
+| `zagware:rust` | `src/zagware_cbom/rules/rust.json` | `ZCB-RS-NNNN` |
+| `zagware:c` | `src/zagware_cbom/rules/c.json` | `ZCB-CC-NNNN` |
+| `zagware:php` | `src/zagware_cbom/rules/php.json` | `ZCB-PHP-NNNN` |
+| `zagware:ruby` | `src/zagware_cbom/rules/ruby.json` | `ZCB-RB-NNNN` |
+| `zagware:iac` | `src/zagware_cbom/rules/iac.json` | `ZCB-IAC-NNNN` |
+| `zagware:deps` | `src/zagware_cbom/rules/libraries.json` (packages, not rules) | `ZCB-DEP-0001` |
 
 Each file carries an `about` (or `header`) block that documents its schema. The constraints are:
 
@@ -215,8 +234,8 @@ Each file carries an `about` (or `header`) block that documents its schema. The 
   classification table). Each loader rejects an unknown family, primitive or asset type, and a
   duplicate id, when it loads, so a bad rule fails every test rather than silently matching nothing.
 - **Every rule id needs a positive test.** Each detector's test suite has a coverage guard that
-  fails when a rule has none. The JVM and JS suites also check that every family and parameter a
-  rule can emit is classified.
+  fails when a rule has none, and the tokenizer-based suites also check that every family and
+  parameter a rule can emit is classified.
 - **Ids are stable.** Never renumber or reuse one. Retire a rule by deleting it.
 - **Regenerate the catalogue.** Run `python3 tools/gen_cbom_rules_doc.py`; a test fails while
   [rules.md](rules.md) is stale.

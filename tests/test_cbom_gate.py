@@ -53,8 +53,8 @@ def test_broken_but_quantum_resistant_still_gates_on_broken(reload_scanner):
     [
         ({"ZAGWARE_CBOM_FAIL_ON": "sometimes"}, "Invalid ZAGWARE_CBOM_FAIL_ON='sometimes'", "none, broken, vulnerable"),
         ({"ZAGWARE_CBOM_FAIL_ON": "high"}, "Invalid ZAGWARE_CBOM_FAIL_ON='high'", "none, broken, vulnerable"),
-        ({"ZAGWARE_CBOM_POLICY": "pqc-strict"}, "Invalid ZAGWARE_CBOM_POLICY='pqc-strict'", "default"),
-        ({"ZAGWARE_CBOM_POLICY": "cnsa2"}, "Invalid ZAGWARE_CBOM_POLICY='cnsa2'", "default"),
+        ({"ZAGWARE_CBOM_POLICY": "strict"}, "Invalid ZAGWARE_CBOM_POLICY='strict'", "default, pqc-strict, cnsa2"),
+        ({"ZAGWARE_CBOM_POLICY": "cnsa"}, "Invalid ZAGWARE_CBOM_POLICY='cnsa'", "default, pqc-strict, cnsa2"),
     ],
 )
 def test_config_error_for_invalid_values(reload_scanner, env, fragment, choices):
@@ -69,6 +69,8 @@ def test_config_error_for_invalid_values(reload_scanner, env, fragment, choices)
     {},
     {"ZAGWARE_CBOM_FAIL_ON": "vulnerable", "ZAGWARE_CBOM_POLICY": "DEFAULT"},
     {"ZAGWARE_CBOM_FAIL_ON": "", "ZAGWARE_CBOM_POLICY": ""},
+    {"ZAGWARE_CBOM_POLICY": "pqc-strict"},
+    {"ZAGWARE_CBOM_POLICY": "CNSA2"},
 ])
 def test_config_error_none_for_valid_values(reload_scanner, env):
     mod = reload_scanner(**{"ZAGWARE_CBOM_FAIL_ON": None, "ZAGWARE_CBOM_POLICY": None, **env})

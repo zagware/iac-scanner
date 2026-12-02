@@ -148,7 +148,7 @@ class TestGoDetectorRunner:
 
 
 class TestPackageDetectorRunners:
-    @pytest.mark.parametrize("name", ["python", "jvm", "js"])
+    @pytest.mark.parametrize("name", scanner._CBOM_PACKAGE_DETECTORS)
     def test_missing_package_is_a_scan_failure(self, tmp_path, fake_theia, monkeypatch, name):
         mod = fake_theia.install("empty.json")
         # None in sys.modules makes the import fail even after another test
@@ -156,7 +156,15 @@ class TestPackageDetectorRunners:
         monkeypatch.setitem(sys.modules, "zagware_cbom", None)
         monkeypatch.setitem(sys.modules, f"zagware_cbom.{name}_detector", None)
         with pytest.raises(mod.ScanFailure, match="not importable"):
-            getattr(mod, f"_run_{name}_detector")(str(tmp_path), str(tmp_path), "pr")
+            mod._run_package_detector(name, str(tmp_path), str(tmp_path), "pr")
+
+    def test_missing_deps_module_is_a_scan_failure_when_an_sbom_exists(self, tmp_path, fake_theia, monkeypatch):
+        mod = fake_theia.install("empty.json")
+        (tmp_path / "sbom_pr.json").write_text('{"artifacts": []}')
+        monkeypatch.setitem(sys.modules, "zagware_cbom", None)
+        monkeypatch.setitem(sys.modules, "zagware_cbom.deps_detector", None)
+        with pytest.raises(mod.ScanFailure, match="not importable"):
+            mod._run_deps_detector(str(tmp_path), str(tmp_path), "pr")
 
 
 # ── End to end through run_cbom_scan: every detector, base vs head ───────────

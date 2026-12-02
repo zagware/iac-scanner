@@ -1,0 +1,729 @@
+{
+  "schema": 1,
+  "about": "Zagware CBOM IaC detector rules (docs/specs/cbom.md section 7, Phase 4) for Terraform (*.tf, *.tf.json), CloudFormation (YAML/JSON) and ARM templates. A symbol is '<resource type>.<attribute path>': the type ends at the first '.' after its last '::' or '/', and each path step fans out over lists and repeated blocks (the content of a Terraform dynamic block counts as the block). The symbol is the detection's evidence. Only literal values count: interpolations, references (var.x, !Ref, {\"Ref\": ...}, ARM '[...]' expressions) and expressions report nothing. Values are matched after lower-casing and dropping non-alphanumerics, through 'tables' in order; a table's 'strings' map aliases onto entries. 'kind': value (the attribute's value is looked up), key (the value is a key type; its entry's 'size' reads the sibling attribute named in 'size_attrs': bits = an integer literal, curve = through 'curve_tables'; 'absent' is the parameter when that attribute is not written), pair (list entries whose 'name_keys' attribute is one of 'names'; their 'value_keys' attribute is looked up), flag (list entries whose name is looked up and whose value is true). An entry's 'asset_type' overrides the rule's, and its 'also' lists extra detections for the same value (a PQ policy's hybrid groups, a signing algorithm's digest). 'defaults' are documented provider/API defaults: when none of the rule's attributes for that resource type is written at all (present but non-literal is not absent) and every 'when' attribute is a literal in its list (null: may be absent; '*': any value), the default is reported at the innermost block of its path that exists. Rule ids are stable and never reused.",
+  "attribution": "Enumerations and defaults from the AWS (Elastic Load Balancing, CloudFront, API Gateway, OpenSearch, KMS, ACM, Private CA), Azure and Google Cloud API references and the hashicorp/aws, azurerm and google Terraform provider docs, checked December 2026; no rule code or mapping tables were copied.",
+  "tables": {
+    "aws_kms_key_spec": {
+      "note": "AWS KMS key specs (CreateKey KeySpec; Terraform customer_master_key_spec / key_spec). SYMMETRIC_DEFAULT is AES-256-GCM. ECC keys may sign or agree keys (KEY_AGREEMENT); both are reported as ECDSA, which classifies like ECDH. SM2 (China Regions) has no family in the vocabulary and is not reported.",
+      "entries": {
+        "symmetricdefault": {"family": "AES", "primitive": "ae", "parameter": "256", "mode": "gcm"},
+        "rsa2048": {"family": "RSA", "primitive": "pke", "parameter": "2048"},
+        "rsa3072": {"family": "RSA", "primitive": "pke", "parameter": "3072"},
+        "rsa4096": {"family": "RSA", "primitive": "pke", "parameter": "4096"},
+        "eccnistp256": {"family": "ECDSA", "primitive": "signature", "parameter": "P-256"},
+        "eccnistp384": {"family": "ECDSA", "primitive": "signature", "parameter": "P-384"},
+        "eccnistp521": {"family": "ECDSA", "primitive": "signature", "parameter": "P-521"},
+        "eccsecgp256k1": {"family": "ECDSA", "primitive": "signature", "parameter": "secp256k1"},
+        "eccnistedwards25519": {"family": "EdDSA", "primitive": "signature", "parameter": "Ed25519"},
+        "hmac224": {"family": "HMAC", "primitive": "mac", "parameter": "SHA-224"},
+        "hmac256": {"family": "HMAC", "primitive": "mac", "parameter": "SHA-256"},
+        "hmac384": {"family": "HMAC", "primitive": "mac", "parameter": "SHA-384"},
+        "hmac512": {"family": "HMAC", "primitive": "mac", "parameter": "SHA-512"},
+        "mldsa44": {"family": "ML-DSA", "primitive": "signature", "parameter": "44"},
+        "mldsa65": {"family": "ML-DSA", "primitive": "signature", "parameter": "65"},
+        "mldsa87": {"family": "ML-DSA", "primitive": "signature", "parameter": "87"}
+      }
+    },
+    "aws_cert_key": {
+      "note": "Certificate key algorithms: ACM RequestCertificate KeyAlgorithm (RSA_1024 ... EC_secp521r1; the API default is RSA_2048) and AWS Private CA KeyAlgorithm (adds ML_DSA_44/65/87). SM2 is not reported.",
+      "entries": {
+        "rsa1024": {"family": "RSA", "primitive": "pke", "parameter": "1024"},
+        "rsa2048": {"family": "RSA", "primitive": "pke", "parameter": "2048"},
+        "rsa3072": {"family": "RSA", "primitive": "pke", "parameter": "3072"},
+        "rsa4096": {"family": "RSA", "primitive": "pke", "parameter": "4096"},
+        "ecprime256v1": {"family": "ECDSA", "primitive": "signature", "parameter": "P-256"},
+        "ecsecp384r1": {"family": "ECDSA", "primitive": "signature", "parameter": "P-384"},
+        "ecsecp521r1": {"family": "ECDSA", "primitive": "signature", "parameter": "P-521"},
+        "mldsa44": {"family": "ML-DSA", "primitive": "signature", "parameter": "44"},
+        "mldsa65": {"family": "ML-DSA", "primitive": "signature", "parameter": "65"},
+        "mldsa87": {"family": "ML-DSA", "primitive": "signature", "parameter": "87"}
+      }
+    },
+    "aws_pca_signing": {
+      "note": "AWS Private CA SigningAlgorithm: the digest only (the CA key is reported from KeyAlgorithm). SM3WITHSM2 and the ML_DSA_* values carry no separate digest and are not reported here.",
+      "entries": {
+        "sha256withrsa": {"family": "SHA-2", "primitive": "hash", "parameter": "256"},
+        "sha256withecdsa": {"family": "SHA-2", "primitive": "hash", "parameter": "256"},
+        "sha384withrsa": {"family": "SHA-2", "primitive": "hash", "parameter": "384"},
+        "sha384withecdsa": {"family": "SHA-2", "primitive": "hash", "parameter": "384"},
+        "sha512withrsa": {"family": "SHA-2", "primitive": "hash", "parameter": "512"},
+        "sha512withecdsa": {"family": "SHA-2", "primitive": "hash", "parameter": "512"}
+      }
+    },
+    "elb_policy": {
+      "note": "Elastic Load Balancing predefined security policies (ALB, NLB and Classic; AWS docs 'Security policies for your Application/Network/Classic Load Balancer') -> the lowest TLS version the policy accepts. Policies with PQ in the name also offer the hybrid groups X25519MLKEM768, SecP256r1MLKEM768 and SecP384r1MLKEM1024 (TLS 1.3 only); CNSA2 policies offer pure ML-KEM-1024 (MLKEM1024) instead. Classic-only 2015-02/03/05 accept TLS 1.0.",
+      "entries": {
+        "elbsecuritypolicy201502": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0"},
+        "elbsecuritypolicy201503": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0"},
+        "elbsecuritypolicy201505": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0"},
+        "elbsecuritypolicy201608": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0"},
+        "elbsecuritypolicyfs201806": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0"},
+        "elbsecuritypolicytls11201701": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.1"},
+        "elbsecuritypolicyfs11201908": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.1"},
+        "elbsecuritypolicytls12201701": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicytls12ext201806": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicyfs12201908": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicyfs12res201908": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicyfs12res202010": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicytls1310202106": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0"},
+        "elbsecuritypolicytls1310fips202304": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0"},
+        "elbsecuritypolicytls1310fipspq202509": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0", "also": [ {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "X25519MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP256r1MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP384r1MLKEM1024"} ]},
+        "elbsecuritypolicytls1310pq202509": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0", "also": [ {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "X25519MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP256r1MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP384r1MLKEM1024"} ]},
+        "elbsecuritypolicytls1311202106": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.1"},
+        "elbsecuritypolicytls1311fips202304": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.1"},
+        "elbsecuritypolicytls1312202106": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicytls1312cnsa2interop2fipspq202607": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2", "also": [ {"asset_type": "algorithm", "family": "ML-KEM", "primitive": "kem", "parameter": "1024"} ]},
+        "elbsecuritypolicytls1312ext0fips202304": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicytls1312ext0fipspq202509": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2", "also": [ {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "X25519MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP256r1MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP384r1MLKEM1024"} ]},
+        "elbsecuritypolicytls1312ext0rfc9151fips202307": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicytls1312ext1202106": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicytls1312ext1fips202304": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicytls1312ext1fipspq202509": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2", "also": [ {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "X25519MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP256r1MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP384r1MLKEM1024"} ]},
+        "elbsecuritypolicytls1312ext1pq202509": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2", "also": [ {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "X25519MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP256r1MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP384r1MLKEM1024"} ]},
+        "elbsecuritypolicytls1312ext2202106": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicytls1312ext2fips202304": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicytls1312ext2fipspq202509": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2", "also": [ {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "X25519MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP256r1MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP384r1MLKEM1024"} ]},
+        "elbsecuritypolicytls1312ext2pq202509": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2", "also": [ {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "X25519MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP256r1MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP384r1MLKEM1024"} ]},
+        "elbsecuritypolicytls1312fips202304": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicytls1312fipspq202509": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2", "also": [ {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "X25519MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP256r1MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP384r1MLKEM1024"} ]},
+        "elbsecuritypolicytls1312pq202509": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2", "also": [ {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "X25519MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP256r1MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP384r1MLKEM1024"} ]},
+        "elbsecuritypolicytls1312rfc9151fips202307": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicytls1312rfc9151interop1fips202307": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicytls1312rfc9151interop2fips202307": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicytls1312rfc9151interop3fips202307": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicytls1312rfc9151interop4fips202307": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicytls1312res202106": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicytls1312resfips202304": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "elbsecuritypolicytls1312resfipspq202509": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2", "also": [ {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "X25519MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP256r1MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP384r1MLKEM1024"} ]},
+        "elbsecuritypolicytls1312respq202509": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2", "also": [ {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "X25519MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP256r1MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP384r1MLKEM1024"} ]},
+        "elbsecuritypolicytls1313202106": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.3"},
+        "elbsecuritypolicytls1313cnsa2interop1fipspq202607": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.3", "also": [ {"asset_type": "algorithm", "family": "ML-KEM", "primitive": "kem", "parameter": "1024"} ]},
+        "elbsecuritypolicytls1313fips202304": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.3"},
+        "elbsecuritypolicytls1313fipspq202509": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.3", "also": [ {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "X25519MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP256r1MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP384r1MLKEM1024"} ]},
+        "elbsecuritypolicytls1313pq202509": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.3", "also": [ {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "X25519MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP256r1MLKEM768"}, {"asset_type": "algorithm", "family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP384r1MLKEM1024"} ]},
+        "elbsecuritypolicytls1313rfc9151fips202307": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.3"}
+      }
+    },
+    "elb_flag": {
+      "note": "Classic ELB SSLNegotiationPolicyType protocol attributes: the protocol is enabled when the attribute's value is true.",
+      "entries": {
+        "protocolsslv3": {"asset_type": "protocol", "family": "SSL", "primitive": "other", "parameter": "3"},
+        "protocoltlsv1": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0"},
+        "protocoltlsv11": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.1"},
+        "protocoltlsv12": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"}
+      }
+    },
+    "tls_version": {
+      "note": "Protocol version spellings shared by many services: TLS1_0 / TLS_1_0 / TLSv1_0 / TLS10 / TLSv1 / '1.0' (all lowercased, punctuation dropped) and SSLv3.",
+      "entries": {
+        "ssl3": {"asset_type": "protocol", "family": "SSL", "primitive": "other", "parameter": "3"},
+        "tls10": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0"},
+        "tls11": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.1"},
+        "tls12": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "tls13": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.3"}
+      },
+      "strings": {
+        "sslv3": "ssl3",
+        "tlsv1": "tls10",
+        "tlsv10": "tls10",
+        "tlsv11": "tls11",
+        "tlsv12": "tls12",
+        "tlsv13": "tls13",
+        "10": "tls10",
+        "11": "tls11",
+        "12": "tls12",
+        "13": "tls13"
+      }
+    },
+    "cloudfront_viewer": {
+      "note": "CloudFront viewer security policies (MinimumProtocolVersion; 'Supported protocols and ciphers between viewers and CloudFront') -> the lowest protocol accepted. Every CloudFront policy also negotiates hybrid post-quantum key exchange; that is not a configuration choice and is not reported.",
+      "entries": {
+        "sslv3": {"asset_type": "protocol", "family": "SSL", "primitive": "other", "parameter": "3"},
+        "tlsv1": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0"},
+        "tlsv12016": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0"},
+        "tlsv112016": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.1"},
+        "tlsv122018": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "tlsv122019": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "tlsv122021": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "tlsv122025": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "tlsv132025": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.3"}
+      }
+    },
+    "apigw_policy": {
+      "note": "API Gateway enhanced security policies ('Supported security policies'): the lowest TLS version. The legacy TLS_1_0 / TLS_1_2 values resolve through tls_version. The PQ policies' hybrid groups are not documented per policy and are not reported.",
+      "entries": {
+        "securitypolicytls1313202509": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.3"},
+        "securitypolicytls1313fips202509": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.3"},
+        "securitypolicytls1312fipspfspq202509": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "securitypolicytls1312pfspq202509": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "securitypolicytls1312pq202509": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "securitypolicytls1312202106": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "securitypolicytls132025edge": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.3"},
+        "securitypolicytls12pfs2025edge": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "securitypolicytls122018edge": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"}
+      }
+    },
+    "opensearch_policy": {
+      "note": "OpenSearch / Elasticsearch DomainEndpointOptions TLSSecurityPolicy values -> the minimum TLS version in the policy name.",
+      "entries": {
+        "policymintls10201907": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0"},
+        "policymintls12201907": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "policymintls12pfs202310": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "policymintls12rfc9151fips202408": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "policymintls12fipspq202610": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"}
+      }
+    },
+    "azure_key_type": {
+      "note": "Azure Key Vault / Managed HSM key types (kty). 'size' names where the parameter comes from: bits = the key size attribute (an integer literal), curve = the curve attribute through azure_curve. 'absent' is the parameter when the attribute is not written at all: Key Vault creates EC keys on P-256 by default. oct/oct-HSM are AES keys (mode unknown).",
+      "entries": {
+        "rsa": {"family": "RSA", "primitive": "pke", "parameter": "", "size": "bits"},
+        "rsahsm": {"family": "RSA", "primitive": "pke", "parameter": "", "size": "bits"},
+        "ec": {"family": "ECDSA", "primitive": "signature", "parameter": "", "size": "curve", "absent": "P-256"},
+        "echsm": {"family": "ECDSA", "primitive": "signature", "parameter": "", "size": "curve", "absent": "P-256"},
+        "oct": {"family": "AES", "primitive": "block-cipher", "parameter": "", "size": "bits"},
+        "octhsm": {"family": "AES", "primitive": "block-cipher", "parameter": "", "size": "bits"}
+      }
+    },
+    "azure_curve": {
+      "note": "Azure Key Vault curve names (P-256K is secp256k1).",
+      "entries": {
+        "p256": {"family": "ECDSA", "primitive": "signature", "parameter": "P-256"},
+        "p256k": {"family": "ECDSA", "primitive": "signature", "parameter": "secp256k1"},
+        "p384": {"family": "ECDSA", "primitive": "signature", "parameter": "P-384"},
+        "p521": {"family": "ECDSA", "primitive": "signature", "parameter": "P-521"}
+      }
+    },
+    "azure_sql_tls": {
+      "note": "Azure SQL minimal TLS version 'Disabled' (Terraform) / 'None' (ARM): no minimum is enforced, so TLS 1.0 is accepted. Version strings resolve through tls_version.",
+      "entries": {
+        "disabled": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0"}
+      },
+      "strings": {
+        "none": "disabled"
+      }
+    },
+    "cosmos_tls": {
+      "note": "Cosmos DB minimalTlsVersion enum: Tls (1.0), Tls11, Tls12.",
+      "entries": {
+        "tls": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0"},
+        "tls11": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.1"},
+        "tls12": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"}
+      }
+    },
+    "appgw_policy": {
+      "note": "Azure Application Gateway predefined SSL policies -> their MinProtocolVersion.",
+      "entries": {
+        "appgwsslpolicy20150501": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0"},
+        "appgwsslpolicy20170401": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.1"},
+        "appgwsslpolicy20170401s": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "appgwsslpolicy20220101": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+        "appgwsslpolicy20220101s": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"}
+      }
+    },
+    "gcp_kms_algorithm": {
+      "note": "Cloud KMS CryptoKeyVersionAlgorithm values. A signing algorithm that names its digest also reports the digest (EC_SIGN_P256_SHA256 -> ECDSA P-256 + SHA-256); the OAEP digest of RSA_DECRYPT_OAEP_* is not reported (SHA-1 is not weak in OAEP). KEM_XWING (X-Wing: ML-KEM-768 + X25519) is reported as its equivalent TLS group X25519MLKEM768. EXTERNAL_SYMMETRIC_ENCRYPTION (key held outside Google) is not reported.",
+      "entries": {
+        "googlesymmetricencryption": {"family": "AES", "primitive": "ae", "parameter": "256", "mode": "gcm"},
+        "aes256kwp": {"family": "AES", "primitive": "block-cipher", "parameter": "256", "mode": "kwp"},
+        "aes128gcm": {"family": "AES", "primitive": "ae", "parameter": "128", "mode": "gcm"},
+        "aes128cbc": {"family": "AES", "primitive": "block-cipher", "parameter": "128", "mode": "cbc"},
+        "aes128ctr": {"family": "AES", "primitive": "block-cipher", "parameter": "128", "mode": "ctr"},
+        "aes256gcm": {"family": "AES", "primitive": "ae", "parameter": "256", "mode": "gcm"},
+        "aes256cbc": {"family": "AES", "primitive": "block-cipher", "parameter": "256", "mode": "cbc"},
+        "aes256ctr": {"family": "AES", "primitive": "block-cipher", "parameter": "256", "mode": "ctr"},
+        "rsasignpss2048sha256": {"family": "RSA", "primitive": "signature", "parameter": "2048", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "256"} ]},
+        "rsasignpss3072sha256": {"family": "RSA", "primitive": "signature", "parameter": "3072", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "256"} ]},
+        "rsasignpss4096sha256": {"family": "RSA", "primitive": "signature", "parameter": "4096", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "256"} ]},
+        "rsasignpss4096sha512": {"family": "RSA", "primitive": "signature", "parameter": "4096", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "512"} ]},
+        "rsasignpkcs12048sha256": {"family": "RSA", "primitive": "signature", "parameter": "2048", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "256"} ]},
+        "rsasignpkcs13072sha256": {"family": "RSA", "primitive": "signature", "parameter": "3072", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "256"} ]},
+        "rsasignpkcs14096sha256": {"family": "RSA", "primitive": "signature", "parameter": "4096", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "256"} ]},
+        "rsasignpkcs14096sha512": {"family": "RSA", "primitive": "signature", "parameter": "4096", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "512"} ]},
+        "rsasignrawpkcs12048": {"family": "RSA", "primitive": "signature", "parameter": "2048"},
+        "rsadecryptoaep2048sha1": {"family": "RSA", "primitive": "pke", "parameter": "2048"},
+        "rsadecryptoaep2048sha256": {"family": "RSA", "primitive": "pke", "parameter": "2048"},
+        "rsasignrawpkcs13072": {"family": "RSA", "primitive": "signature", "parameter": "3072"},
+        "rsadecryptoaep3072sha1": {"family": "RSA", "primitive": "pke", "parameter": "3072"},
+        "rsadecryptoaep3072sha256": {"family": "RSA", "primitive": "pke", "parameter": "3072"},
+        "rsasignrawpkcs14096": {"family": "RSA", "primitive": "signature", "parameter": "4096"},
+        "rsadecryptoaep4096sha1": {"family": "RSA", "primitive": "pke", "parameter": "4096"},
+        "rsadecryptoaep4096sha256": {"family": "RSA", "primitive": "pke", "parameter": "4096"},
+        "rsadecryptoaep4096sha512": {"family": "RSA", "primitive": "pke", "parameter": "4096"},
+        "ecsignp256sha256": {"family": "ECDSA", "primitive": "signature", "parameter": "P-256", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "256"} ]},
+        "ecsignp384sha384": {"family": "ECDSA", "primitive": "signature", "parameter": "P-384", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "384"} ]},
+        "ecsignsecp256k1sha256": {"family": "ECDSA", "primitive": "signature", "parameter": "secp256k1", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "256"} ]},
+        "ecsigned25519": {"family": "EdDSA", "primitive": "signature", "parameter": "Ed25519"},
+        "hmacsha1": {"family": "HMAC", "primitive": "mac", "parameter": "SHA-1"},
+        "hmacsha224": {"family": "HMAC", "primitive": "mac", "parameter": "SHA-224"},
+        "hmacsha256": {"family": "HMAC", "primitive": "mac", "parameter": "SHA-256"},
+        "hmacsha384": {"family": "HMAC", "primitive": "mac", "parameter": "SHA-384"},
+        "hmacsha512": {"family": "HMAC", "primitive": "mac", "parameter": "SHA-512"},
+        "mlkem768": {"family": "ML-KEM", "primitive": "kem", "parameter": "768"},
+        "mlkem1024": {"family": "ML-KEM", "primitive": "kem", "parameter": "1024"},
+        "kemxwing": {"family": "Hybrid-KEM", "primitive": "kem", "parameter": "X25519MLKEM768"},
+        "pqsignmldsa44": {"family": "ML-DSA", "primitive": "signature", "parameter": "44"},
+        "pqsignmldsa44externalmu": {"family": "ML-DSA", "primitive": "signature", "parameter": "44"},
+        "pqsignmldsa65": {"family": "ML-DSA", "primitive": "signature", "parameter": "65"},
+        "pqsignmldsa65externalmu": {"family": "ML-DSA", "primitive": "signature", "parameter": "65"},
+        "pqsignmldsa87": {"family": "ML-DSA", "primitive": "signature", "parameter": "87"},
+        "pqsignmldsa87externalmu": {"family": "ML-DSA", "primitive": "signature", "parameter": "87"},
+        "pqsignslhdsasha2128s": {"family": "SLH-DSA", "primitive": "signature", "parameter": "SHA2-128s"},
+        "pqsignhashslhdsasha2128ssha256": {"family": "SLH-DSA", "primitive": "signature", "parameter": "SHA2-128s", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "256"} ]}
+      }
+    },
+    "gcp_privateca_algorithm": {
+      "note": "Certificate Authority Service CA key_spec.algorithm (SignHashAlgorithm): the CA key and its signing digest.",
+      "entries": {
+        "rsapss2048sha256": {"family": "RSA", "primitive": "signature", "parameter": "2048", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "256"} ]},
+        "rsapss3072sha256": {"family": "RSA", "primitive": "signature", "parameter": "3072", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "256"} ]},
+        "rsapss4096sha256": {"family": "RSA", "primitive": "signature", "parameter": "4096", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "256"} ]},
+        "rsapkcs12048sha256": {"family": "RSA", "primitive": "signature", "parameter": "2048", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "256"} ]},
+        "rsapkcs13072sha256": {"family": "RSA", "primitive": "signature", "parameter": "3072", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "256"} ]},
+        "rsapkcs14096sha256": {"family": "RSA", "primitive": "signature", "parameter": "4096", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "256"} ]},
+        "ecp256sha256": {"family": "ECDSA", "primitive": "signature", "parameter": "P-256", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "256"} ]},
+        "ecp384sha384": {"family": "ECDSA", "primitive": "signature", "parameter": "P-384", "also": [ {"asset_type": "algorithm", "family": "SHA-2", "primitive": "hash", "parameter": "384"} ]}
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "ZCB-IAC-0001",
+      "kind": "value",
+      "note": "AWS KMS key spec (aws_kms_key customer_master_key_spec / key_spec, AWS::KMS::Key KeySpec). A key without a spec is SYMMETRIC_DEFAULT (AES-256-GCM) unless its key usage says otherwise.",
+      "symbols": [
+        "aws_kms_key.customer_master_key_spec",
+        "aws_kms_key.key_spec",
+        "AWS::KMS::Key.KeySpec"
+      ],
+      "asset_type": "algorithm",
+      "tables": [
+        "aws_kms_key_spec"
+      ],
+      "defaults": [
+        {
+          "symbol": "aws_kms_key.key_spec",
+          "value": "SYMMETRIC_DEFAULT",
+          "when": {
+            "key_usage": [
+              "ENCRYPT_DECRYPT",
+              null
+            ]
+          }
+        },
+        {
+          "symbol": "AWS::KMS::Key.KeySpec",
+          "value": "SYMMETRIC_DEFAULT",
+          "when": {
+            "KeyUsage": [
+              "ENCRYPT_DECRYPT",
+              null
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-IAC-0002",
+      "kind": "value",
+      "note": "ACM certificate key algorithm (aws_acm_certificate key_algorithm, AWS::CertificateManager::Certificate KeyAlgorithm). A requested certificate without one gets RSA_2048 (the API default); an imported certificate (no domain_name) assumes nothing.",
+      "symbols": [
+        "aws_acm_certificate.key_algorithm",
+        "AWS::CertificateManager::Certificate.KeyAlgorithm"
+      ],
+      "asset_type": "algorithm",
+      "tables": [
+        "aws_cert_key"
+      ],
+      "defaults": [
+        {
+          "symbol": "aws_acm_certificate.key_algorithm",
+          "value": "RSA_2048",
+          "when": {
+            "domain_name": [
+              "*"
+            ]
+          }
+        },
+        {
+          "symbol": "AWS::CertificateManager::Certificate.KeyAlgorithm",
+          "value": "RSA_2048"
+        }
+      ]
+    },
+    {
+      "id": "ZCB-IAC-0003",
+      "kind": "value",
+      "note": "AWS Private CA key algorithm (aws_acmpca_certificate_authority certificate_authority_configuration.key_algorithm, AWS::ACMPCA::CertificateAuthority KeyAlgorithm).",
+      "symbols": [
+        "aws_acmpca_certificate_authority.certificate_authority_configuration.key_algorithm",
+        "AWS::ACMPCA::CertificateAuthority.KeyAlgorithm"
+      ],
+      "asset_type": "algorithm",
+      "tables": [
+        "aws_cert_key"
+      ]
+    },
+    {
+      "id": "ZCB-IAC-0004",
+      "kind": "value",
+      "note": "AWS Private CA signing algorithm digest (CA configuration and issued certificates): SHA256WITHRSA -> SHA-256.",
+      "symbols": [
+        "aws_acmpca_certificate_authority.certificate_authority_configuration.signing_algorithm",
+        "aws_acmpca_certificate.signing_algorithm",
+        "AWS::ACMPCA::CertificateAuthority.SigningAlgorithm",
+        "AWS::ACMPCA::Certificate.SigningAlgorithm"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "hash",
+      "tables": [
+        "aws_pca_signing"
+      ]
+    },
+    {
+      "id": "ZCB-IAC-0005",
+      "kind": "value",
+      "note": "ALB/NLB listener security policy (aws_lb_listener / aws_alb_listener ssl_policy, AWS::ElasticLoadBalancingV2::Listener SslPolicy) -> its minimum TLS version, plus the hybrid ML-KEM groups of PQ policies. An HTTPS or TLS listener without a policy gets ELBSecurityPolicy-2016-08 (TLS 1.0), the default for listeners not created in the console.",
+      "symbols": [
+        "aws_lb_listener.ssl_policy",
+        "aws_alb_listener.ssl_policy",
+        "AWS::ElasticLoadBalancingV2::Listener.SslPolicy"
+      ],
+      "asset_type": "protocol",
+      "tables": [
+        "elb_policy"
+      ],
+      "defaults": [
+        {
+          "symbol": "aws_lb_listener.ssl_policy",
+          "value": "ELBSecurityPolicy-2016-08",
+          "when": {
+            "protocol": [
+              "HTTPS",
+              "TLS"
+            ]
+          }
+        },
+        {
+          "symbol": "aws_alb_listener.ssl_policy",
+          "value": "ELBSecurityPolicy-2016-08",
+          "when": {
+            "protocol": [
+              "HTTPS",
+              "TLS"
+            ]
+          }
+        },
+        {
+          "symbol": "AWS::ElasticLoadBalancingV2::Listener.SslPolicy",
+          "value": "ELBSecurityPolicy-2016-08",
+          "when": {
+            "Protocol": [
+              "HTTPS",
+              "TLS"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-IAC-0006",
+      "kind": "pair",
+      "note": "Classic ELB predefined policy referenced by an SSL negotiation policy (Reference-Security-Policy attribute of aws_load_balancer_policy / aws_lb_ssl_negotiation_policy / AWS::ElasticLoadBalancing::LoadBalancer Policies) -> its minimum TLS version.",
+      "symbols": [
+        "aws_load_balancer_policy.policy_attribute",
+        "aws_lb_ssl_negotiation_policy.attribute",
+        "AWS::ElasticLoadBalancing::LoadBalancer.Policies.Attributes"
+      ],
+      "names": [
+        "Reference-Security-Policy"
+      ],
+      "name_keys": [
+        "name",
+        "Name"
+      ],
+      "value_keys": [
+        "value",
+        "Value"
+      ],
+      "asset_type": "protocol",
+      "tables": [
+        "elb_policy"
+      ]
+    },
+    {
+      "id": "ZCB-IAC-0007",
+      "kind": "flag",
+      "note": "Classic ELB custom SSL negotiation policy protocol attributes set to true (Protocol-SSLv3, Protocol-TLSv1, Protocol-TLSv1.1, Protocol-TLSv1.2): one protocol asset per enabled protocol.",
+      "symbols": [
+        "aws_load_balancer_policy.policy_attribute",
+        "aws_lb_ssl_negotiation_policy.attribute",
+        "AWS::ElasticLoadBalancing::LoadBalancer.Policies.Attributes"
+      ],
+      "name_keys": [
+        "name",
+        "Name"
+      ],
+      "value_keys": [
+        "value",
+        "Value"
+      ],
+      "asset_type": "protocol",
+      "tables": [
+        "elb_flag"
+      ]
+    },
+    {
+      "id": "ZCB-IAC-0008",
+      "kind": "value",
+      "note": "CloudFront viewer security policy (viewer_certificate.minimum_protocol_version, ViewerCertificate.MinimumProtocolVersion) -> its minimum protocol. Terraform's default when the attribute is omitted is TLSv1 (TLS 1.0).",
+      "symbols": [
+        "aws_cloudfront_distribution.viewer_certificate.minimum_protocol_version",
+        "AWS::CloudFront::Distribution.DistributionConfig.ViewerCertificate.MinimumProtocolVersion"
+      ],
+      "asset_type": "protocol",
+      "tables": [
+        "cloudfront_viewer"
+      ],
+      "defaults": [
+        {
+          "symbol": "aws_cloudfront_distribution.viewer_certificate.minimum_protocol_version",
+          "value": "TLSv1"
+        }
+      ]
+    },
+    {
+      "id": "ZCB-IAC-0009",
+      "kind": "value",
+      "note": "CloudFront custom origin protocols (origin.custom_origin_config.origin_ssl_protocols, Origins[].CustomOriginConfig.OriginSSLProtocols): one protocol asset per listed protocol.",
+      "symbols": [
+        "aws_cloudfront_distribution.origin.custom_origin_config.origin_ssl_protocols",
+        "AWS::CloudFront::Distribution.DistributionConfig.Origins.CustomOriginConfig.OriginSSLProtocols"
+      ],
+      "asset_type": "protocol",
+      "tables": [
+        "tls_version"
+      ]
+    },
+    {
+      "id": "ZCB-IAC-0010",
+      "kind": "value",
+      "note": "API Gateway custom domain security policy (aws_api_gateway_domain_name security_policy, aws_apigatewayv2_domain_name domain_name_configuration.security_policy, AWS::ApiGateway::DomainName / DomainNameV2 SecurityPolicy, AWS::ApiGatewayV2::DomainName DomainNameConfigurations) -> its minimum TLS version.",
+      "symbols": [
+        "aws_api_gateway_domain_name.security_policy",
+        "aws_apigatewayv2_domain_name.domain_name_configuration.security_policy",
+        "AWS::ApiGateway::DomainName.SecurityPolicy",
+        "AWS::ApiGateway::DomainNameV2.SecurityPolicy",
+        "AWS::ApiGatewayV2::DomainName.DomainNameConfigurations.SecurityPolicy"
+      ],
+      "asset_type": "protocol",
+      "tables": [
+        "apigw_policy",
+        "tls_version"
+      ]
+    },
+    {
+      "id": "ZCB-IAC-0011",
+      "kind": "value",
+      "note": "OpenSearch / Elasticsearch domain endpoint TLS security policy -> its minimum TLS version.",
+      "symbols": [
+        "aws_opensearch_domain.domain_endpoint_options.tls_security_policy",
+        "aws_elasticsearch_domain.domain_endpoint_options.tls_security_policy",
+        "AWS::OpenSearchService::Domain.DomainEndpointOptions.TLSSecurityPolicy",
+        "AWS::Elasticsearch::Domain.DomainEndpointOptions.TLSSecurityPolicy"
+      ],
+      "asset_type": "protocol",
+      "tables": [
+        "opensearch_policy"
+      ]
+    },
+    {
+      "id": "ZCB-IAC-0012",
+      "kind": "key",
+      "note": "Azure Key Vault / Managed HSM key (Terraform key_type, sized by key_size or curve). EC keys without a curve are P-256 (the Key Vault default).",
+      "symbols": [
+        "azurerm_key_vault_key.key_type",
+        "azurerm_key_vault_managed_hardware_security_module_key.key_type"
+      ],
+      "size_attrs": {
+        "bits": "key_size",
+        "curve": "curve"
+      },
+      "asset_type": "algorithm",
+      "tables": [
+        "azure_key_type"
+      ],
+      "curve_tables": [
+        "azure_curve"
+      ]
+    },
+    {
+      "id": "ZCB-IAC-0013",
+      "kind": "key",
+      "note": "Azure Key Vault / Managed HSM key in an ARM template (properties.kty, sized by keySize or curveName).",
+      "symbols": [
+        "Microsoft.KeyVault/vaults/keys.properties.kty",
+        "Microsoft.KeyVault/managedHSMs/keys.properties.kty"
+      ],
+      "size_attrs": {
+        "bits": "keySize",
+        "curve": "curveName"
+      },
+      "asset_type": "algorithm",
+      "tables": [
+        "azure_key_type"
+      ],
+      "curve_tables": [
+        "azure_curve"
+      ]
+    },
+    {
+      "id": "ZCB-IAC-0014",
+      "kind": "value",
+      "note": "Azure minimum TLS version settings (storage accounts, App Service and Functions site_config, Redis, PostgreSQL/MySQL single server, SQL managed instance, Event Hubs, Service Bus, Application Gateway min_protocol_version, Front Door custom domains; Terraform and ARM).",
+      "symbols": [
+        "azurerm_storage_account.min_tls_version",
+        "azurerm_redis_cache.minimum_tls_version",
+        "azurerm_postgresql_server.ssl_minimal_tls_version_enforced",
+        "azurerm_mysql_server.ssl_minimal_tls_version_enforced",
+        "azurerm_mssql_managed_instance.minimum_tls_version",
+        "azurerm_eventhub_namespace.minimum_tls_version",
+        "azurerm_servicebus_namespace.minimum_tls_version",
+        "azurerm_app_service.site_config.min_tls_version",
+        "azurerm_app_service_slot.site_config.min_tls_version",
+        "azurerm_function_app.site_config.min_tls_version",
+        "azurerm_linux_web_app.site_config.minimum_tls_version",
+        "azurerm_linux_web_app.site_config.scm_minimum_tls_version",
+        "azurerm_windows_web_app.site_config.minimum_tls_version",
+        "azurerm_windows_web_app.site_config.scm_minimum_tls_version",
+        "azurerm_linux_function_app.site_config.minimum_tls_version",
+        "azurerm_linux_function_app.site_config.scm_minimum_tls_version",
+        "azurerm_windows_function_app.site_config.minimum_tls_version",
+        "azurerm_windows_function_app.site_config.scm_minimum_tls_version",
+        "azurerm_linux_web_app_slot.site_config.minimum_tls_version",
+        "azurerm_linux_web_app_slot.site_config.scm_minimum_tls_version",
+        "azurerm_windows_web_app_slot.site_config.minimum_tls_version",
+        "azurerm_windows_web_app_slot.site_config.scm_minimum_tls_version",
+        "azurerm_linux_function_app_slot.site_config.minimum_tls_version",
+        "azurerm_linux_function_app_slot.site_config.scm_minimum_tls_version",
+        "azurerm_windows_function_app_slot.site_config.minimum_tls_version",
+        "azurerm_windows_function_app_slot.site_config.scm_minimum_tls_version",
+        "azurerm_application_gateway.ssl_policy.min_protocol_version",
+        "azurerm_application_gateway.ssl_profile.ssl_policy.min_protocol_version",
+        "azurerm_cdn_frontdoor_custom_domain.tls.minimum_tls_version",
+        "Microsoft.Storage/storageAccounts.properties.minimumTlsVersion",
+        "Microsoft.Cache/redis.properties.minimumTlsVersion",
+        "Microsoft.Web/sites.properties.siteConfig.minTlsVersion",
+        "Microsoft.Web/sites/config.properties.minTlsVersion",
+        "Microsoft.DBforPostgreSQL/servers.properties.minimalTlsVersion",
+        "Microsoft.DBforMySQL/servers.properties.minimalTlsVersion",
+        "Microsoft.EventHub/namespaces.properties.minimumTlsVersion",
+        "Microsoft.ServiceBus/namespaces.properties.minimumTlsVersion",
+        "Microsoft.Network/applicationGateways.properties.sslPolicy.minProtocolVersion"
+      ],
+      "asset_type": "protocol",
+      "tables": [
+        "tls_version"
+      ]
+    },
+    {
+      "id": "ZCB-IAC-0015",
+      "kind": "value",
+      "note": "Azure SQL server minimal TLS version (azurerm_mssql_server minimum_tls_version, ARM Microsoft.Sql/servers minimalTlsVersion); 'Disabled' / 'None' enforce no minimum and are reported as TLS 1.0.",
+      "symbols": [
+        "azurerm_mssql_server.minimum_tls_version",
+        "Microsoft.Sql/servers.properties.minimalTlsVersion"
+      ],
+      "asset_type": "protocol",
+      "tables": [
+        "azure_sql_tls",
+        "tls_version"
+      ]
+    },
+    {
+      "id": "ZCB-IAC-0016",
+      "kind": "value",
+      "note": "Cosmos DB minimal TLS version (azurerm_cosmosdb_account minimal_tls_version, ARM minimalTlsVersion).",
+      "symbols": [
+        "azurerm_cosmosdb_account.minimal_tls_version",
+        "Microsoft.DocumentDB/databaseAccounts.properties.minimalTlsVersion"
+      ],
+      "asset_type": "protocol",
+      "tables": [
+        "cosmos_tls"
+      ]
+    },
+    {
+      "id": "ZCB-IAC-0017",
+      "kind": "value",
+      "note": "Azure Application Gateway predefined SSL policy name -> its minimum TLS version.",
+      "symbols": [
+        "azurerm_application_gateway.ssl_policy.policy_name",
+        "azurerm_application_gateway.ssl_profile.ssl_policy.policy_name",
+        "Microsoft.Network/applicationGateways.properties.sslPolicy.policyName"
+      ],
+      "asset_type": "protocol",
+      "tables": [
+        "appgw_policy"
+      ]
+    },
+    {
+      "id": "ZCB-IAC-0018",
+      "kind": "value",
+      "note": "Google Cloud KMS key algorithm (google_kms_crypto_key version_template.algorithm): the key algorithm and, for signing algorithms, the digest. A key without a version template and with purpose ENCRYPT_DECRYPT (the default) is GOOGLE_SYMMETRIC_ENCRYPTION (AES-256-GCM).",
+      "symbols": [
+        "google_kms_crypto_key.version_template.algorithm"
+      ],
+      "asset_type": "algorithm",
+      "tables": [
+        "gcp_kms_algorithm"
+      ],
+      "defaults": [
+        {
+          "symbol": "google_kms_crypto_key.version_template.algorithm",
+          "value": "GOOGLE_SYMMETRIC_ENCRYPTION",
+          "when": {
+            "purpose": [
+              "ENCRYPT_DECRYPT",
+              null
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-IAC-0019",
+      "kind": "value",
+      "note": "Google Cloud load balancer SSL policy min_tls_version (global and regional). Omitted, it defaults to TLS_1_0.",
+      "symbols": [
+        "google_compute_ssl_policy.min_tls_version",
+        "google_compute_region_ssl_policy.min_tls_version"
+      ],
+      "asset_type": "protocol",
+      "tables": [
+        "tls_version"
+      ],
+      "defaults": [
+        {
+          "symbol": "google_compute_ssl_policy.min_tls_version",
+          "value": "TLS_1_0"
+        },
+        {
+          "symbol": "google_compute_region_ssl_policy.min_tls_version",
+          "value": "TLS_1_0"
+        }
+      ]
+    },
+    {
+      "id": "ZCB-IAC-0020",
+      "kind": "value",
+      "note": "Google Certificate Authority Service CA key (google_privateca_certificate_authority key_spec.algorithm): the key and its signing digest.",
+      "symbols": [
+        "google_privateca_certificate_authority.key_spec.algorithm"
+      ],
+      "asset_type": "algorithm",
+      "tables": [
+        "gcp_privateca_algorithm"
+      ]
+    }
+  ]
+}

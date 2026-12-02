@@ -1,0 +1,38 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Phase 4 zagware:iac fixture (CloudFormation YAML)
+Parameters:
+  Spec:
+    Type: String
+Resources:
+  SigningKey:
+    Type: AWS::KMS::Key
+    Properties:
+      KeySpec: ECC_NIST_P384   # inline comment
+      KeyUsage: SIGN_VERIFY
+  ParamKey:
+    Type: "AWS::KMS::Key"
+    Properties:
+      KeySpec: !Ref Spec
+      KeyUsage: SIGN_VERIFY
+  Listener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      Protocol: HTTPS
+      SslPolicy: 'ELBSecurityPolicy-TLS13-1-3-2021-06'
+  ClassicElb:
+    Type: AWS::ElasticLoadBalancing::LoadBalancer
+    Properties:
+      Policies:
+        - PolicyName: tls-policy
+          PolicyType: SSLNegotiationPolicyType
+          Attributes:
+            - Name: Reference-Security-Policy
+              Value: ELBSecurityPolicy-TLS-1-1-2017-01
+  Cdn:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        ViewerCertificate:
+          AcmCertificateArn: !Ref Cert
+          MinimumProtocolVersion: TLSv1.1_2016

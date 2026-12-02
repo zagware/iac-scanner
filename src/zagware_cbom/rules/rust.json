@@ -1,0 +1,969 @@
+{
+  "schema": 1,
+  "about": "Zagware CBOM Rust detector rules (docs/specs/cbom.md section 7, Phase 4) for *.rs source tokenized by zagware_cbom.lex_rust. Each rule's 'symbols' maps a module path (crate names with '-' written '_', as in code) to members ('Type', 'CONST', 'Type::method', 'Enum::Variant'); a source path resolves through the file's use declarations (including groups, 'self', 'as' renames and globs), 'extern crate x as y', or a fully-qualified path whose first segment is a crate, then the longest matching symbol wins. 'reexports' rewrites a path prefix to the canonical module before matching (aws_lc_rs mirrors ring's API). Locally declared types/modules shadow glob imports and crate names. An entry's fields merge in order: the rule's asset_type/primitive/family/parameter/mode, then the table entry named by 'is' ('table:key'), then the entry's own fields. Entry options: 'arg' (int position: the modulus/key size is that call argument when it is an integer literal or a single-binding const/static/let), 'arg_digest' (int position: an argument that is a digest symbol, e.g. MessageDigest::sha1(), sets the parameter to its display name and is not reported again), 'name_arg' ({pos, table}: a string literal argument looked up, normalised, in a table; no literal, no detection), 'generic' (digest: parameter is the display name of the first generic argument's digest; parameter: the first generic argument's parameter, e.g. a curve; cipher: family, size and primitive come from the cipher type argument and mode from the entry, and an unresolvable argument reports nothing), 'digest' (hash table key also reported as a hash asset). A rule's 'within' restricts it to symbols inside the arguments of a call to one of those methods (through Some(...), &, arrays and vec!). Symbols inside use declarations are never reported. A bare type mention with no size is dropped when the same file reports the same family and mode with a size.",
+  "attribution": "API coverage cross-checked against the public documentation of ring, aws-lc-rs, rustls, the RustCrypto crates, rust-openssl, native-tls and jsonwebtoken; no rule code or mapping tables were copied.",
+  "reexports": {
+    "aws_lc_rs": "ring",
+    "tokio_rustls::rustls": "rustls",
+    "rustls::crypto::ring::cipher_suite": "rustls::cipher_suite",
+    "rustls::crypto::aws_lc_rs::cipher_suite": "rustls::cipher_suite",
+    "rustls::crypto::ring::kx_group": "rustls::kx_group",
+    "rustls::crypto::aws_lc_rs::kx_group": "rustls::kx_group",
+    "aes_gcm::aes": "aes",
+    "aes_gcm_siv::aes": "aes",
+    "rsa::sha2": "sha2",
+    "pbkdf2::hmac": "hmac",
+    "hkdf::hmac": "hmac",
+    "aes_gcm::aead": "aead",
+    "aes_gcm_siv::aead": "aead",
+    "chacha20poly1305::aead": "aead",
+    "aead::rand_core": "rand_core",
+    "aead::OsRng": "rand_core::OsRng",
+    "rsa::rand_core": "rand_core",
+    "elliptic_curve::rand_core": "rand_core",
+    "p256::elliptic_curve": "elliptic_curve",
+    "p384::elliptic_curve": "elliptic_curve",
+    "k256::elliptic_curve": "elliptic_curve",
+    "rand::rand_core": "rand_core",
+    "ed25519_dalek::ed25519": "ed25519",
+    "md_5": "md5"
+  },
+  "tables": {
+    "hash": {
+      "note": "Digest algorithms. 'display' is the digest's name as an HMAC/PBKDF2/HKDF parameter (classification.md, Parameter conventions). Keys are normalised (lower-case alphanumerics) so MessageDigest::from_name literals can be looked up.",
+      "entries": {
+        "md2": {"family": "MD2", "primitive": "hash", "display": "MD2"},
+        "md4": {"family": "MD4", "primitive": "hash", "display": "MD4"},
+        "md5": {"family": "MD5", "primitive": "hash", "display": "MD5"},
+        "sha1": {"family": "SHA-1", "primitive": "hash", "display": "SHA-1"},
+        "sha224": {"family": "SHA-2", "primitive": "hash", "parameter": "224", "display": "SHA-224"},
+        "sha256": {"family": "SHA-2", "primitive": "hash", "parameter": "256", "display": "SHA-256"},
+        "sha384": {"family": "SHA-2", "primitive": "hash", "parameter": "384", "display": "SHA-384"},
+        "sha512": {"family": "SHA-2", "primitive": "hash", "parameter": "512", "display": "SHA-512"},
+        "sha512224": {"family": "SHA-2", "primitive": "hash", "parameter": "224", "display": "SHA-512/224"},
+        "sha512256": {"family": "SHA-2", "primitive": "hash", "parameter": "256", "display": "SHA-512/256"},
+        "sha3224": {"family": "SHA-3", "primitive": "hash", "parameter": "224", "display": "SHA3-224"},
+        "sha3256": {"family": "SHA-3", "primitive": "hash", "parameter": "256", "display": "SHA3-256"},
+        "sha3384": {"family": "SHA-3", "primitive": "hash", "parameter": "384", "display": "SHA3-384"},
+        "sha3512": {"family": "SHA-3", "primitive": "hash", "parameter": "512", "display": "SHA3-512"},
+        "shake128": {"family": "SHA-3", "primitive": "hash", "display": "SHAKE128"},
+        "shake256": {"family": "SHA-3", "primitive": "hash", "display": "SHAKE256"},
+        "keccak224": {"family": "SHA-3", "primitive": "hash", "parameter": "224", "display": "Keccak-224"},
+        "keccak256": {"family": "SHA-3", "primitive": "hash", "parameter": "256", "display": "Keccak-256"},
+        "keccak384": {"family": "SHA-3", "primitive": "hash", "parameter": "384", "display": "Keccak-384"},
+        "keccak512": {"family": "SHA-3", "primitive": "hash", "parameter": "512", "display": "Keccak-512"},
+        "blake2b512": {"family": "BLAKE2", "primitive": "hash", "parameter": "512", "display": "BLAKE2b-512"},
+        "blake2s256": {"family": "BLAKE2", "primitive": "hash", "parameter": "256", "display": "BLAKE2s-256"},
+        "blake2b": {"family": "BLAKE2", "primitive": "hash", "display": "BLAKE2b"},
+        "blake2s": {"family": "BLAKE2", "primitive": "hash", "display": "BLAKE2s"},
+        "ripemd160": {"family": "RIPEMD-160", "primitive": "hash", "display": "RIPEMD-160"}
+      },
+      "strings": {"rmd160": "ripemd160"}
+    },
+    "cipher": {
+      "note": "Block and stream ciphers. Key size only where the type fixes it (Aes128); a mode comes from the wrapper type around the cipher, never assumed.",
+      "entries": {
+        "aes": {"family": "AES", "primitive": "block-cipher"},
+        "aes128": {"family": "AES", "primitive": "block-cipher", "parameter": "128"},
+        "aes192": {"family": "AES", "primitive": "block-cipher", "parameter": "192"},
+        "aes256": {"family": "AES", "primitive": "block-cipher", "parameter": "256"},
+        "des": {"family": "DES", "primitive": "block-cipher"},
+        "tdes": {"family": "3DES", "primitive": "block-cipher"},
+        "rc2": {"family": "RC2", "primitive": "block-cipher"},
+        "rc4": {"family": "RC4", "primitive": "stream-cipher"},
+        "blowfish": {"family": "Blowfish", "primitive": "block-cipher"},
+        "cast5": {"family": "CAST5", "primitive": "block-cipher"},
+        "twofish": {"family": "Twofish", "primitive": "block-cipher"},
+        "chacha20": {"family": "ChaCha20", "primitive": "stream-cipher"},
+        "salsa20": {"family": "Salsa20", "primitive": "stream-cipher"}
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "ZCB-RS-0001",
+      "note": "ring::digest algorithms (also aws_lc_rs::digest, through the reexports map).",
+      "symbols": {
+        "ring::digest": {
+          "SHA1_FOR_LEGACY_USE_ONLY": {"is": "hash:sha1"},
+          "SHA256": {"is": "hash:sha256"},
+          "SHA384": {"is": "hash:sha384"},
+          "SHA512": {"is": "hash:sha512"},
+          "SHA512_256": {"is": "hash:sha512256"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0002",
+      "note": "ring::hmac algorithms: HMAC with the digest as parameter.",
+      "family": "HMAC",
+      "primitive": "mac",
+      "symbols": {
+        "ring::hmac": {
+          "HMAC_SHA1_FOR_LEGACY_USE_ONLY": {"parameter": "SHA-1"},
+          "HMAC_SHA256": {"parameter": "SHA-256"},
+          "HMAC_SHA384": {"parameter": "SHA-384"},
+          "HMAC_SHA512": {"parameter": "SHA-512"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0003",
+      "note": "ring::aead algorithms.",
+      "symbols": {
+        "ring::aead": {
+          "AES_128_GCM": {"family": "AES", "primitive": "ae", "parameter": "128", "mode": "gcm"},
+          "AES_256_GCM": {"family": "AES", "primitive": "ae", "parameter": "256", "mode": "gcm"},
+          "CHACHA20_POLY1305": {"family": "ChaCha20-Poly1305", "primitive": "ae", "parameter": "256"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0004",
+      "note": "ring::agreement key-agreement algorithms.",
+      "symbols": {
+        "ring::agreement": {
+          "X25519": {"family": "X25519", "primitive": "key-agree"},
+          "ECDH_P256": {"family": "ECDH", "primitive": "key-agree", "parameter": "P-256"},
+          "ECDH_P384": {"family": "ECDH", "primitive": "key-agree", "parameter": "P-384"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0005",
+      "note": "ring::signature algorithms and key pairs. RSA verification algorithms report their minimum modulus (RSA_PKCS1_1024_8192_* accepts 1024-bit keys); every algorithm also reports its digest.",
+      "symbols": {
+        "ring::signature": {
+          "RSA_PKCS1_1024_8192_SHA1_FOR_LEGACY_USE_ONLY": {"family": "RSA", "primitive": "signature", "parameter": "1024", "digest": "sha1"},
+          "RSA_PKCS1_1024_8192_SHA256_FOR_LEGACY_USE_ONLY": {"family": "RSA", "primitive": "signature", "parameter": "1024", "digest": "sha256"},
+          "RSA_PKCS1_1024_8192_SHA512_FOR_LEGACY_USE_ONLY": {"family": "RSA", "primitive": "signature", "parameter": "1024", "digest": "sha512"},
+          "RSA_PKCS1_2048_8192_SHA1_FOR_LEGACY_USE_ONLY": {"family": "RSA", "primitive": "signature", "parameter": "2048", "digest": "sha1"},
+          "RSA_PKCS1_2048_8192_SHA256_FOR_LEGACY_USE_ONLY": {"family": "RSA", "primitive": "signature", "parameter": "2048", "digest": "sha256"},
+          "RSA_PKCS1_2048_8192_SHA512_FOR_LEGACY_USE_ONLY": {"family": "RSA", "primitive": "signature", "parameter": "2048", "digest": "sha512"},
+          "RSA_PKCS1_2048_8192_SHA256": {"family": "RSA", "primitive": "signature", "parameter": "2048", "digest": "sha256"},
+          "RSA_PSS_2048_8192_SHA256": {"family": "RSA", "primitive": "signature", "parameter": "2048", "digest": "sha256"},
+          "RSA_PKCS1_SHA256": {"family": "RSA", "primitive": "signature", "digest": "sha256"},
+          "RSA_PSS_SHA256": {"family": "RSA", "primitive": "signature", "digest": "sha256"},
+          "RSA_PKCS1_2048_8192_SHA384": {"family": "RSA", "primitive": "signature", "parameter": "2048", "digest": "sha384"},
+          "RSA_PSS_2048_8192_SHA384": {"family": "RSA", "primitive": "signature", "parameter": "2048", "digest": "sha384"},
+          "RSA_PKCS1_SHA384": {"family": "RSA", "primitive": "signature", "digest": "sha384"},
+          "RSA_PSS_SHA384": {"family": "RSA", "primitive": "signature", "digest": "sha384"},
+          "RSA_PKCS1_2048_8192_SHA512": {"family": "RSA", "primitive": "signature", "parameter": "2048", "digest": "sha512"},
+          "RSA_PSS_2048_8192_SHA512": {"family": "RSA", "primitive": "signature", "parameter": "2048", "digest": "sha512"},
+          "RSA_PKCS1_SHA512": {"family": "RSA", "primitive": "signature", "digest": "sha512"},
+          "RSA_PSS_SHA512": {"family": "RSA", "primitive": "signature", "digest": "sha512"},
+          "RSA_PKCS1_3072_8192_SHA384": {"family": "RSA", "primitive": "signature", "parameter": "3072", "digest": "sha384"},
+          "ECDSA_P256_SHA256_ASN1": {"family": "ECDSA", "primitive": "signature", "parameter": "P-256", "digest": "sha256"},
+          "ECDSA_P256_SHA256_ASN1_SIGNING": {"family": "ECDSA", "primitive": "signature", "parameter": "P-256", "digest": "sha256"},
+          "ECDSA_P256_SHA256_FIXED": {"family": "ECDSA", "primitive": "signature", "parameter": "P-256", "digest": "sha256"},
+          "ECDSA_P256_SHA256_FIXED_SIGNING": {"family": "ECDSA", "primitive": "signature", "parameter": "P-256", "digest": "sha256"},
+          "ECDSA_P256_SHA384_ASN1": {"family": "ECDSA", "primitive": "signature", "parameter": "P-256", "digest": "sha384"},
+          "ECDSA_P256_SHA384_FIXED": {"family": "ECDSA", "primitive": "signature", "parameter": "P-256", "digest": "sha384"},
+          "ECDSA_P384_SHA256_ASN1": {"family": "ECDSA", "primitive": "signature", "parameter": "P-384", "digest": "sha256"},
+          "ECDSA_P384_SHA256_FIXED": {"family": "ECDSA", "primitive": "signature", "parameter": "P-384", "digest": "sha256"},
+          "ECDSA_P384_SHA384_ASN1": {"family": "ECDSA", "primitive": "signature", "parameter": "P-384", "digest": "sha384"},
+          "ECDSA_P384_SHA384_ASN1_SIGNING": {"family": "ECDSA", "primitive": "signature", "parameter": "P-384", "digest": "sha384"},
+          "ECDSA_P384_SHA384_FIXED": {"family": "ECDSA", "primitive": "signature", "parameter": "P-384", "digest": "sha384"},
+          "ECDSA_P384_SHA384_FIXED_SIGNING": {"family": "ECDSA", "primitive": "signature", "parameter": "P-384", "digest": "sha384"},
+          "ED25519": {"family": "EdDSA", "primitive": "signature", "parameter": "Ed25519"},
+          "Ed25519KeyPair": {"family": "EdDSA", "primitive": "signature", "parameter": "Ed25519"},
+          "EcdsaKeyPair": {"family": "ECDSA", "primitive": "signature"},
+          "RsaKeyPair": {"family": "RSA", "primitive": "signature"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0006",
+      "note": "ring::pbkdf2 algorithms: PBKDF2 with the HMAC digest.",
+      "family": "PBKDF2",
+      "primitive": "kdf",
+      "symbols": {
+        "ring::pbkdf2": {
+          "PBKDF2_HMAC_SHA1": {"parameter": "SHA-1"},
+          "PBKDF2_HMAC_SHA256": {"parameter": "SHA-256"},
+          "PBKDF2_HMAC_SHA384": {"parameter": "SHA-384"},
+          "PBKDF2_HMAC_SHA512": {"parameter": "SHA-512"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0007",
+      "note": "ring::hkdf algorithms: HKDF with the HMAC digest.",
+      "family": "HKDF",
+      "primitive": "kdf",
+      "symbols": {
+        "ring::hkdf": {
+          "HKDF_SHA1_FOR_LEGACY_USE_ONLY": {"parameter": "SHA-1"},
+          "HKDF_SHA256": {"parameter": "SHA-256"},
+          "HKDF_SHA384": {"parameter": "SHA-384"},
+          "HKDF_SHA512": {"parameter": "SHA-512"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0008",
+      "note": "ring::rand::SystemRandom: the OS CSPRNG (inventory).",
+      "family": "CSPRNG",
+      "primitive": "drbg",
+      "symbols": {
+        "ring::rand": {
+          "SystemRandom": {}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0009",
+      "note": "rustls protocol versions (rustls::version::TLS12/TLS13), as passed to with_protocol_versions / builder_with_protocol_versions.",
+      "symbols": {
+        "rustls::version": {
+          "TLS12": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+          "TLS13": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.3"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0010",
+      "note": "rustls cipher suites (rustls::cipher_suite and the ring / aws-lc-rs provider modules): the bulk cipher. rustls ships no broken suites.",
+      "symbols": {
+        "rustls::cipher_suite": {
+          "TLS13_AES_128_GCM_SHA256": {"family": "AES", "primitive": "ae", "parameter": "128", "mode": "gcm"},
+          "TLS13_AES_256_GCM_SHA384": {"family": "AES", "primitive": "ae", "parameter": "256", "mode": "gcm"},
+          "TLS13_CHACHA20_POLY1305_SHA256": {"family": "ChaCha20-Poly1305", "primitive": "ae", "parameter": "256"},
+          "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256": {"family": "AES", "primitive": "ae", "parameter": "128", "mode": "gcm"},
+          "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384": {"family": "AES", "primitive": "ae", "parameter": "256", "mode": "gcm"},
+          "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256": {"family": "ChaCha20-Poly1305", "primitive": "ae", "parameter": "256"},
+          "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256": {"family": "AES", "primitive": "ae", "parameter": "128", "mode": "gcm"},
+          "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384": {"family": "AES", "primitive": "ae", "parameter": "256", "mode": "gcm"},
+          "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256": {"family": "ChaCha20-Poly1305", "primitive": "ae", "parameter": "256"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0011",
+      "note": "rustls key-exchange groups (kx_group modules of the ring and aws-lc-rs providers, rustls-post-quantum). Hybrid ML-KEM groups are Hybrid-KEM with the TLS group name.",
+      "symbols": {
+        "rustls::kx_group": {
+          "X25519": {"family": "X25519", "primitive": "key-agree"},
+          "SECP256R1": {"family": "ECDH", "primitive": "key-agree", "parameter": "P-256"},
+          "SECP384R1": {"family": "ECDH", "primitive": "key-agree", "parameter": "P-384"},
+          "X25519MLKEM768": {"family": "Hybrid-KEM", "primitive": "kem", "parameter": "X25519MLKEM768"},
+          "SECP256R1MLKEM768": {"family": "Hybrid-KEM", "primitive": "kem", "parameter": "SecP256r1MLKEM768"},
+          "MLKEM768": {"family": "ML-KEM", "primitive": "kem", "parameter": "768"}
+        },
+        "rustls_post_quantum": {
+          "X25519MLKEM768": {"family": "Hybrid-KEM", "primitive": "kem", "parameter": "X25519MLKEM768"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0012",
+      "note": "RustCrypto and standalone hash crates: md-5 / md5 (both import as md5), md4, md2, sha1, sha1_smol, sha2, sha3, blake2, ripemd, ripemd160.",
+      "symbols": {
+        "md5": {
+          "Md5": {"is": "hash:md5"},
+          "Md5Core": {"is": "hash:md5"},
+          "compute": {"is": "hash:md5"},
+          "Context": {"is": "hash:md5"}
+        },
+        "md4": {
+          "Md4": {"is": "hash:md4"}
+        },
+        "md2": {
+          "Md2": {"is": "hash:md2"}
+        },
+        "sha1": {
+          "Sha1": {"is": "hash:sha1"},
+          "Sha1Core": {"is": "hash:sha1"}
+        },
+        "sha1_smol": {
+          "Sha1": {"is": "hash:sha1"}
+        },
+        "sha2": {
+          "Sha224": {"is": "hash:sha224"},
+          "Sha256": {"is": "hash:sha256"},
+          "Sha384": {"is": "hash:sha384"},
+          "Sha512": {"is": "hash:sha512"},
+          "Sha512_224": {"is": "hash:sha512224"},
+          "Sha512_256": {"is": "hash:sha512256"}
+        },
+        "sha3": {
+          "Sha3_224": {"is": "hash:sha3224"},
+          "Sha3_256": {"is": "hash:sha3256"},
+          "Sha3_384": {"is": "hash:sha3384"},
+          "Sha3_512": {"is": "hash:sha3512"},
+          "Shake128": {"is": "hash:shake128"},
+          "Shake256": {"is": "hash:shake256"},
+          "Keccak224": {"is": "hash:keccak224"},
+          "Keccak256": {"is": "hash:keccak256"},
+          "Keccak384": {"is": "hash:keccak384"},
+          "Keccak512": {"is": "hash:keccak512"}
+        },
+        "blake2": {
+          "Blake2b512": {"is": "hash:blake2b512"},
+          "Blake2s256": {"is": "hash:blake2s256"},
+          "Blake2b": {"is": "hash:blake2b"},
+          "Blake2s": {"is": "hash:blake2s"},
+          "Blake2bVar": {"is": "hash:blake2b"},
+          "Blake2sVar": {"is": "hash:blake2s"}
+        },
+        "ripemd": {
+          "Ripemd160": {"is": "hash:ripemd160"}
+        },
+        "ripemd160": {
+          "Ripemd160": {"is": "hash:ripemd160"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0013",
+      "note": "hmac::Hmac<D> / SimpleHmac<D>: HMAC with the digest from the generic argument (Hmac::<Sha1>, type X = Hmac<Sha256>); the digest is not reported again.",
+      "family": "HMAC",
+      "primitive": "mac",
+      "symbols": {
+        "hmac": {
+          "Hmac": {"generic": "digest"},
+          "SimpleHmac": {"generic": "digest"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0014",
+      "note": "RustCrypto block and stream ciphers used directly. No mode is assumed: a mode wrapper around the cipher (ZCB-RS-0016) reports it instead.",
+      "symbols": {
+        "aes": {
+          "Aes128": {"is": "cipher:aes128"},
+          "Aes192": {"is": "cipher:aes192"},
+          "Aes256": {"is": "cipher:aes256"},
+          "Aes128Enc": {"is": "cipher:aes128"},
+          "Aes128Dec": {"is": "cipher:aes128"},
+          "Aes192Enc": {"is": "cipher:aes192"},
+          "Aes192Dec": {"is": "cipher:aes192"},
+          "Aes256Enc": {"is": "cipher:aes256"},
+          "Aes256Dec": {"is": "cipher:aes256"}
+        },
+        "des": {
+          "Des": {"is": "cipher:des"},
+          "TdesEde3": {"is": "cipher:tdes"},
+          "TdesEde2": {"is": "cipher:tdes"},
+          "TdesEee3": {"is": "cipher:tdes"},
+          "TdesEee2": {"is": "cipher:tdes"}
+        },
+        "rc2": {
+          "Rc2": {"is": "cipher:rc2"}
+        },
+        "rc4": {
+          "Rc4": {"is": "cipher:rc4"}
+        },
+        "blowfish": {
+          "Blowfish": {"is": "cipher:blowfish"}
+        },
+        "cast5": {
+          "Cast5": {"is": "cipher:cast5"}
+        },
+        "twofish": {
+          "Twofish": {"is": "cipher:twofish"}
+        },
+        "chacha20": {
+          "ChaCha20": {"is": "cipher:chacha20"},
+          "XChaCha20": {"is": "cipher:chacha20"}
+        },
+        "salsa20": {
+          "Salsa20": {"is": "cipher:salsa20"},
+          "XSalsa20": {"is": "cipher:salsa20"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0015",
+      "note": "RustCrypto AEADs with a fixed algorithm: aes-gcm, aes-gcm-siv, chacha20poly1305, crypto_secretbox / xsalsa20poly1305.",
+      "symbols": {
+        "aes_gcm": {
+          "Aes128Gcm": {"family": "AES", "primitive": "ae", "parameter": "128", "mode": "gcm"},
+          "Aes256Gcm": {"family": "AES", "primitive": "ae", "parameter": "256", "mode": "gcm"}
+        },
+        "aes_gcm_siv": {
+          "Aes128GcmSiv": {"family": "AES", "primitive": "ae", "parameter": "128", "mode": "gcm-siv"},
+          "Aes256GcmSiv": {"family": "AES", "primitive": "ae", "parameter": "256", "mode": "gcm-siv"}
+        },
+        "chacha20poly1305": {
+          "ChaCha20Poly1305": {"family": "ChaCha20-Poly1305", "primitive": "ae", "parameter": "256"},
+          "XChaCha20Poly1305": {"family": "ChaCha20-Poly1305", "primitive": "ae", "parameter": "256"}
+        },
+        "crypto_secretbox": {
+          "XSalsa20Poly1305": {"family": "XSalsa20-Poly1305", "primitive": "ae"}
+        },
+        "xsalsa20poly1305": {
+          "XSalsa20Poly1305": {"family": "XSalsa20-Poly1305", "primitive": "ae"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0016",
+      "note": "Cipher-generic mode wrappers: the family and key size come from the cipher type argument (ecb::Encryptor::<Aes128>, cbc::Encryptor<des::TdesEde3>, AesGcm<Aes256, U12>), the mode from the wrapper. An unresolvable cipher argument reports nothing.",
+      "symbols": {
+        "ecb": {
+          "Encryptor": {"generic": "cipher", "mode": "ecb"},
+          "Decryptor": {"generic": "cipher", "mode": "ecb"}
+        },
+        "cbc": {
+          "Encryptor": {"generic": "cipher", "mode": "cbc"},
+          "Decryptor": {"generic": "cipher", "mode": "cbc"}
+        },
+        "ctr": {
+          "Ctr128BE": {"generic": "cipher", "mode": "ctr"},
+          "Ctr128LE": {"generic": "cipher", "mode": "ctr"},
+          "Ctr64BE": {"generic": "cipher", "mode": "ctr"},
+          "Ctr64LE": {"generic": "cipher", "mode": "ctr"},
+          "Ctr32BE": {"generic": "cipher", "mode": "ctr"},
+          "Ctr32LE": {"generic": "cipher", "mode": "ctr"},
+          "CtrCore": {"generic": "cipher", "mode": "ctr"}
+        },
+        "cfb_mode": {
+          "Encryptor": {"generic": "cipher", "mode": "cfb"},
+          "Decryptor": {"generic": "cipher", "mode": "cfb"},
+          "BufEncryptor": {"generic": "cipher", "mode": "cfb"},
+          "BufDecryptor": {"generic": "cipher", "mode": "cfb"}
+        },
+        "cfb8": {
+          "Encryptor": {"generic": "cipher", "mode": "cfb"},
+          "Decryptor": {"generic": "cipher", "mode": "cfb"}
+        },
+        "ofb": {
+          "Ofb": {"generic": "cipher", "mode": "ofb"},
+          "OfbCore": {"generic": "cipher", "mode": "ofb"}
+        },
+        "block_modes": {
+          "Ecb": {"generic": "cipher", "mode": "ecb"},
+          "Cbc": {"generic": "cipher", "mode": "cbc"},
+          "Cfb": {"generic": "cipher", "mode": "cfb"},
+          "Cfb8": {"generic": "cipher", "mode": "cfb"},
+          "Ofb": {"generic": "cipher", "mode": "ofb"},
+          "Pcbc": {"generic": "cipher", "mode": "pcbc"}
+        },
+        "aes_gcm": {
+          "AesGcm": {"generic": "cipher", "mode": "gcm", "primitive": "ae"}
+        },
+        "aes_gcm_siv": {
+          "AesGcmSiv": {"generic": "cipher", "mode": "gcm-siv", "primitive": "ae"}
+        },
+        "ccm": {
+          "Ccm": {"generic": "cipher", "mode": "ccm", "primitive": "ae"}
+        },
+        "eax": {
+          "Eax": {"generic": "cipher", "mode": "eax", "primitive": "ae"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0017",
+      "note": "rsa crate: RsaPrivateKey::new(&mut rng, bits) / new_with_exp read the modulus size from an integer literal or single-binding constant; other key, padding and signing types report RSA without a size.",
+      "family": "RSA",
+      "primitive": "pke",
+      "symbols": {
+        "rsa": {
+          "RsaPrivateKey::new": {"arg": 1},
+          "RsaPrivateKey::new_with_exp": {"arg": 1},
+          "RsaPrivateKey": {},
+          "RsaPublicKey": {},
+          "Oaep": {},
+          "Pkcs1v15Encrypt": {},
+          "Pkcs1v15Sign": {"primitive": "signature"},
+          "Pss": {"primitive": "signature"}
+        },
+        "rsa::pkcs1v15": {
+          "SigningKey": {"primitive": "signature"},
+          "VerifyingKey": {"primitive": "signature"}
+        },
+        "rsa::pss": {
+          "SigningKey": {"primitive": "signature"},
+          "VerifyingKey": {"primitive": "signature"},
+          "BlindedSigningKey": {"primitive": "signature"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0018",
+      "note": "RustCrypto elliptic-curve crates (p192, p224, p256, p384, p521, k256): ECDSA signing types and ECDH; a curve's secret/public key is reported as ECDSA. ecdsa::SigningKey<C> takes the curve from its type argument.",
+      "symbols": {
+        "p192": {
+          "NistP192": {"family": "ECDSA", "primitive": "signature", "parameter": "P-192"},
+          "SecretKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-192"},
+          "PublicKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-192"}
+        },
+        "p192::ecdsa": {
+          "SigningKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-192"},
+          "VerifyingKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-192"},
+          "Signature": {"family": "ECDSA", "primitive": "signature", "parameter": "P-192"}
+        },
+        "p192::ecdh": {
+          "EphemeralSecret": {"family": "ECDH", "primitive": "key-agree", "parameter": "P-192"},
+          "SharedSecret": {"family": "ECDH", "primitive": "key-agree", "parameter": "P-192"},
+          "diffie_hellman": {"family": "ECDH", "primitive": "key-agree", "parameter": "P-192"}
+        },
+        "p224": {
+          "NistP224": {"family": "ECDSA", "primitive": "signature", "parameter": "P-224"},
+          "SecretKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-224"},
+          "PublicKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-224"}
+        },
+        "p224::ecdsa": {
+          "SigningKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-224"},
+          "VerifyingKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-224"},
+          "Signature": {"family": "ECDSA", "primitive": "signature", "parameter": "P-224"}
+        },
+        "p224::ecdh": {
+          "EphemeralSecret": {"family": "ECDH", "primitive": "key-agree", "parameter": "P-224"},
+          "SharedSecret": {"family": "ECDH", "primitive": "key-agree", "parameter": "P-224"},
+          "diffie_hellman": {"family": "ECDH", "primitive": "key-agree", "parameter": "P-224"}
+        },
+        "p256": {
+          "NistP256": {"family": "ECDSA", "primitive": "signature", "parameter": "P-256"},
+          "SecretKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-256"},
+          "PublicKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-256"}
+        },
+        "p256::ecdsa": {
+          "SigningKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-256"},
+          "VerifyingKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-256"},
+          "Signature": {"family": "ECDSA", "primitive": "signature", "parameter": "P-256"}
+        },
+        "p256::ecdh": {
+          "EphemeralSecret": {"family": "ECDH", "primitive": "key-agree", "parameter": "P-256"},
+          "SharedSecret": {"family": "ECDH", "primitive": "key-agree", "parameter": "P-256"},
+          "diffie_hellman": {"family": "ECDH", "primitive": "key-agree", "parameter": "P-256"}
+        },
+        "p384": {
+          "NistP384": {"family": "ECDSA", "primitive": "signature", "parameter": "P-384"},
+          "SecretKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-384"},
+          "PublicKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-384"}
+        },
+        "p384::ecdsa": {
+          "SigningKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-384"},
+          "VerifyingKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-384"},
+          "Signature": {"family": "ECDSA", "primitive": "signature", "parameter": "P-384"}
+        },
+        "p384::ecdh": {
+          "EphemeralSecret": {"family": "ECDH", "primitive": "key-agree", "parameter": "P-384"},
+          "SharedSecret": {"family": "ECDH", "primitive": "key-agree", "parameter": "P-384"},
+          "diffie_hellman": {"family": "ECDH", "primitive": "key-agree", "parameter": "P-384"}
+        },
+        "p521": {
+          "NistP521": {"family": "ECDSA", "primitive": "signature", "parameter": "P-521"},
+          "SecretKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-521"},
+          "PublicKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-521"}
+        },
+        "p521::ecdsa": {
+          "SigningKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-521"},
+          "VerifyingKey": {"family": "ECDSA", "primitive": "signature", "parameter": "P-521"},
+          "Signature": {"family": "ECDSA", "primitive": "signature", "parameter": "P-521"}
+        },
+        "p521::ecdh": {
+          "EphemeralSecret": {"family": "ECDH", "primitive": "key-agree", "parameter": "P-521"},
+          "SharedSecret": {"family": "ECDH", "primitive": "key-agree", "parameter": "P-521"},
+          "diffie_hellman": {"family": "ECDH", "primitive": "key-agree", "parameter": "P-521"}
+        },
+        "k256": {
+          "Secp256k1": {"family": "ECDSA", "primitive": "signature", "parameter": "secp256k1"},
+          "SecretKey": {"family": "ECDSA", "primitive": "signature", "parameter": "secp256k1"},
+          "PublicKey": {"family": "ECDSA", "primitive": "signature", "parameter": "secp256k1"}
+        },
+        "k256::ecdsa": {
+          "SigningKey": {"family": "ECDSA", "primitive": "signature", "parameter": "secp256k1"},
+          "VerifyingKey": {"family": "ECDSA", "primitive": "signature", "parameter": "secp256k1"},
+          "Signature": {"family": "ECDSA", "primitive": "signature", "parameter": "secp256k1"}
+        },
+        "k256::ecdh": {
+          "EphemeralSecret": {"family": "ECDH", "primitive": "key-agree", "parameter": "secp256k1"},
+          "SharedSecret": {"family": "ECDH", "primitive": "key-agree", "parameter": "secp256k1"},
+          "diffie_hellman": {"family": "ECDH", "primitive": "key-agree", "parameter": "secp256k1"}
+        },
+        "ecdsa": {
+          "SigningKey": {"family": "ECDSA", "primitive": "signature", "generic": "parameter"},
+          "VerifyingKey": {"family": "ECDSA", "primitive": "signature", "generic": "parameter"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0019",
+      "note": "Curve25519 crates: ed25519-dalek / ed25519 (EdDSA Ed25519) and x25519-dalek (X25519).",
+      "symbols": {
+        "ed25519_dalek": {
+          "SigningKey": {"family": "EdDSA", "primitive": "signature", "parameter": "Ed25519"},
+          "VerifyingKey": {"family": "EdDSA", "primitive": "signature", "parameter": "Ed25519"},
+          "Keypair": {"family": "EdDSA", "primitive": "signature", "parameter": "Ed25519"},
+          "SecretKey": {"family": "EdDSA", "primitive": "signature", "parameter": "Ed25519"},
+          "PublicKey": {"family": "EdDSA", "primitive": "signature", "parameter": "Ed25519"},
+          "Signature": {"family": "EdDSA", "primitive": "signature", "parameter": "Ed25519"}
+        },
+        "ed25519": {
+          "Signature": {"family": "EdDSA", "primitive": "signature", "parameter": "Ed25519"}
+        },
+        "x25519_dalek": {
+          "EphemeralSecret": {"family": "X25519", "primitive": "key-agree"},
+          "StaticSecret": {"family": "X25519", "primitive": "key-agree"},
+          "ReusableSecret": {"family": "X25519", "primitive": "key-agree"},
+          "PublicKey": {"family": "X25519", "primitive": "key-agree"},
+          "SharedSecret": {"family": "X25519", "primitive": "key-agree"},
+          "x25519": {"family": "X25519", "primitive": "key-agree"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0020",
+      "note": "dsa crate: DSA keys; KeySize constants give the prime size.",
+      "family": "DSA",
+      "primitive": "signature",
+      "symbols": {
+        "dsa": {
+          "KeySize::DSA_1024_160": {"parameter": "1024"},
+          "KeySize::DSA_2048_224": {"parameter": "2048"},
+          "KeySize::DSA_2048_256": {"parameter": "2048"},
+          "KeySize::DSA_3072_256": {"parameter": "3072"},
+          "SigningKey": {},
+          "VerifyingKey": {},
+          "Components": {}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0021",
+      "note": "pbkdf2 and hkdf crates: the digest comes from the generic argument (pbkdf2_hmac::<Sha1>, pbkdf2::<Hmac<Sha256>>, Hkdf::<Sha256>); the password-hash API's Algorithm variants name it directly.",
+      "symbols": {
+        "pbkdf2": {
+          "pbkdf2_hmac": {"family": "PBKDF2", "primitive": "kdf", "generic": "digest"},
+          "pbkdf2_hmac_array": {"family": "PBKDF2", "primitive": "kdf", "generic": "digest"},
+          "pbkdf2": {"family": "PBKDF2", "primitive": "kdf", "generic": "digest"},
+          "pbkdf2_array": {"family": "PBKDF2", "primitive": "kdf", "generic": "digest"},
+          "Pbkdf2": {"family": "PBKDF2", "primitive": "kdf"},
+          "Algorithm::Pbkdf2Sha1": {"family": "PBKDF2", "primitive": "kdf", "parameter": "SHA-1"},
+          "Algorithm::Pbkdf2Sha256": {"family": "PBKDF2", "primitive": "kdf", "parameter": "SHA-256"},
+          "Algorithm::Pbkdf2Sha512": {"family": "PBKDF2", "primitive": "kdf", "parameter": "SHA-512"}
+        },
+        "hkdf": {
+          "Hkdf": {"family": "HKDF", "primitive": "kdf", "generic": "digest"},
+          "SimpleHkdf": {"family": "HKDF", "primitive": "kdf", "generic": "digest"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0022",
+      "note": "Password hashing crates: argon2 / rust-argon2, scrypt, bcrypt.",
+      "symbols": {
+        "argon2": {
+          "Argon2": {"family": "Argon2", "primitive": "kdf"},
+          "hash_encoded": {"family": "Argon2", "primitive": "kdf"},
+          "hash_raw": {"family": "Argon2", "primitive": "kdf"},
+          "verify_encoded": {"family": "Argon2", "primitive": "kdf"},
+          "Params": {"family": "Argon2", "primitive": "kdf"}
+        },
+        "scrypt": {
+          "scrypt": {"family": "scrypt", "primitive": "kdf"},
+          "Scrypt": {"family": "scrypt", "primitive": "kdf"},
+          "Params": {"family": "scrypt", "primitive": "kdf"}
+        },
+        "bcrypt": {
+          "hash": {"family": "bcrypt", "primitive": "kdf"},
+          "hash_with_salt": {"family": "bcrypt", "primitive": "kdf"},
+          "hash_with_result": {"family": "bcrypt", "primitive": "kdf"},
+          "verify": {"family": "bcrypt", "primitive": "kdf"},
+          "non_truncating_hash": {"family": "bcrypt", "primitive": "kdf"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0023",
+      "note": "Post-quantum crates as positives: ml-kem (MlKem512/768/1024), ml-dsa (MlDsa44/65/87), pqcrypto-mlkem and pqcrypto-mldsa parameter-set modules.",
+      "symbols": {
+        "ml_kem": {
+          "MlKem512": {"family": "ML-KEM", "primitive": "kem", "parameter": "512"},
+          "MlKem768": {"family": "ML-KEM", "primitive": "kem", "parameter": "768"},
+          "MlKem1024": {"family": "ML-KEM", "primitive": "kem", "parameter": "1024"},
+          "MlKem512Params": {"family": "ML-KEM", "primitive": "kem", "parameter": "512"},
+          "MlKem768Params": {"family": "ML-KEM", "primitive": "kem", "parameter": "768"},
+          "MlKem1024Params": {"family": "ML-KEM", "primitive": "kem", "parameter": "1024"}
+        },
+        "ml_dsa": {
+          "MlDsa44": {"family": "ML-DSA", "primitive": "signature", "parameter": "44"},
+          "MlDsa65": {"family": "ML-DSA", "primitive": "signature", "parameter": "65"},
+          "MlDsa87": {"family": "ML-DSA", "primitive": "signature", "parameter": "87"}
+        },
+        "pqcrypto_mlkem::mlkem512": {
+          "keypair": {"family": "ML-KEM", "primitive": "kem", "parameter": "512"},
+          "encapsulate": {"family": "ML-KEM", "primitive": "kem", "parameter": "512"},
+          "decapsulate": {"family": "ML-KEM", "primitive": "kem", "parameter": "512"}
+        },
+        "pqcrypto_mlkem::mlkem768": {
+          "keypair": {"family": "ML-KEM", "primitive": "kem", "parameter": "768"},
+          "encapsulate": {"family": "ML-KEM", "primitive": "kem", "parameter": "768"},
+          "decapsulate": {"family": "ML-KEM", "primitive": "kem", "parameter": "768"}
+        },
+        "pqcrypto_mlkem::mlkem1024": {
+          "keypair": {"family": "ML-KEM", "primitive": "kem", "parameter": "1024"},
+          "encapsulate": {"family": "ML-KEM", "primitive": "kem", "parameter": "1024"},
+          "decapsulate": {"family": "ML-KEM", "primitive": "kem", "parameter": "1024"}
+        },
+        "pqcrypto_mldsa::mldsa44": {
+          "keypair": {"family": "ML-DSA", "primitive": "signature", "parameter": "44"},
+          "sign": {"family": "ML-DSA", "primitive": "signature", "parameter": "44"},
+          "detached_sign": {"family": "ML-DSA", "primitive": "signature", "parameter": "44"},
+          "open": {"family": "ML-DSA", "primitive": "signature", "parameter": "44"},
+          "verify_detached_signature": {"family": "ML-DSA", "primitive": "signature", "parameter": "44"}
+        },
+        "pqcrypto_mldsa::mldsa65": {
+          "keypair": {"family": "ML-DSA", "primitive": "signature", "parameter": "65"},
+          "sign": {"family": "ML-DSA", "primitive": "signature", "parameter": "65"},
+          "detached_sign": {"family": "ML-DSA", "primitive": "signature", "parameter": "65"},
+          "open": {"family": "ML-DSA", "primitive": "signature", "parameter": "65"},
+          "verify_detached_signature": {"family": "ML-DSA", "primitive": "signature", "parameter": "65"}
+        },
+        "pqcrypto_mldsa::mldsa87": {
+          "keypair": {"family": "ML-DSA", "primitive": "signature", "parameter": "87"},
+          "sign": {"family": "ML-DSA", "primitive": "signature", "parameter": "87"},
+          "detached_sign": {"family": "ML-DSA", "primitive": "signature", "parameter": "87"},
+          "open": {"family": "ML-DSA", "primitive": "signature", "parameter": "87"},
+          "verify_detached_signature": {"family": "ML-DSA", "primitive": "signature", "parameter": "87"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0024",
+      "note": "OS-backed and OS-seeded CSPRNGs (inventory): rand OsRng / ThreadRng / thread_rng / rng, rand_core::OsRng (and its aead / elliptic-curve re-exports), getrandom.",
+      "family": "CSPRNG",
+      "primitive": "drbg",
+      "symbols": {
+        "rand::rngs": {
+          "OsRng": {},
+          "ThreadRng": {}
+        },
+        "rand": {
+          "thread_rng": {},
+          "rng": {}
+        },
+        "rand_core": {
+          "OsRng": {}
+        },
+        "getrandom": {
+          "getrandom": {},
+          "fill": {},
+          "fill_uninit": {},
+          "u32": {},
+          "u64": {}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0025",
+      "note": "openssl digests: MessageDigest::md5() / sha1()\u2026, MessageDigest::from_name(\"md5\") (literal name only), and the openssl::sha one-shot functions and hashers.",
+      "symbols": {
+        "openssl::hash": {
+          "MessageDigest::md5": {"is": "hash:md5"},
+          "MessageDigest::sha1": {"is": "hash:sha1"},
+          "MessageDigest::sha224": {"is": "hash:sha224"},
+          "MessageDigest::sha256": {"is": "hash:sha256"},
+          "MessageDigest::sha384": {"is": "hash:sha384"},
+          "MessageDigest::sha512": {"is": "hash:sha512"},
+          "MessageDigest::sha3_224": {"is": "hash:sha3224"},
+          "MessageDigest::sha3_256": {"is": "hash:sha3256"},
+          "MessageDigest::sha3_384": {"is": "hash:sha3384"},
+          "MessageDigest::sha3_512": {"is": "hash:sha3512"},
+          "MessageDigest::shake_128": {"is": "hash:shake128"},
+          "MessageDigest::shake_256": {"is": "hash:shake256"},
+          "MessageDigest::ripemd160": {"is": "hash:ripemd160"},
+          "MessageDigest::from_name": {"name_arg": {"pos": 0, "table": "hash"}}
+        },
+        "openssl::sha": {
+          "sha1": {"is": "hash:sha1"},
+          "sha224": {"is": "hash:sha224"},
+          "sha256": {"is": "hash:sha256"},
+          "sha384": {"is": "hash:sha384"},
+          "sha512": {"is": "hash:sha512"},
+          "Sha1": {"is": "hash:sha1"},
+          "Sha224": {"is": "hash:sha224"},
+          "Sha256": {"is": "hash:sha256"},
+          "Sha384": {"is": "hash:sha384"},
+          "Sha512": {"is": "hash:sha512"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0026",
+      "note": "openssl::symm::Cipher constructors: family, key size and mode from the function name (des_ede3() is EVP_des_ede3, i.e. ECB).",
+      "symbols": {
+        "openssl::symm": {
+          "Cipher::aes_128_ecb": {"is": "cipher:aes128", "mode": "ecb"},
+          "Cipher::aes_128_cbc": {"is": "cipher:aes128", "mode": "cbc"},
+          "Cipher::aes_128_ctr": {"is": "cipher:aes128", "mode": "ctr"},
+          "Cipher::aes_128_cfb1": {"is": "cipher:aes128", "mode": "cfb"},
+          "Cipher::aes_128_cfb8": {"is": "cipher:aes128", "mode": "cfb"},
+          "Cipher::aes_128_cfb128": {"is": "cipher:aes128", "mode": "cfb"},
+          "Cipher::aes_128_ofb": {"is": "cipher:aes128", "mode": "ofb"},
+          "Cipher::aes_128_gcm": {"is": "cipher:aes128", "mode": "gcm", "primitive": "ae"},
+          "Cipher::aes_128_ccm": {"is": "cipher:aes128", "mode": "ccm", "primitive": "ae"},
+          "Cipher::aes_128_xts": {"is": "cipher:aes128", "mode": "xts"},
+          "Cipher::aes_128_ocb": {"is": "cipher:aes128", "mode": "ocb", "primitive": "ae"},
+          "Cipher::aes_192_ecb": {"is": "cipher:aes192", "mode": "ecb"},
+          "Cipher::aes_192_cbc": {"is": "cipher:aes192", "mode": "cbc"},
+          "Cipher::aes_192_ctr": {"is": "cipher:aes192", "mode": "ctr"},
+          "Cipher::aes_192_cfb1": {"is": "cipher:aes192", "mode": "cfb"},
+          "Cipher::aes_192_cfb8": {"is": "cipher:aes192", "mode": "cfb"},
+          "Cipher::aes_192_cfb128": {"is": "cipher:aes192", "mode": "cfb"},
+          "Cipher::aes_192_ofb": {"is": "cipher:aes192", "mode": "ofb"},
+          "Cipher::aes_192_gcm": {"is": "cipher:aes192", "mode": "gcm", "primitive": "ae"},
+          "Cipher::aes_192_ccm": {"is": "cipher:aes192", "mode": "ccm", "primitive": "ae"},
+          "Cipher::aes_192_ocb": {"is": "cipher:aes192", "mode": "ocb", "primitive": "ae"},
+          "Cipher::aes_256_ecb": {"is": "cipher:aes256", "mode": "ecb"},
+          "Cipher::aes_256_cbc": {"is": "cipher:aes256", "mode": "cbc"},
+          "Cipher::aes_256_ctr": {"is": "cipher:aes256", "mode": "ctr"},
+          "Cipher::aes_256_cfb1": {"is": "cipher:aes256", "mode": "cfb"},
+          "Cipher::aes_256_cfb8": {"is": "cipher:aes256", "mode": "cfb"},
+          "Cipher::aes_256_cfb128": {"is": "cipher:aes256", "mode": "cfb"},
+          "Cipher::aes_256_ofb": {"is": "cipher:aes256", "mode": "ofb"},
+          "Cipher::aes_256_gcm": {"is": "cipher:aes256", "mode": "gcm", "primitive": "ae"},
+          "Cipher::aes_256_ccm": {"is": "cipher:aes256", "mode": "ccm", "primitive": "ae"},
+          "Cipher::aes_256_xts": {"is": "cipher:aes256", "mode": "xts"},
+          "Cipher::aes_256_ocb": {"is": "cipher:aes256", "mode": "ocb", "primitive": "ae"},
+          "Cipher::des_ecb": {"is": "cipher:des", "mode": "ecb"},
+          "Cipher::des_cbc": {"is": "cipher:des", "mode": "cbc"},
+          "Cipher::des_ede3": {"is": "cipher:tdes", "mode": "ecb"},
+          "Cipher::des_ede3_ecb": {"is": "cipher:tdes", "mode": "ecb"},
+          "Cipher::des_ede3_cbc": {"is": "cipher:tdes", "mode": "cbc"},
+          "Cipher::des_ede3_cfb64": {"is": "cipher:tdes", "mode": "cfb"},
+          "Cipher::rc4": {"is": "cipher:rc4"},
+          "Cipher::rc2_cbc": {"is": "cipher:rc2", "mode": "cbc"},
+          "Cipher::rc2_40_cbc": {"is": "cipher:rc2", "parameter": "40", "mode": "cbc"},
+          "Cipher::bf_ecb": {"is": "cipher:blowfish", "mode": "ecb"},
+          "Cipher::bf_cbc": {"is": "cipher:blowfish", "mode": "cbc"},
+          "Cipher::bf_cfb64": {"is": "cipher:blowfish", "mode": "cfb"},
+          "Cipher::bf_ofb": {"is": "cipher:blowfish", "mode": "ofb"},
+          "Cipher::cast5_ecb": {"is": "cipher:cast5", "mode": "ecb"},
+          "Cipher::cast5_cbc": {"is": "cipher:cast5", "mode": "cbc"},
+          "Cipher::cast5_cfb64": {"is": "cipher:cast5", "mode": "cfb"},
+          "Cipher::cast5_ofb": {"is": "cipher:cast5", "mode": "ofb"},
+          "Cipher::chacha20": {"is": "cipher:chacha20"},
+          "Cipher::chacha20_poly1305": {"family": "ChaCha20-Poly1305", "primitive": "ae", "parameter": "256"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0027",
+      "note": "openssl key types and generators: Rsa::generate(bits) / Dsa::generate(bits) read the size from a literal; Dh::get_* fixed groups; EC curve Nids; PKey Ed25519/Ed448/X25519/X448 generators.",
+      "symbols": {
+        "openssl::rsa": {
+          "Rsa::generate": {"family": "RSA", "primitive": "pke", "arg": 0},
+          "Rsa::generate_with_e": {"family": "RSA", "primitive": "pke", "arg": 0},
+          "Rsa": {"family": "RSA", "primitive": "pke"}
+        },
+        "openssl::dsa": {
+          "Dsa::generate": {"family": "DSA", "primitive": "signature", "arg": 0},
+          "Dsa": {"family": "DSA", "primitive": "signature"}
+        },
+        "openssl::dh": {
+          "Dh::get_1024_160": {"family": "DH", "primitive": "key-agree", "parameter": "1024"},
+          "Dh::get_2048_224": {"family": "DH", "primitive": "key-agree", "parameter": "2048"},
+          "Dh::get_2048_256": {"family": "DH", "primitive": "key-agree", "parameter": "2048"},
+          "Dh": {"family": "DH", "primitive": "key-agree"}
+        },
+        "openssl::ec": {
+          "EcKey": {"family": "ECDSA", "primitive": "signature"}
+        },
+        "openssl::nid": {
+          "Nid::X9_62_PRIME192V1": {"family": "ECDSA", "primitive": "signature", "parameter": "P-192"},
+          "Nid::SECP224R1": {"family": "ECDSA", "primitive": "signature", "parameter": "P-224"},
+          "Nid::X9_62_PRIME256V1": {"family": "ECDSA", "primitive": "signature", "parameter": "P-256"},
+          "Nid::SECP384R1": {"family": "ECDSA", "primitive": "signature", "parameter": "P-384"},
+          "Nid::SECP521R1": {"family": "ECDSA", "primitive": "signature", "parameter": "P-521"},
+          "Nid::SECP256K1": {"family": "ECDSA", "primitive": "signature", "parameter": "secp256k1"}
+        },
+        "openssl::pkey": {
+          "PKey::generate_ed25519": {"family": "EdDSA", "primitive": "signature", "parameter": "Ed25519"},
+          "PKey::generate_ed448": {"family": "EdDSA", "primitive": "signature", "parameter": "Ed448"},
+          "PKey::generate_x25519": {"family": "X25519", "primitive": "key-agree"},
+          "PKey::generate_x448": {"family": "X448", "primitive": "key-agree"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0028",
+      "note": "openssl KDFs and RNG: pkcs5::pbkdf2_hmac (digest from its MessageDigest argument, not reported again), pkcs5::scrypt, rand::rand_bytes.",
+      "symbols": {
+        "openssl::pkcs5": {
+          "pbkdf2_hmac": {"family": "PBKDF2", "primitive": "kdf", "arg_digest": 3},
+          "scrypt": {"family": "scrypt", "primitive": "kdf"}
+        },
+        "openssl::rand": {
+          "rand_bytes": {"family": "CSPRNG", "primitive": "drbg"},
+          "rand_priv_bytes": {"family": "CSPRNG", "primitive": "drbg"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0029",
+      "note": "openssl SslVersion constants, only inside set_min_proto_version / set_max_proto_version (never in comparisons).",
+      "within": ["set_min_proto_version", "set_max_proto_version"],
+      "symbols": {
+        "openssl::ssl": {
+          "SslVersion::SSL3": {"asset_type": "protocol", "family": "SSL", "primitive": "other", "parameter": "3"},
+          "SslVersion::TLS1": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0"},
+          "SslVersion::TLS1_1": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.1"},
+          "SslVersion::TLS1_2": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
+          "SslVersion::TLS1_3": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.3"},
+          "SslVersion::DTLS1": {"asset_type": "protocol", "family": "DTLS", "primitive": "other", "parameter": "1.0"},
+          "SslVersion::DTLS1_2": {"asset_type": "protocol", "family": "DTLS", "primitive": "other", "parameter": "1.2"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0030",
+      "note": "Legacy rust-openssl (<= 0.7) SslMethod variants that pin a version (Sslv23 negotiates and pins nothing; the modern SslMethod::tls() pins nothing).",
+      "symbols": {
+        "openssl::ssl": {
+          "SslMethod::Sslv3": {"asset_type": "protocol", "family": "SSL", "primitive": "other", "parameter": "3"},
+          "SslMethod::Tlsv1": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0"},
+          "SslMethod::Tlsv1_1": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.1"},
+          "SslMethod::Tlsv1_2": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0031",
+      "note": "native-tls Protocol variants, only inside min_protocol_version / max_protocol_version.",
+      "within": ["min_protocol_version", "max_protocol_version"],
+      "symbols": {
+        "native_tls": {
+          "Protocol::Sslv3": {"asset_type": "protocol", "family": "SSL", "primitive": "other", "parameter": "3"},
+          "Protocol::Tlsv10": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.0"},
+          "Protocol::Tlsv11": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.1"},
+          "Protocol::Tlsv12": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0032",
+      "note": "jsonwebtoken Algorithm variants (Header::new, Validation::new, validation.algorithms). jsonwebtoken has no 'none' algorithm; its EdDSA is Ed25519 only.",
+      "symbols": {
+        "jsonwebtoken": {
+          "Algorithm::HS256": {"family": "HMAC", "primitive": "mac", "parameter": "SHA-256"},
+          "Algorithm::RS256": {"family": "RSA", "primitive": "signature"},
+          "Algorithm::PS256": {"family": "RSA", "primitive": "signature"},
+          "Algorithm::HS384": {"family": "HMAC", "primitive": "mac", "parameter": "SHA-384"},
+          "Algorithm::RS384": {"family": "RSA", "primitive": "signature"},
+          "Algorithm::PS384": {"family": "RSA", "primitive": "signature"},
+          "Algorithm::HS512": {"family": "HMAC", "primitive": "mac", "parameter": "SHA-512"},
+          "Algorithm::RS512": {"family": "RSA", "primitive": "signature"},
+          "Algorithm::PS512": {"family": "RSA", "primitive": "signature"},
+          "Algorithm::ES256": {"family": "ECDSA", "primitive": "signature", "parameter": "P-256"},
+          "Algorithm::ES384": {"family": "ECDSA", "primitive": "signature", "parameter": "P-384"},
+          "Algorithm::EdDSA": {"family": "EdDSA", "primitive": "signature", "parameter": "Ed25519"}
+        }
+      }
+    },
+    {
+      "id": "ZCB-RS-0033",
+      "note": "jsonwebtoken defaults: Header::default() and Validation::default() use HS256 (assumed library default).",
+      "symbols": {
+        "jsonwebtoken": {
+          "Header::default": {"family": "HMAC", "primitive": "mac", "parameter": "SHA-256"},
+          "Validation::default": {"family": "HMAC", "primitive": "mac", "parameter": "SHA-256"}
+        }
+      }
+    }
+  ]
+}

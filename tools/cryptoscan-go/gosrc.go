@@ -124,6 +124,11 @@ type goFile struct {
 	imports  map[string]string // local package name -> import path
 	consumed map[ast.Node]bool // argument nodes a consumer rule already accounted for
 	out      []Detection
+	// Per top-level declaration, for the non-security heuristic (context.go);
+	// parents and names are built lazily, only for MD5/SHA-1 calls.
+	decl    ast.Decl
+	parents map[ast.Node]ast.Node
+	names   map[string]*nameInfo
 }
 
 // scanGoSource parses one Go file (never type-checks, imports or builds it)
@@ -169,6 +174,7 @@ func scanGoSource(rel string, src []byte, rules *Rules, st *stats) []Detection {
 	for _, d := range f.Decls {
 		s := newScope(fileScope)
 		s.collect(d)
+		g.decl, g.parents, g.names = d, nil, nil
 		g.inspect(d, s)
 	}
 	return g.out
@@ -299,6 +305,9 @@ func (g *goFile) call(c *ast.CallExpr, s *scope) {
 				a.Parameter = g.parameter(r.ParameterFrom, c, sym, s)
 			}
 			g.emit(a, r.ID, sym, c)
+			if a.Primitive == "hash" && (a.Family == "MD5" || a.Family == "SHA-1") && g.nonSecurity(c) {
+				g.out[len(g.out)-1].Context = contextNonSecurity
+			}
 		case "block_mode":
 			if a, ok := g.blockOf(c, r.BlockArg, s); ok {
 				a.AssetType, a.Primitive, a.Mode = r.AssetType, r.Primitive, r.Mode

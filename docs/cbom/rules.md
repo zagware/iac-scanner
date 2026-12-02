@@ -22,7 +22,7 @@ The scanner gives the assets it normalises from theia's output fixed ids:
 | `ZCB-TLS-0002` | `theia:opensslconf` | Each `Groups` (or `Curves`) entry in `openssl.cnf`, once theia reports it (the pinned v1.1.2 does not) |
 | `ZCB-CFG-0001` | `theia:opensslconf` | `default_md` in `openssl.cnf` |
 
-**218 rules in total.**
+**458 rules in total**, plus the crypto-library map at the end.
 
 ## Python (`zagware:python`)
 
@@ -224,10 +224,10 @@ The scanner gives the assets it normalises from theia's output fixed ids:
 | `ZCB-JV-0016` | `new java.security.SecureRandom`, `java.security.SecureRandom.getInstance`, `java.security.SecureRandom.getInstanceStrong` | algorithm · drbg / CSPRNG | SecureRandom: new SecureRandom(), getInstance(any algorithm: SHA1PRNG, NativePRNG, DRBG ...) and getInstanceStrong() (CSPRNG inventory). |
 | `ZCB-JV-0017` | `new java.security.spec.RSAKeyGenParameterSpec` | algorithm · pke / RSA | new RSAKeyGenParameterSpec(bits, exponent) not consumed by a KeyPairGenerator.initialize that ZCB-JV-0007 resolved. |
 | `ZCB-JV-0018` | `new java.security.spec.ECGenParameterSpec` | algorithm · signature / ECDSA | new ECGenParameterSpec(curve) not consumed by a KeyPairGenerator.initialize that ZCB-JV-0007 resolved; an EC curve is reported as ECDSA, Ed25519/X25519 names select their own family. |
-| `ZCB-JV-0019` | BouncyCastle class names (see the rule's tables in `jvm.json`) | algorithm · hash | BouncyCastle digests (new XDigest() / Kotlin XDigest() / XDigest.newInstance()); SHA3Digest(bits) and Blake2\*Digest(bits) read the size literal. |
-| `ZCB-JV-0020` | BouncyCastle class names (see the rule's tables in `jvm.json`) | algorithm · varies | BouncyCastle cipher engines; the mode comes from a mode wrapper constructed directly around the engine (new CBCBlockCipher(new AESEngine()), GCMBlockCipher.newInstance(AESEngine.newInstance())). |
-| `ZCB-JV-0021` | BouncyCastle class names (see the rule's tables in `jvm.json`) | algorithm · varies | BouncyCastle public-key and post-quantum generators, signers, agreements and KEMs. |
-| `ZCB-JV-0022` | BouncyCastle class names (see the rule's tables in `jvm.json`) | algorithm · varies | BouncyCastle HMac, PBKDF2 (PKCS5S2ParametersGenerator), HKDF, Argon2, SCrypt and BCrypt; the digest given to HMac/HKDF/PKCS5S2 is the parameter. |
+| `ZCB-JV-0019` | BouncyCastle class names (see the rule's tables in the rules file) | algorithm · hash | BouncyCastle digests (new XDigest() / Kotlin XDigest() / XDigest.newInstance()); SHA3Digest(bits) and Blake2\*Digest(bits) read the size literal. |
+| `ZCB-JV-0020` | BouncyCastle class names (see the rule's tables in the rules file) | algorithm · varies | BouncyCastle cipher engines; the mode comes from a mode wrapper constructed directly around the engine (new CBCBlockCipher(new AESEngine()), GCMBlockCipher.newInstance(AESEngine.newInstance())). |
+| `ZCB-JV-0021` | BouncyCastle class names (see the rule's tables in the rules file) | algorithm · varies | BouncyCastle public-key and post-quantum generators, signers, agreements and KEMs. |
+| `ZCB-JV-0022` | BouncyCastle class names (see the rule's tables in the rules file) | algorithm · varies | BouncyCastle HMac, PBKDF2 (PKCS5S2ParametersGenerator), HKDF, Argon2, SCrypt and BCrypt; the digest given to HMac/HKDF/PKCS5S2 is the parameter. |
 | `ZCB-JV-0023` | `jdk.tls.disabledAlgorithms` in a `java.security` file | algorithm · varies | java.security jdk.tls.disabledAlgorithms: each of SSLv3, TLSv1, TLSv1.1, DTLSv1.0, RC4, DES, 3DES_EDE_CBC and MD5withRSA (or MD5) that it does not list is still permitted and reported (on the property's first line). Absent property = partial override file, nothing reported. |
 | `ZCB-JV-0024` | `jdk.certpath.disabledAlgorithms` in a `java.security` file | algorithm · varies | java.security jdk.certpath.disabledAlgorithms: each of MD2, MD5 and SHA1 it does not list (with or without constraints) is a permitted certificate digest. |
 | `ZCB-JV-0025` | `jdk.tls.legacyAlgorithms` in a `java.security` file | algorithm · varies | java.security jdk.tls.legacyAlgorithms: weak entries that jdk.tls.disabledAlgorithms (present in the same file) does not disable are negotiable as a last resort; reported unless ZCB-JV-0023 already reported the same family and parameter. |
@@ -253,8 +253,8 @@ The scanner gives the assets it normalises from theia's output fixed ids:
 | `ZCB-JS-0013` | `crypto.createECDH` | algorithm · key-agree / ECDH | Node createECDH(curveName): ECDH on the named curve. |
 | `ZCB-JS-0014` | `crypto.createDiffieHellman` | algorithm · key-agree / DH | Node createDiffieHellman(primeLength): DH with a generated prime of that size (a prime passed as a buffer or string leaves the size unknown). |
 | `ZCB-JS-0015` | `crypto.getDiffieHellman`, `crypto.createDiffieHellmanGroup` | algorithm · key-agree / DH | Node getDiffieHellman / createDiffieHellmanGroup(groupName): DH over a fixed MODP group. |
-| `ZCB-JS-0016` | object key `minVersion`, `maxVersion` | protocol · other | TLS options objects: minVersion / maxVersion pinned to a TLS version string. Only in files that load tls/https/http2 or call a TLS entry point (gate 'tls'). |
-| `ZCB-JS-0017` | object key `secureProtocol` | protocol · other | TLS options objects: secureProtocol pinned to one SSL/TLS method ('TLSv1_method', 'SSLv3_method'). Gate 'tls'. |
+| `ZCB-JS-0016` | key `minVersion`, `maxVersion` | protocol · other | TLS options objects: minVersion / maxVersion pinned to a TLS version string. Only in files that load tls/https/http2 or call a TLS entry point (gate 'tls'). |
+| `ZCB-JS-0017` | key `secureProtocol` | protocol · other | TLS options objects: secureProtocol pinned to one SSL/TLS method ('TLSv1_method', 'SSLv3_method'). Gate 'tls'. |
 | `ZCB-JS-0018` | `tls.DEFAULT_MIN_VERSION`, `tls.DEFAULT_MAX_VERSION` | protocol · other | tls.DEFAULT_MIN_VERSION / tls.DEFAULT_MAX_VERSION assigned a TLS version string. |
 | `ZCB-JS-0019` | `subtle.digest` | algorithm · hash | WebCrypto subtle.digest(algorithm, data): the digest ('SHA-1' or { name: 'SHA-1' }). |
 | `ZCB-JS-0020` | `subtle.generateKey`, `subtle.encrypt`, `subtle.decrypt`, `subtle.sign`, `subtle.verify`, `subtle.deriveBits`, `subtle.deriveKey`, `subtle.importKey`, `subtle.wrapKey`, `subtle.unwrapKey` | algorithm · varies | WebCrypto subtle.\* algorithm arguments (string or object; symbols map to the argument positions holding an algorithm): modulusLength (RSA), namedCurve (ECDSA/ECDH), length (AES), hash (HMAC/PBKDF2/HKDF parameter). |
@@ -276,3 +276,422 @@ The scanner gives the assets it normalises from theia's output fixed ids:
 | `ZCB-JS-0036` | `CryptoJS.AES.encrypt`, `CryptoJS.AES.decrypt`, `CryptoJS.DES.encrypt`, `CryptoJS.DES.decrypt`, `CryptoJS.TripleDES.encrypt`, `CryptoJS.TripleDES.decrypt`, `CryptoJS.RC4.encrypt`, `CryptoJS.RC4.decrypt`, `CryptoJS.RC4Drop.encrypt`, `CryptoJS.RC4Drop.decrypt`, `CryptoJS.Blowfish.encrypt`, `CryptoJS.Blowfish.decrypt` | algorithm · varies | crypto-js ciphers: CryptoJS.AES / DES / TripleDES / RC4 / RC4Drop / Blowfish .encrypt / .decrypt; { mode: CryptoJS.mode.X } in the options (default CBC). Rabbit is not in the vocabulary. |
 | `ZCB-JS-0037` | `CryptoJS.PBKDF2` | algorithm · kdf / PBKDF2 | crypto-js CryptoJS.PBKDF2(password, salt, { hasher }): the default hasher changed from SHA-1 to SHA-256 in crypto-js 4.2, so without a hasher the digest is left unknown. |
 | `ZCB-JS-0038` | `bcrypt.hash`, `bcrypt.hashSync`, `bcrypt.genSalt`, `bcrypt.genSaltSync`, `bcrypt.compare`, `bcrypt.compareSync`, `bcryptjs.hash`, `bcryptjs.hashSync`, `bcryptjs.genSalt`, `bcryptjs.genSaltSync`, `bcryptjs.compare`, `bcryptjs.compareSync` | algorithm · kdf / bcrypt | bcrypt / bcryptjs password hashing: hash, hashSync, genSalt, genSaltSync, compare, compareSync. |
+
+## C# and .NET (`zagware:csharp`)
+
+30 rules, from [`src/zagware_cbom/rules/csharp.json`](../../src/zagware_cbom/rules/csharp.json).
+
+| Rule | Matches | Asset | Description |
+|---|---|---|---|
+| `ZCB-CS-0001` | `System.Security.Cryptography` classes from the rule's table, via `new`, `.Create`, `.HashData`, `.HashDataAsync`, `.TryHashData` | algorithm · hash | Hash classes: MD5/SHA1/SHA256/SHA384/SHA512/SHA3_256/SHA3_384/SHA3_512/Shake128/Shake256/RIPEMD160 .Create(), .HashData(), .HashDataAsync(), .TryHashData(), and new \*CryptoServiceProvider/\*Managed/\*Cng. |
+| `ZCB-CS-0002` | `System.Security.Cryptography` classes from the rule's table, via `new`, `.HashData`, `.HashDataAsync`, `.TryHashData` | algorithm · mac | HMAC classes: new HMACMD5/HMACSHA1/HMACSHA256/.../HMACSHA3_512/HMACRIPEMD160() and their static HashData/HashDataAsync/TryHashData; new MACTripleDES(). |
+| `ZCB-CS-0003` | `System.Security.Cryptography` classes from the rule's table, via `new`, `.Create` | algorithm · block-cipher | Symmetric block ciphers: Aes/DES/TripleDES/RC2/Rijndael.Create() and new \*CryptoServiceProvider/\*Managed/\*Cng. The mode is CBC (the SymmetricAlgorithm default) unless the variable it is assigned to gets 'Mode = CipherMode.X' (assignment or object initializer) or a one-shot EncryptEcb/DecryptEcb/EncryptCfb... call later in the file; 'KeySize = n' sets the key size. One detection per distinct mode and size, on the creation line. A parameter or field declared with one of these types (no creation in sight) is reported on its first Mode/KeySize/one-shot use. |
+| `ZCB-CS-0004` | `System.Security.Cryptography` classes from the rule's table, via `new` | algorithm · ae | AEADs: new AesGcm(...), new AesCcm(...), new ChaCha20Poly1305(...). |
+| `ZCB-CS-0005` | `System.Security.Cryptography` classes from the rule's table, via `new`, `.Create` | algorithm · varies | RSA and DSA keys: RSA.Create(bits), DSA.Create(bits), new RSACryptoServiceProvider/RSACng/RSAOpenSsl/DSACryptoServiceProvider/DSACng/DSAOpenSsl(bits). A literal first argument is the key size; a later 'KeySize = n' on the same variable also sets it; RSACryptoServiceProvider() and DSACryptoServiceProvider() default to 1024 bits; a non-literal argument (key, parameters) leaves the size unknown. |
+| `ZCB-CS-0006` | `System.Security.Cryptography` classes from the rule's table, via `new`, `.Create` | algorithm · varies | Elliptic-curve keys: ECDsa.Create(curve) / ECDiffieHellman.Create(curve), new ECDsaCng/ECDsaOpenSsl/ECDiffieHellmanCng/ECDiffieHellmanOpenSsl(curve \| 256/384/521). The curve is an ECCurve.NamedCurves member or ECCurve.CreateFromFriendlyName/CreateFromValue (ZCB-CS-0012, consumed here), in place or through a variable; a later GenerateKey(curve) or KeySize = n on the same variable also sets it. |
+| `ZCB-CS-0007` | `System.Security.Cryptography` classes from the rule's table, via `new`, `.Pbkdf2` | algorithm · kdf | PBKDF2: new Rfc2898DeriveBytes(...) and Rfc2898DeriveBytes.Pbkdf2(...). The parameter is the HashAlgorithmName argument (ZCB-CS-0011, consumed here); the constructors without one (at most 3 arguments) use SHA-1. |
+| `ZCB-CS-0008` | `System.Security.Cryptography` classes from the rule's table, via `new` | algorithm · hash | PBKDF1: new PasswordDeriveBytes(password, salt[, hashName, iterations]) reported as its digest; without a hash name it uses SHA-1. |
+| `ZCB-CS-0009` | `System.Security.Cryptography.HKDF.DeriveKey`, `System.Security.Cryptography.HKDF.Extract`, `System.Security.Cryptography.HKDF.Expand` | algorithm · kdf / HKDF | HKDF.DeriveKey / Extract / Expand(HashAlgorithmName, ...): HKDF with the digest as parameter. |
+| `ZCB-CS-0010` | `System.Security.Cryptography.IncrementalHash.CreateHMAC`, `System.Security.Cryptography.CryptographicOperations.HmacData`, `System.Security.Cryptography.CryptographicOperations.HmacDataAsync`, `System.Security.Cryptography.CryptographicOperations.TryHmacData`, `System.Security.Cryptography.CryptographicOperations.VerifyHmac` | algorithm · mac / HMAC | HMAC chosen by HashAlgorithmName: IncrementalHash.CreateHMAC, CryptographicOperations.HmacData / HmacDataAsync / TryHmacData / VerifyHmac. |
+| `ZCB-CS-0011` | members of `System.Security.Cryptography.HashAlgorithmName`, `new System.Security.Cryptography.HashAlgorithmName`, `System.Security.Cryptography.HashAlgorithmName.FromOid` | algorithm · hash | HashAlgorithmName.MD5/SHA1/SHA256/.../SHA3_512 and new HashAlgorithmName("name") / HashAlgorithmName.FromOid("oid") wherever referenced (RSA.SignData, ECDsa.VerifyData, ...): the digest. Not reported again when a PBKDF2/HKDF/HMAC/hash rule consumes it. |
+| `ZCB-CS-0012` | members of `System.Security.Cryptography.ECCurve+NamedCurves`, `System.Security.Cryptography.ECCurve.CreateFromFriendlyName`, `System.Security.Cryptography.ECCurve.CreateFromValue` | algorithm · signature | Named curves not consumed by an EC key rule (ZCB-CS-0006): ECCurve.NamedCurves.nistP256/brainpoolP256r1/... and ECCurve.CreateFromFriendlyName/CreateFromValue(literal), reported as ECDSA with the curve. |
+| `ZCB-CS-0013` | `System.Security.Cryptography.IncrementalHash.CreateHash`, `System.Security.Cryptography.CryptographicOperations.HashData`, `System.Security.Cryptography.CryptographicOperations.HashDataAsync`, `System.Security.Cryptography.CryptographicOperations.TryHashData` | algorithm · hash | Hash chosen by HashAlgorithmName: IncrementalHash.CreateHash, CryptographicOperations.HashData / HashDataAsync / TryHashData. |
+| `ZCB-CS-0014` | `System.Security.Cryptography.RandomNumberGenerator.Create`, `System.Security.Cryptography.RandomNumberGenerator.Fill`, `System.Security.Cryptography.RandomNumberGenerator.GetBytes`, `System.Security.Cryptography.RandomNumberGenerator.GetInt32`, `System.Security.Cryptography.RandomNumberGenerator.GetHexString`, `System.Security.Cryptography.RandomNumberGenerator.GetString`, `System.Security.Cryptography.RandomNumberGenerator.GetItems`, `System.Security.Cryptography.RandomNumberGenerator.Shuffle`, `new System.Security.Cryptography.RNGCryptoServiceProvider` | algorithm · drbg / CSPRNG | CSPRNG inventory: RandomNumberGenerator.Create / Fill / GetBytes / GetInt32 / GetHexString / GetString / GetItems / Shuffle and new RNGCryptoServiceProvider(). |
+| `ZCB-CS-0015` | `System.Security.Cryptography` classes from the rule's table, via `.GenerateKey`, `.ImportEncapsulationKey`, `.ImportDecapsulationKey`, `.ImportPrivateSeed`, `.ImportMLDsaPublicKey`, `.ImportMLDsaPrivateKey`, `.ImportMLDsaPrivateSeed`, `.ImportSlhDsaPublicKey`, `.ImportSlhDsaPrivateKey`, `.ImportSubjectPublicKeyInfo`, `.ImportPkcs8PrivateKey`, `.ImportFromPem`, `.ImportEncryptedPkcs8PrivateKey`, `.ImportFromEncryptedPem` | algorithm · varies | .NET 10 post-quantum keys: MLKem / MLDsa / SlhDsa .GenerateKey(algorithm) and .Import\*(algorithm, ...); the parameter set comes from the algorithm argument (ZCB-CS-0016, consumed here). |
+| `ZCB-CS-0016` | members of `System.Security.Cryptography.MLKemAlgorithm`, `System.Security.Cryptography.MLDsaAlgorithm`, `System.Security.Cryptography.SlhDsaAlgorithm` | algorithm · varies | MLKemAlgorithm / MLDsaAlgorithm / SlhDsaAlgorithm members not consumed by ZCB-CS-0015 (quantum-resistant positives). |
+| `ZCB-CS-0017` | members of `System.Security.Authentication.SslProtocols`, `System.Net.SecurityProtocolType` | protocol · other | SslProtocols.Ssl2/Ssl3/Tls/Tls11/Tls12/Tls13 and SecurityProtocolType.Ssl3/Tls/Tls11/Tls12/Tls13 wherever referenced (SslStream.AuthenticateAs\*, HttpClientHandler.SslProtocols, ServicePointManager.SecurityProtocol, Kestrel options ...), except comparisons, ~removals, HasFlag tests and case labels. None/Default/SystemDefault pin nothing. |
+| `ZCB-CS-0018` | members of `Microsoft.IdentityModel.Tokens.SecurityAlgorithms`, `System.IdentityModel.Tokens.SecurityAlgorithms` | algorithm · varies | SecurityAlgorithms members wherever referenced (SigningCredentials, EncryptingCredentials, ValidAlgorithms ...): None -&gt; JWT-none, HmacSha256 -&gt; HMAC SHA-256, RsaSha256 -&gt; RSA, EcdsaSha256 -&gt; ECDSA P-256, Aes128Gcm, RsaOAEP ... |
+| `ZCB-CS-0019` | `new Microsoft.IdentityModel.Tokens.SigningCredentials`, `new System.IdentityModel.Tokens.SigningCredentials` | algorithm · varies | new SigningCredentials(key, "alg") with a JWS algorithm string literal ('none', 'HS256', 'RS256' ...); a SecurityAlgorithms member there is ZCB-CS-0018. |
+| `ZCB-CS-0020` | `ValidAlgorithms` | algorithm · varies | TokenValidationParameters.ValidAlgorithms = new[] { "none", "HS256" } (array, list or collection expression): one detection per accepted JWS algorithm string literal. Only in files that import Microsoft.IdentityModel.Tokens or System.IdentityModel.Tokens(.Jwt). |
+| `ZCB-CS-0021` | `System.Security.Cryptography.CryptoConfig.CreateFromName`, `System.Security.Cryptography.CryptoConfig.MapNameToOID`, `System.Security.Cryptography.HashAlgorithm.Create`, `System.Security.Cryptography.SymmetricAlgorithm.Create`, `System.Security.Cryptography.HMAC.Create`, `System.Security.Cryptography.KeyedHashAlgorithm.Create`, `System.Security.Cryptography.AsymmetricAlgorithm.Create` | algorithm · varies | Algorithms created by name: CryptoConfig.CreateFromName / MapNameToOID, HashAlgorithm.Create, SymmetricAlgorithm.Create, HMAC.Create, KeyedHashAlgorithm.Create, AsymmetricAlgorithm.Create("name"). A symmetric cipher created this way gets the same Mode/KeySize tracking as ZCB-CS-0003. |
+| `ZCB-CS-0022` | `SetHashAlgorithm`, `SignData`, `VerifyData`, `SignHash`, `VerifyHash` | algorithm · hash | Legacy digest names given to signature APIs: SetHashAlgorithm("SHA1") (RSAPKCS1SignatureFormatter/Deformatter ...) and the .NET Framework RSACryptoServiceProvider/DSACryptoServiceProvider SignData/VerifyData/SignHash/VerifyHash(data, "SHA1" \| OID string). Only in files that import System.Security.Cryptography. |
+| `ZCB-CS-0023` | `Org.BouncyCastle.Security.CipherUtilities.GetCipher` | algorithm · varies | BouncyCastle CipherUtilities.GetCipher(transformation): family and mode from 'ALG[/MODE[/PADDING]]'; a block cipher without a mode is ECB. |
+| `ZCB-CS-0024` | `Org.BouncyCastle.Security.DigestUtilities.GetDigest`, `Org.BouncyCastle.Security.DigestUtilities.CalculateDigest`, `Org.BouncyCastle.Security.MacUtilities.GetMac`, `Org.BouncyCastle.Security.MacUtilities.CalculateMac`, `Org.BouncyCastle.Security.GeneratorUtilities.GetKeyPairGenerator`, `Org.BouncyCastle.Security.GeneratorUtilities.GetKeyGenerator`, `Org.BouncyCastle.Security.AgreementUtilities.GetBasicAgreement` | algorithm · varies | BouncyCastle algorithm-by-name factories: DigestUtilities.GetDigest / CalculateDigest, MacUtilities.GetMac / CalculateMac, GeneratorUtilities.GetKeyPairGenerator / GetKeyGenerator, AgreementUtilities.GetBasicAgreement. |
+| `ZCB-CS-0025` | `Org.BouncyCastle.Security.SignerUtilities.GetSigner` | algorithm · signature | BouncyCastle SignerUtilities.GetSigner(algorithm): the key algorithm of '&lt;DIGEST&gt;with&lt;KEYALG&gt;' or of a bare scheme (Ed25519, ML-DSA-65). The digest half is ZCB-CS-0026. |
+| `ZCB-CS-0026` | derived from another rule's match (see the description) | algorithm · hash | The digest of a '&lt;DIGEST&gt;with&lt;KEYALG&gt;' BouncyCastle signer name (SHA1withRSA -&gt; SHA-1); NONEwith\* has none. |
+| `ZCB-CS-0027` | BouncyCastle class names (see the rule's tables in the rules file) | algorithm · hash | BouncyCastle digests (new MD5Digest(), new Sha3Digest(512) ...); Sha3Digest(bits) and Blake2\*Digest(bits) read the size literal. |
+| `ZCB-CS-0028` | BouncyCastle class names (see the rule's tables in the rules file) | algorithm · varies | BouncyCastle cipher engines; the mode comes from a mode wrapper constructed directly around the engine (new CbcBlockCipher(new AesEngine()), new GcmBlockCipher(AesUtilities.CreateEngine())); a (Padded)BufferedBlockCipher directly around an engine is ECB. |
+| `ZCB-CS-0029` | BouncyCastle class names (see the rule's tables in the rules file) | algorithm · varies | BouncyCastle public-key and post-quantum generators, signers, agreements and KEMs. |
+| `ZCB-CS-0030` | BouncyCastle class names (see the rule's tables in the rules file) | algorithm · varies | BouncyCastle HMac, PBKDF2 (Pkcs5S2ParametersGenerator), HKDF, Argon2, SCrypt and BCrypt; the digest given to HMac/HKDF/PKCS5S2 is the parameter. |
+
+## Rust (`zagware:rust`)
+
+33 rules, from [`src/zagware_cbom/rules/rust.json`](../../src/zagware_cbom/rules/rust.json).
+
+| Rule | Matches | Asset | Description |
+|---|---|---|---|
+| `ZCB-RS-0001` | `ring::digest` | varies | ring::digest algorithms (also aws_lc_rs::digest, through the reexports map). |
+| `ZCB-RS-0002` | `ring::hmac` | mac / HMAC | ring::hmac algorithms: HMAC with the digest as parameter. |
+| `ZCB-RS-0003` | `ring::aead` | varies | ring::aead algorithms. |
+| `ZCB-RS-0004` | `ring::agreement` | varies | ring::agreement key-agreement algorithms. |
+| `ZCB-RS-0005` | `ring::signature` | varies | ring::signature algorithms and key pairs. RSA verification algorithms report their minimum modulus (RSA_PKCS1_1024_8192_\* accepts 1024-bit keys); every algorithm also reports its digest. |
+| `ZCB-RS-0006` | `ring::pbkdf2` | kdf / PBKDF2 | ring::pbkdf2 algorithms: PBKDF2 with the HMAC digest. |
+| `ZCB-RS-0007` | `ring::hkdf` | kdf / HKDF | ring::hkdf algorithms: HKDF with the HMAC digest. |
+| `ZCB-RS-0008` | `ring::rand` | drbg / CSPRNG | ring::rand::SystemRandom: the OS CSPRNG (inventory). |
+| `ZCB-RS-0009` | `rustls::version` | varies | rustls protocol versions (rustls::version::TLS12/TLS13), as passed to with_protocol_versions / builder_with_protocol_versions. |
+| `ZCB-RS-0010` | `rustls::cipher_suite` | varies | rustls cipher suites (rustls::cipher_suite and the ring / aws-lc-rs provider modules): the bulk cipher. rustls ships no broken suites. |
+| `ZCB-RS-0011` | `rustls::kx_group`, `rustls_post_quantum` | varies | rustls key-exchange groups (kx_group modules of the ring and aws-lc-rs providers, rustls-post-quantum). Hybrid ML-KEM groups are Hybrid-KEM with the TLS group name. |
+| `ZCB-RS-0012` | `md5`, `md4`, `md2`, `sha1`, `sha1_smol`, `sha2`, `sha3`, `blake2`, `ripemd`, `ripemd160` | varies | RustCrypto and standalone hash crates: md-5 / md5 (both import as md5), md4, md2, sha1, sha1_smol, sha2, sha3, blake2, ripemd, ripemd160. |
+| `ZCB-RS-0013` | `hmac` | mac / HMAC | hmac::Hmac&lt;D&gt; / SimpleHmac&lt;D&gt;: HMAC with the digest from the generic argument (Hmac::&lt;Sha1&gt;, type X = Hmac&lt;Sha256&gt;); the digest is not reported again. |
+| `ZCB-RS-0014` | `aes`, `des`, `rc2`, `rc4`, `blowfish`, `cast5`, `twofish`, `chacha20`, `salsa20` | varies | RustCrypto block and stream ciphers used directly. No mode is assumed: a mode wrapper around the cipher (ZCB-RS-0016) reports it instead. |
+| `ZCB-RS-0015` | `aes_gcm`, `aes_gcm_siv`, `chacha20poly1305`, `crypto_secretbox`, `xsalsa20poly1305` | varies | RustCrypto AEADs with a fixed algorithm: aes-gcm, aes-gcm-siv, chacha20poly1305, crypto_secretbox / xsalsa20poly1305. |
+| `ZCB-RS-0016` | `ecb`, `cbc`, `ctr`, `cfb_mode`, `cfb8`, `ofb`, `block_modes`, `aes_gcm`, `aes_gcm_siv`, `ccm`, `eax` | varies | Cipher-generic mode wrappers: the family and key size come from the cipher type argument (ecb::Encryptor::&lt;Aes128&gt;, cbc::Encryptor&lt;des::TdesEde3&gt;, AesGcm&lt;Aes256, U12&gt;), the mode from the wrapper. An unresolvable cipher argument reports nothing. |
+| `ZCB-RS-0017` | `rsa`, `rsa::pkcs1v15`, `rsa::pss` | pke / RSA | rsa crate: RsaPrivateKey::new(&mut rng, bits) / new_with_exp read the modulus size from an integer literal or single-binding constant; other key, padding and signing types report RSA without a size. |
+| `ZCB-RS-0018` | `p192`, `p192::ecdsa`, `p192::ecdh`, `p224`, `p224::ecdsa`, `p224::ecdh`, `p256`, `p256::ecdsa`, `p256::ecdh`, `p384`, `p384::ecdsa`, `p384::ecdh`, `p521`, `p521::ecdsa`, `p521::ecdh`, `k256`, `k256::ecdsa`, `k256::ecdh`, `ecdsa` | varies | RustCrypto elliptic-curve crates (p192, p224, p256, p384, p521, k256): ECDSA signing types and ECDH; a curve's secret/public key is reported as ECDSA. ecdsa::SigningKey&lt;C&gt; takes the curve from its type argument. |
+| `ZCB-RS-0019` | `ed25519_dalek`, `ed25519`, `x25519_dalek` | varies | Curve25519 crates: ed25519-dalek / ed25519 (EdDSA Ed25519) and x25519-dalek (X25519). |
+| `ZCB-RS-0020` | `dsa` | signature / DSA | dsa crate: DSA keys; KeySize constants give the prime size. |
+| `ZCB-RS-0021` | `pbkdf2`, `hkdf` | varies | pbkdf2 and hkdf crates: the digest comes from the generic argument (pbkdf2_hmac::&lt;Sha1&gt;, pbkdf2::&lt;Hmac&lt;Sha256&gt;&gt;, Hkdf::&lt;Sha256&gt;); the password-hash API's Algorithm variants name it directly. |
+| `ZCB-RS-0022` | `argon2`, `scrypt`, `bcrypt` | varies | Password hashing crates: argon2 / rust-argon2, scrypt, bcrypt. |
+| `ZCB-RS-0023` | `ml_kem`, `ml_dsa`, `pqcrypto_mlkem::mlkem512`, `pqcrypto_mlkem::mlkem768`, `pqcrypto_mlkem::mlkem1024`, `pqcrypto_mldsa::mldsa44`, `pqcrypto_mldsa::mldsa65`, `pqcrypto_mldsa::mldsa87` | varies | Post-quantum crates as positives: ml-kem (MlKem512/768/1024), ml-dsa (MlDsa44/65/87), pqcrypto-mlkem and pqcrypto-mldsa parameter-set modules. |
+| `ZCB-RS-0024` | `rand::rngs`, `rand`, `rand_core`, `getrandom` | drbg / CSPRNG | OS-backed and OS-seeded CSPRNGs (inventory): rand OsRng / ThreadRng / thread_rng / rng, rand_core::OsRng (and its aead / elliptic-curve re-exports), getrandom. |
+| `ZCB-RS-0025` | `openssl::hash`, `openssl::sha` | varies | openssl digests: MessageDigest::md5() / sha1()…, MessageDigest::from_name("md5") (literal name only), and the openssl::sha one-shot functions and hashers. |
+| `ZCB-RS-0026` | `openssl::symm` | varies | openssl::symm::Cipher constructors: family, key size and mode from the function name (des_ede3() is EVP_des_ede3, i.e. ECB). |
+| `ZCB-RS-0027` | `openssl::rsa`, `openssl::dsa`, `openssl::dh`, `openssl::ec`, `openssl::nid`, `openssl::pkey` | varies | openssl key types and generators: Rsa::generate(bits) / Dsa::generate(bits) read the size from a literal; Dh::get_\* fixed groups; EC curve Nids; PKey Ed25519/Ed448/X25519/X448 generators. |
+| `ZCB-RS-0028` | `openssl::pkcs5`, `openssl::rand` | varies | openssl KDFs and RNG: pkcs5::pbkdf2_hmac (digest from its MessageDigest argument, not reported again), pkcs5::scrypt, rand::rand_bytes. |
+| `ZCB-RS-0029` | `openssl::ssl` | varies | openssl SslVersion constants, only inside set_min_proto_version / set_max_proto_version (never in comparisons). |
+| `ZCB-RS-0030` | `openssl::ssl` | varies | Legacy rust-openssl (&lt;= 0.7) SslMethod variants that pin a version (Sslv23 negotiates and pins nothing; the modern SslMethod::tls() pins nothing). |
+| `ZCB-RS-0031` | `native_tls` | varies | native-tls Protocol variants, only inside min_protocol_version / max_protocol_version. |
+| `ZCB-RS-0032` | `jsonwebtoken` | varies | jsonwebtoken Algorithm variants (Header::new, Validation::new, validation.algorithms). jsonwebtoken has no 'none' algorithm; its EdDSA is Ed25519 only. |
+| `ZCB-RS-0033` | `jsonwebtoken` | varies | jsonwebtoken defaults: Header::default() and Validation::default() use HS256 (assumed library default). |
+
+## C and C++ (`zagware:c`)
+
+65 rules, from [`src/zagware_cbom/rules/c.json`](../../src/zagware_cbom/rules/c.json).
+
+| Rule | Matches | Asset | Description |
+|---|---|---|---|
+| `ZCB-CC-0001` | `EVP_…` functions from the rule's table | algorithm · varies | OpenSSL EVP digest functions (EVP_md5(), EVP_sha256(), EVP_sha3_512(), ...). |
+| `ZCB-CC-0002` | `EVP_…` functions from the rule's table | algorithm · varies | OpenSSL EVP cipher functions (EVP_aes_128_ecb(), EVP_des_ede3_cbc(), EVP_rc4(), EVP_bf_cbc(), EVP_chacha20_poly1305(), ...). |
+| `ZCB-CC-0003` | `EVP_get_digestbyname`, `EVP_MD_fetch` | algorithm · varies | OpenSSL digests by name: EVP_get_digestbyname(name), EVP_MD_fetch(ctx, name, props). |
+| `ZCB-CC-0004` | `EVP_get_cipherbyname`, `EVP_CIPHER_fetch` | algorithm · varies | OpenSSL ciphers by name: EVP_get_cipherbyname(name), EVP_CIPHER_fetch(ctx, name, props). |
+| `ZCB-CC-0005` | `MD2`, `MD2_Init`, `MD2_Update`, `MD2_Final`, `MD4`, `MD4_Init`, `MD4_Update`, `MD4_Final`, `MD5`, `MD5_Init`, `MD5_Update`, `MD5_Final`, `SHA1`, `SHA1_Init`, `SHA1_Update`, `SHA1_Final`, `SHA224`, `SHA224_Init`, `SHA224_Update`, `SHA224_Final`, `SHA256`, `SHA256_Init`, `SHA256_Update`, `SHA256_Final`, `SHA384`, `SHA384_Init`, `SHA384_Update`, `SHA384_Final`, `SHA512`, `SHA512_Init`, `SHA512_Update`, `SHA512_Final`, `RIPEMD160`, `RIPEMD160_Init`, `RIPEMD160_Update`, `RIPEMD160_Final` | algorithm · varies | OpenSSL legacy digest functions: MD5(), MD5_Init, SHA1(), SHA256_Init, RIPEMD160, ... |
+| `ZCB-CC-0006` | `DES_set_key`, `DES_set_key_checked`, `DES_set_key_unchecked`, `DES_key_sched`, `DES_ecb_encrypt`, `DES_cbc_encrypt`, `DES_ncbc_encrypt`, `DES_cfb_encrypt`, `DES_cfb64_encrypt`, `DES_ofb_encrypt`, `DES_ofb64_encrypt`, `DES_ecb3_encrypt`, `DES_ede3_cbc_encrypt`, `DES_ede2_cbc_encrypt`, `DES_ede3_cfb64_encrypt`, `DES_ede2_cfb64_encrypt`, `DES_ede3_ofb64_encrypt`, `DES_ede2_ofb64_encrypt`, `RC4_set_key`, `RC4`, `BF_set_key`, `BF_ecb_encrypt`, `BF_cbc_encrypt`, `BF_cfb64_encrypt`, `BF_ofb64_encrypt`, `CAST_set_key`, `CAST_ecb_encrypt`, `CAST_cbc_encrypt`, `CAST_cfb64_encrypt`, `CAST_ofb64_encrypt`, `RC2_set_key`, `RC2_ecb_encrypt`, `RC2_cbc_encrypt`, `AES_ecb_encrypt`, `AES_cbc_encrypt`, `AES_cfb128_encrypt`, `AES_cfb1_encrypt`, `AES_cfb8_encrypt`, `AES_ofb128_encrypt`, `AES_wrap_key`, `AES_unwrap_key` | algorithm · varies | OpenSSL legacy low-level ciphers: DES_\*, RC4_set_key / RC4, BF_\*, CAST_\*, RC2_\*, AES_\*_encrypt, AES_wrap_key. |
+| `ZCB-CC-0007` | `AES_set_encrypt_key`, `AES_set_decrypt_key` | algorithm · block-cipher / AES | OpenSSL AES_set_encrypt_key / AES_set_decrypt_key(key, bits, schedule): AES key size. |
+| `ZCB-CC-0008` | `RSA_generate_key_ex`, `RSA_generate_key`, `RSA_generate_multi_prime_key`, `EVP_RSA_gen`, `EVP_PKEY_CTX_set_rsa_keygen_bits` | algorithm · pke / RSA | OpenSSL RSA key generation with its modulus size: RSA_generate_key_ex(rsa, bits, e, cb), RSA_generate_key(bits, ...), RSA_generate_multi_prime_key, EVP_RSA_gen(bits), EVP_PKEY_CTX_set_rsa_keygen_bits(ctx, bits). |
+| `ZCB-CC-0009` | `EC_KEY_new_by_curve_name`, `EC_GROUP_new_by_curve_name`, `EC_KEY_new_by_curve_name_ex`, `EC_GROUP_new_by_curve_name_ex`, `EVP_PKEY_CTX_set_ec_paramgen_curve_nid`, `EVP_EC_gen` | algorithm · signature / ECDSA | OpenSSL EC keys and groups by curve: EC_KEY_new_by_curve_name(NID_\*), EC_GROUP_new_by_curve_name, EVP_PKEY_CTX_set_ec_paramgen_curve_nid, EVP_EC_gen("P-256"). Reported as ECDSA (same classification as ECDH). |
+| `ZCB-CC-0010` | `EVP_PKEY_Q_keygen` | algorithm · varies | OpenSSL 3 EVP_PKEY_Q_keygen(libctx, propq, type, ...): the key type, with the RSA size or EC curve that follows it. |
+| `ZCB-CC-0011` | `EVP_PKEY_CTX_new_from_name`, `EVP_PKEY_new_raw_private_key_ex`, `EVP_PKEY_new_raw_public_key_ex`, `EVP_KEYMGMT_fetch`, `EVP_SIGNATURE_fetch`, `EVP_KEM_fetch`, `EVP_KEYEXCH_fetch`, `EVP_MAC_fetch`, `EVP_KDF_fetch` | algorithm · varies | OpenSSL 3 algorithms by name: EVP_PKEY_CTX_new_from_name(libctx, "ML-KEM-768", propq), EVP_PKEY_new_raw_\*_key_ex, and the EVP_KEYMGMT/SIGNATURE/KEM/KEYEXCH/MAC/KDF fetch functions. |
+| `ZCB-CC-0012` | `EVP_PKEY_CTX_new_id`, `EVP_PKEY_new_raw_private_key`, `EVP_PKEY_new_raw_public_key`, `EVP_PKEY_new_mac_key`, `EVP_PKEY_set_type`, `EVP_PKEY_assign` | algorithm · varies | OpenSSL key types by id: EVP_PKEY_CTX_new_id(EVP_PKEY_ED25519, NULL), EVP_PKEY_new_raw_private_key(EVP_PKEY_X25519, ...), EVP_PKEY_set_type, EVP_PKEY_assign. |
+| `ZCB-CC-0013` | `DH_generate_parameters_ex`, `DH_generate_parameters`, `EVP_PKEY_CTX_set_dh_paramgen_prime_len` | algorithm · key-agree / DH | OpenSSL DH parameter generation with its prime size: DH_generate_parameters_ex(dh, bits, g, cb), DH_generate_parameters, EVP_PKEY_CTX_set_dh_paramgen_prime_len. |
+| `ZCB-CC-0014` | `DH_get_1024_160` | algorithm · key-agree / DH | OpenSSL RFC 5114 DH groups: DH_get_1024_160, DH_get_2048_224, DH_get_2048_256. |
+| `ZCB-CC-0015` | `DH_get_2048_224`, `DH_get_2048_256` | algorithm · key-agree / DH | OpenSSL RFC 5114 DH groups of 2048 bits: DH_get_2048_224, DH_get_2048_256. |
+| `ZCB-CC-0016` | `DSA_generate_parameters_ex`, `DSA_generate_parameters`, `EVP_PKEY_CTX_set_dsa_paramgen_bits` | algorithm · signature / DSA | OpenSSL DSA parameter generation with its size: DSA_generate_parameters_ex(dsa, bits, ...), DSA_generate_parameters, EVP_PKEY_CTX_set_dsa_paramgen_bits. |
+| `ZCB-CC-0017` | `PKCS5_PBKDF2_HMAC` | algorithm · kdf / PBKDF2 | OpenSSL PKCS5_PBKDF2_HMAC(pass, passlen, salt, saltlen, iter, md, keylen, out): PBKDF2 with the digest of its md argument (EVP_sha1(), EVP_get_digestbyname("sha256"), ...), which is not reported again. |
+| `ZCB-CC-0018` | `PKCS5_PBKDF2_HMAC_SHA1` | algorithm · kdf / PBKDF2 | OpenSSL PKCS5_PBKDF2_HMAC_SHA1: PBKDF2 with HMAC-SHA-1. |
+| `ZCB-CC-0019` | `HMAC`, `HMAC_Init_ex`, `HMAC_Init` | algorithm · mac / HMAC | OpenSSL HMAC(md, ...), HMAC_Init_ex(ctx, key, len, md, impl), HMAC_Init: HMAC with the digest of its md argument, which is not reported again. |
+| `ZCB-CC-0020` | `EVP_PKEY_CTX_set_hkdf_md` | algorithm · kdf / HKDF | OpenSSL EVP_PKEY_CTX_set_hkdf_md(ctx, md): HKDF with the digest of its md argument, which is not reported again. |
+| `ZCB-CC-0021` | `EVP_PBE_scrypt`, `EVP_PBE_scrypt_ex` | algorithm · kdf / scrypt | OpenSSL EVP_PBE_scrypt / EVP_PBE_scrypt_ex: scrypt. |
+| `ZCB-CC-0022` | `RAND_bytes`, `RAND_priv_bytes`, `RAND_bytes_ex`, `RAND_priv_bytes_ex` | algorithm · drbg / CSPRNG | OpenSSL CSPRNG: RAND_bytes, RAND_priv_bytes (and _ex). RAND_pseudo_bytes is not a CSPRNG guarantee and is not reported. |
+| `ZCB-CC-0023` | `SSLv2_method`, `SSLv2_client_method`, `SSLv2_server_method`, `SSLv3_method`, `SSLv3_client_method`, `SSLv3_server_method`, `TLSv1_method`, `TLSv1_client_method`, `TLSv1_server_method`, `TLSv1_1_method`, `TLSv1_1_client_method`, `TLSv1_1_server_method`, `TLSv1_2_method`, `TLSv1_2_client_method`, `TLSv1_2_server_method`, `DTLSv1_method`, `DTLSv1_client_method`, `DTLSv1_server_method`, `DTLSv1_2_method`, `DTLSv1_2_client_method`, `DTLSv1_2_server_method` | protocol · varies | OpenSSL version-pinned methods: SSLv3_method, TLSv1_method, TLSv1_1_method, TLSv1_2_method, DTLSv1_method (and their client/server variants). |
+| `ZCB-CC-0024` | `SSL_CTX_set_min_proto_version`, `SSL_CTX_set_max_proto_version`, `SSL_set_min_proto_version`, `SSL_set_max_proto_version` | protocol · varies | OpenSSL protocol bounds: SSL_CTX_set_min_proto_version / SSL_set_min_proto_version / \*_max_proto_version(ctx, TLS1_VERSION ...). 0 (no bound) is not reported. |
+| `ZCB-CC-0025` | `SSL_CTX_set1_groups_list`, `SSL_set1_groups_list`, `SSL_CTX_set1_curves_list`, `SSL_set1_curves_list` | algorithm · varies | OpenSSL TLS groups: SSL_CTX_set1_groups_list / SSL_set1_groups_list / \*_curves_list(ctx, "X25519MLKEM768:X25519:P-256"), one asset per group. OpenSSL 3.5 tuple ('/'), keyshare ('\*') and optional ('?') markers are understood; '-' removals are skipped. |
+| `ZCB-CC-0026` | `SSL_CTX_set_cipher_list`, `SSL_set_cipher_list` | algorithm · varies | OpenSSL cipher lists: SSL_CTX_set_cipher_list / SSL_set_cipher_list(ctx, "..."), reporting only RC4, 3DES, DES and RC2 suites or keywords the list enables ('!', '-' and '+' entries enable nothing). |
+| `ZCB-CC-0027` | functions matching `crypto_secretbox(?:_xsalsa20poly1305)?(?:_easy\|_open_easy\|_detached\|_open_detached\|_open\|_keygen)?` | algorithm · varies | libsodium crypto_secretbox_\* (and the explicit _xsalsa20poly1305 names): XSalsa20-Poly1305, 256-bit key. |
+| `ZCB-CC-0028` | functions matching `crypto_box(?:_curve25519xsalsa20poly1305\|_curve25519xchacha20poly1305)?(?:_keypair\|_seed_keypair\|_easy\|_open_easy\|_detached\|_open_detached\|_beforenm\|_afternm\|_open_afternm\|_easy_afternm\|_open_easy_afternm\|_detached_afternm\|_open_detached_afternm\|_seal\|_seal_open\|_open)?`, `crypto_kx(?:_keypair\|_seed_keypair\|_client_session_keys\|_server_session_keys)`, `crypto_scalarmult(?:_curve25519)?(?:_base)?` | algorithm · varies | libsodium X25519 key agreement: crypto_box_\* (the box cipher is not reported separately, as for PyNaCl), crypto_kx_\*, crypto_scalarmult (curve25519). |
+| `ZCB-CC-0029` | functions matching `crypto_sign(?:_ed25519)?(?:_keypair\|_seed_keypair\|_detached\|_verify_detached\|_open\|_init\|_update\|_final_create\|_final_verify)?` | algorithm · varies | libsodium crypto_sign_\*: Ed25519. |
+| `ZCB-CC-0030` | functions matching `crypto_aead_(?:chacha20poly1305\|chacha20poly1305_ietf\|xchacha20poly1305_ietf)_(?:encrypt\|decrypt\|encrypt_detached\|decrypt_detached\|keygen)`, `crypto_secretbox_xchacha20poly1305_(?:easy\|open_easy\|detached\|open_detached)`, `crypto_secretstream_xchacha20poly1305_(?:init_push\|init_pull\|push\|pull\|keygen\|rekey)`, `crypto_aead_aes256gcm_(?:encrypt\|decrypt\|encrypt_detached\|decrypt_detached\|keygen\|beforenm\|encrypt_afternm\|decrypt_afternm\|encrypt_detached_afternm\|decrypt_detached_afternm)` | algorithm · varies | libsodium AEADs and secret streams: crypto_aead_chacha20poly1305(_ietf)_\*, crypto_aead_xchacha20poly1305_ietf_\*, crypto_secretbox_xchacha20poly1305_\*, crypto_secretstream_xchacha20poly1305_\* (no XChaCha family in the vocabulary: reported as ChaCha20-Poly1305, same classification), crypto_aead_aes256gcm_\* (AES-256-GCM). |
+| `ZCB-CC-0031` | functions matching `crypto_pwhash(?:_argon2id\|_argon2i)?(?:_str\|_str_verify\|_str_needs_rehash)?`, `crypto_pwhash_scryptsalsa208sha256(?:_str\|_str_verify\|_str_needs_rehash\|_ll)?` | algorithm · varies | libsodium password hashing: crypto_pwhash\* (Argon2id by default), crypto_pwhash_scryptsalsa208sha256\* (scrypt). |
+| `ZCB-CC-0032` | functions matching `crypto_generichash(?:_blake2b)?(?:_init\|_update\|_final\|_keygen\|_salt_personal\|_init_salt_personal)?`, `crypto_hash(?:_sha512(?:_init\|_update\|_final)?)?`, `crypto_hash_sha256(?:_init\|_update\|_final)?` | algorithm · varies | libsodium hashes: crypto_generichash\* (BLAKE2b; the output length is a run-time argument, so no size), crypto_hash (SHA-512), crypto_hash_sha256\*, crypto_hash_sha512\*. |
+| `ZCB-CC-0033` | functions matching `crypto_auth(?:_hmacsha512256)?(?:_verify\|_keygen\|_init\|_update\|_final)?`, `crypto_auth_hmacsha256(?:_verify\|_keygen\|_init\|_update\|_final)?`, `crypto_auth_hmacsha512(?:_verify\|_keygen\|_init\|_update\|_final)?` | algorithm · varies | libsodium MACs: crypto_auth\* is HMAC-SHA-512-256 (HMAC-SHA-512 truncated to 256 bits; parameter 'SHA-512/256'), crypto_auth_hmacsha256/512/512256\*. |
+| `ZCB-CC-0034` | functions matching `crypto_kdf_hkdf_sha256_(?:extract\|extract_init\|extract_update\|extract_final\|expand\|keygen)`, `crypto_kdf_hkdf_sha512_(?:extract\|extract_init\|extract_update\|extract_final\|expand\|keygen)` | algorithm · varies | libsodium HKDF: crypto_kdf_hkdf_sha256_\* and crypto_kdf_hkdf_sha512_\*. |
+| `ZCB-CC-0035` | functions matching `crypto_stream(?:_xsalsa20\|_salsa20\|_salsa2012\|_salsa208)?(?:_xor\|_xor_ic\|_keygen)?`, `crypto_stream_(?:chacha20\|chacha20_ietf\|xchacha20)(?:_xor\|_xor_ic\|_keygen)?` | algorithm · varies | libsodium stream ciphers: crypto_stream (XSalsa20), crypto_stream_xsalsa20 / salsa20 / salsa2012 / salsa208 (Salsa20), crypto_stream_chacha20(_ietf) / xchacha20 (ChaCha20). |
+| `ZCB-CC-0036` | `randombytes_buf`, `randombytes_random`, `randombytes_uniform`, `randombytes` | algorithm · drbg / CSPRNG | libsodium CSPRNG: randombytes_buf, randombytes_random, randombytes_uniform, randombytes. randombytes_buf_deterministic is seeded and not reported. |
+| `ZCB-CC-0037` | functions matching `mbedtls_md2(?:_ret\|_init\|_free\|_starts\|_starts_ret\|_update\|_update_ret\|_finish\|_finish_ret)?`, `mbedtls_md4(?:_ret\|_init\|_free\|_starts\|_starts_ret\|_update\|_update_ret\|_finish\|_finish_ret)?`, `mbedtls_md5(?:_ret\|_init\|_free\|_starts\|_starts_ret\|_update\|_update_ret\|_finish\|_finish_ret)?`, `mbedtls_sha1(?:_ret\|_init\|_free\|_starts\|_starts_ret\|_update\|_update_ret\|_finish\|_finish_ret)?`, `mbedtls_ripemd160(?:_ret\|_init\|_free\|_starts\|_starts_ret\|_update\|_update_ret\|_finish\|_finish_ret)?` | algorithm · varies | Mbed TLS digest modules: mbedtls_md2/md4/md5/sha1/ripemd160 functions, and mbedtls_sha256/sha512 update/finish (size set at start; see the sized rules). |
+| `ZCB-CC-0038` | `mbedtls_sha256`, `mbedtls_sha256_ret`, `mbedtls_sha256_starts`, `mbedtls_sha256_starts_ret` | algorithm · hash / SHA-2 | Mbed TLS SHA-256 / SHA-224: mbedtls_sha256(in, len, out, is224) and mbedtls_sha256_starts(ctx, is224) (and _ret). |
+| `ZCB-CC-0039` | `mbedtls_sha512`, `mbedtls_sha512_ret`, `mbedtls_sha512_starts`, `mbedtls_sha512_starts_ret` | algorithm · hash / SHA-2 | Mbed TLS SHA-512 / SHA-384: mbedtls_sha512(in, len, out, is384) and mbedtls_sha512_starts(ctx, is384) (and _ret). |
+| `ZCB-CC-0040` | `mbedtls_md_info_from_type`, `mbedtls_md_info_from_string` | algorithm · varies | Mbed TLS generic digests: mbedtls_md_info_from_type(MBEDTLS_MD_\*), mbedtls_md_info_from_string(name). |
+| `ZCB-CC-0041` | `mbedtls_md_hmac` | algorithm · mac / HMAC | Mbed TLS mbedtls_md_hmac(md_info, ...): HMAC with the digest of its md_info argument, which is not reported again. |
+| `ZCB-CC-0042` | `mbedtls_hkdf`, `mbedtls_hkdf_extract`, `mbedtls_hkdf_expand` | algorithm · kdf / HKDF | Mbed TLS mbedtls_hkdf(md_info, ...) / mbedtls_hkdf_extract / mbedtls_hkdf_expand: HKDF with the digest of its md_info argument. |
+| `ZCB-CC-0043` | `mbedtls_pkcs5_pbkdf2_hmac_ext`, `mbedtls_pkcs5_pbkdf2_hmac` | algorithm · kdf / PBKDF2 | Mbed TLS PBKDF2: mbedtls_pkcs5_pbkdf2_hmac_ext(MBEDTLS_MD_\*, ...) with its digest; mbedtls_pkcs5_pbkdf2_hmac(ctx, ...) takes the digest from a context, so it has none. |
+| `ZCB-CC-0044` | `mbedtls_cipher_info_from_type`, `mbedtls_cipher_info_from_string` | algorithm · varies | Mbed TLS generic ciphers: mbedtls_cipher_info_from_type(MBEDTLS_CIPHER_AES_128_ECB ...), mbedtls_cipher_info_from_string("AES-128-CBC"). |
+| `ZCB-CC-0045` | functions matching `mbedtls_des_(?:init\|setkey_enc\|setkey_dec)`, `mbedtls_des_crypt_ecb`, `mbedtls_des_crypt_cbc`, `mbedtls_des3_(?:init\|set2key_enc\|set2key_dec\|set3key_enc\|set3key_dec)`, `mbedtls_des3_crypt_ecb`, `mbedtls_des3_crypt_cbc`, `mbedtls_arc4_(?:init\|setup\|crypt)`, `mbedtls_blowfish_(?:init\|setkey)`, `mbedtls_blowfish_crypt_ecb`, `mbedtls_blowfish_crypt_cbc`, `mbedtls_blowfish_crypt_cfb64`, `mbedtls_blowfish_crypt_ctr`, `mbedtls_aes_crypt_ecb`, `mbedtls_aes_crypt_cbc`, `mbedtls_aes_crypt_(?:cfb128\|cfb8)`, `mbedtls_aes_crypt_ofb`, `mbedtls_aes_crypt_ctr`, `mbedtls_aes_crypt_xts`, `mbedtls_chachapoly_(?:init\|setkey\|starts\|encrypt_and_tag\|auth_decrypt)`, `mbedtls_chacha20_(?:init\|setkey\|starts\|update\|crypt)` | algorithm · varies | Mbed TLS cipher modules: mbedtls_des_\*, mbedtls_des3_\*, mbedtls_arc4_\*, mbedtls_blowfish_\*, mbedtls_aes_crypt_\* (mode from the function), mbedtls_chachapoly_\*, mbedtls_chacha20_\*. |
+| `ZCB-CC-0046` | `mbedtls_aes_setkey_enc`, `mbedtls_aes_setkey_dec` | algorithm · block-cipher / AES | Mbed TLS mbedtls_aes_setkey_enc / mbedtls_aes_setkey_dec(ctx, key, keybits): AES key size. |
+| `ZCB-CC-0047` | `mbedtls_gcm_setkey` | algorithm · ae | Mbed TLS mbedtls_gcm_setkey(ctx, MBEDTLS_CIPHER_ID_AES, key, keybits): the cipher in GCM mode with its key size. |
+| `ZCB-CC-0048` | `mbedtls_ccm_setkey` | algorithm · ae | Mbed TLS mbedtls_ccm_setkey(ctx, MBEDTLS_CIPHER_ID_AES, key, keybits): the cipher in CCM mode with its key size. |
+| `ZCB-CC-0049` | `mbedtls_rsa_gen_key` | algorithm · pke / RSA | Mbed TLS mbedtls_rsa_gen_key(ctx, f_rng, p_rng, nbits, exponent): RSA with its modulus size. |
+| `ZCB-CC-0050` | `mbedtls_ecp_gen_key`, `mbedtls_ecdsa_genkey`, `mbedtls_ecp_group_load` | algorithm · signature / ECDSA | Mbed TLS EC keys by curve: mbedtls_ecp_gen_key(MBEDTLS_ECP_DP_\*, ...), mbedtls_ecdsa_genkey(ctx, gid, ...), mbedtls_ecp_group_load(grp, gid). Reported as ECDSA (same classification as ECDH). |
+| `ZCB-CC-0051` | `mbedtls_ecdh_setup` | algorithm · key-agree / ECDH | Mbed TLS mbedtls_ecdh_setup(ctx, MBEDTLS_ECP_DP_\*): ECDH with its curve. |
+| `ZCB-CC-0052` | `mbedtls_pk_info_from_type` | algorithm · varies | Mbed TLS mbedtls_pk_info_from_type(MBEDTLS_PK_\*): the public-key type. |
+| `ZCB-CC-0053` | `mbedtls_ssl_conf_min_tls_version`, `mbedtls_ssl_conf_max_tls_version` | protocol · varies | Mbed TLS 3 protocol bounds: mbedtls_ssl_conf_min_tls_version / max_tls_version(conf, MBEDTLS_SSL_VERSION_TLS1_\*). |
+| `ZCB-CC-0054` | `mbedtls_ssl_conf_min_version`, `mbedtls_ssl_conf_max_version` | protocol · varies | Mbed TLS 2 protocol bounds: mbedtls_ssl_conf_min_version / max_version(conf, major, MBEDTLS_SSL_MINOR_VERSION_\*). |
+| `ZCB-CC-0055` | `mbedtls_ctr_drbg_seed`, `mbedtls_ctr_drbg_random`, `mbedtls_hmac_drbg_seed`, `mbedtls_hmac_drbg_random` | algorithm · drbg / CSPRNG | Mbed TLS DRBGs (CSPRNG): mbedtls_ctr_drbg_seed / random, mbedtls_hmac_drbg_seed / random. |
+| `ZCB-CC-0056` | `BCryptOpenAlgorithmProvider` | algorithm · varies | Windows CNG BCryptOpenAlgorithmProvider(&h, BCRYPT_\*_ALGORITHM, impl, flags). A digest opened with BCRYPT_ALG_HANDLE_HMAC_FLAG is HMAC with that digest. |
+| `ZCB-CC-0057` | `BCryptGenRandom` | algorithm · drbg / CSPRNG | Windows CNG BCryptGenRandom (CSPRNG). |
+| `ZCB-CC-0058` | `CryptCreateHash`, `CryptGenKey`, `CryptDeriveKey` | algorithm · varies | Windows CryptoAPI CryptCreateHash / CryptGenKey / CryptDeriveKey(hProv, CALG_\*, ...). |
+| `ZCB-CC-0059` | `CryptGenRandom` | algorithm · drbg / CSPRNG | Windows CryptoAPI CryptGenRandom (CSPRNG). |
+| `ZCB-CC-0060` | functions matching `CC_MD2(?:_Init\|_Update\|_Final)?`, `CC_MD4(?:_Init\|_Update\|_Final)?`, `CC_MD5(?:_Init\|_Update\|_Final)?`, `CC_SHA1(?:_Init\|_Update\|_Final)?`, `CC_SHA224(?:_Init\|_Update\|_Final)?`, `CC_SHA256(?:_Init\|_Update\|_Final)?`, `CC_SHA384(?:_Init\|_Update\|_Final)?`, `CC_SHA512(?:_Init\|_Update\|_Final)?` | algorithm · varies | CommonCrypto digests: CC_MD2/MD4/MD5/SHA1/SHA224/SHA256/SHA384/SHA512 and their _Init/_Update/_Final. |
+| `ZCB-CC-0061` | `CCCrypt`, `CCCryptorCreate`, `CCCryptorCreateFromData` | algorithm · varies | CommonCrypto CCCrypt / CCCryptorCreate / CCCryptorCreateFromData(op, alg, options, ...): the cipher, ECB with kCCOptionECBMode, otherwise CBC (CommonCrypto's default) when the options are literal. |
+| `ZCB-CC-0062` | `CCCryptorCreateWithMode` | algorithm · varies | CommonCrypto CCCryptorCreateWithMode(op, mode, alg, ...): the cipher with its mode. |
+| `ZCB-CC-0063` | `CCKeyDerivationPBKDF` | algorithm · kdf / PBKDF2 | CommonCrypto CCKeyDerivationPBKDF(alg, pw, pwlen, salt, saltlen, prf, ...): PBKDF2 with the PRF digest. |
+| `ZCB-CC-0064` | `CCHmac`, `CCHmacInit` | algorithm · mac / HMAC | CommonCrypto CCHmac(alg, ...) / CCHmacInit(ctx, alg, ...): HMAC with its digest. |
+| `ZCB-CC-0065` | `SecRandomCopyBytes`, `CCRandomGenerateBytes` | algorithm · drbg / CSPRNG | Apple CSPRNG: SecRandomCopyBytes (Security framework), CCRandomGenerateBytes (CommonCrypto). |
+
+## PHP (`zagware:php`)
+
+54 rules, from [`src/zagware_cbom/rules/php.json`](../../src/zagware_cbom/rules/php.json).
+
+| Rule | Matches | Asset | Description |
+|---|---|---|---|
+| `ZCB-PHP-0001` | `md5`, `md5_file` | algorithm · hash / MD5 | md5() / md5_file(). |
+| `ZCB-PHP-0002` | `sha1`, `sha1_file` | algorithm · hash / SHA-1 | sha1() / sha1_file(). |
+| `ZCB-PHP-0003` | `hash`, `hash_file`, `hash_init` | algorithm · hash | hash / hash_file / hash_init(algo, ...): the hash() algorithm name. hash_init with HASH_HMAC is ZCB-PHP-0005. |
+| `ZCB-PHP-0004` | `hash_hmac`, `hash_hmac_file` | algorithm · mac / HMAC | hash_hmac / hash_hmac_file(algo, ...): HMAC with the named digest. |
+| `ZCB-PHP-0005` | `hash_init` | algorithm · mac / HMAC | hash_init(algo, HASH_HMAC, key): incremental HMAC with the named digest. |
+| `ZCB-PHP-0006` | `hash_pbkdf2` | algorithm · kdf / PBKDF2 | hash_pbkdf2(algo, ...): PBKDF2 with the named HMAC digest. |
+| `ZCB-PHP-0007` | `hash_hkdf` | algorithm · kdf / HKDF | hash_hkdf(algo, ...): HKDF with the named digest. |
+| `ZCB-PHP-0008` | `openssl_encrypt`, `openssl_decrypt` | algorithm · varies | openssl_encrypt / openssl_decrypt(data, cipher_algo, ...): OpenSSL cipher name -&gt; family, key size and mode. |
+| `ZCB-PHP-0009` | `openssl_seal`, `openssl_open` | algorithm · varies | openssl_seal / openssl_open(..., cipher_algo): the envelope cipher (required since PHP 8.0; without it PHP 7 used RC4). |
+| `ZCB-PHP-0010` | `openssl_pkcs7_encrypt`, `openssl_cms_encrypt` | algorithm · varies | openssl_pkcs7_encrypt (cipher at 5) / openssl_cms_encrypt (cipher at 6): OPENSSL_CIPHER_\* constant. The default changed (RC2-40 before PHP 8.1, AES-128-CBC after), so without the argument nothing is reported. |
+| `ZCB-PHP-0011` | `openssl_pkey_new` | algorithm · varies | openssl_pkey_new(options): 'private_key_type' (default OPENSSL_KEYTYPE_RSA), 'private_key_bits' (RSA/DSA/DH; its default comes from default_bits in the runtime openssl.cnf, so it is left unknown) and 'curve_name' (EC). A non-literal options array is not reported. |
+| `ZCB-PHP-0012` | `openssl_sign`, `openssl_verify` | algorithm · hash | openssl_sign / openssl_verify(data, signature, key, algorithm): the digest, an OPENSSL_ALGO_\* constant or a digest name; PHP's default is OPENSSL_ALGO_SHA1. |
+| `ZCB-PHP-0013` | `openssl_sign`, `openssl_verify` | algorithm · varies | openssl_sign / openssl_verify: the key family when the algorithm string carries one ('sha256WithRSAEncryption', 'RSA-SHA1', 'ecdsa-with-SHA256'). |
+| `ZCB-PHP-0014` | `openssl_digest` | algorithm · hash | openssl_digest(data, digest_algo): the digest. |
+| `ZCB-PHP-0015` | `openssl_pbkdf2` | algorithm · kdf / PBKDF2 | openssl_pbkdf2(password, salt, key_length, iterations, digest_algo = 'sha1'): PBKDF2 with the named digest. |
+| `ZCB-PHP-0016` | `openssl_public_encrypt`, `openssl_private_decrypt`, `openssl_private_encrypt`, `openssl_public_decrypt` | algorithm · pke / RSA | openssl_public_encrypt / private_decrypt / private_encrypt / public_decrypt: raw RSA (the only key type they accept). |
+| `ZCB-PHP-0017` | key `digest_alg` | algorithm · hash | OpenSSL config arrays (openssl_csr_new, openssl_csr_sign, openssl_pkey_new, openssl_pkey_export): 'digest_alg' =&gt; digest name. |
+| `ZCB-PHP-0018` | key `encrypt_key_cipher` | algorithm · varies | OpenSSL config arrays: 'encrypt_key_cipher' =&gt; OPENSSL_CIPHER_\* (the cipher protecting an exported private key). |
+| `ZCB-PHP-0019` | `random_bytes`, `random_int`, `openssl_random_pseudo_bytes`, `phpseclib3\Crypt\Random::string`, `new Random\Engine\Secure` | algorithm · drbg / CSPRNG | CSPRNG: random_bytes, random_int, openssl_random_pseudo_bytes, phpseclib3 Random::string, new Random\Engine\Secure (inventory). |
+| `ZCB-PHP-0020` | `password_hash`, `password_needs_rehash` | algorithm · varies | password_hash / password_needs_rehash(..., algo): PASSWORD_BCRYPT / PASSWORD_DEFAULT / null -&gt; bcrypt, PASSWORD_ARGON2I / ARGON2ID -&gt; Argon2. |
+| `ZCB-PHP-0021` | `crypt` | algorithm · varies | crypt(string, salt): the scheme named by the salt prefix ($1$ MD5, $2y$ bcrypt, $5$/$6$ SHA-2, otherwise DES). Read from the leading literal of a concatenation. |
+| `ZCB-PHP-0022` | `mcrypt_encrypt`, `mcrypt_decrypt` | algorithm · varies | mcrypt_encrypt / mcrypt_decrypt(cipher, key, data, mode, iv): cipher and mode (ext/mcrypt, removed in PHP 7.2). |
+| `ZCB-PHP-0023` | `mcrypt_module_open` | algorithm · varies | mcrypt_module_open(cipher, cipher_dir, mode, mode_dir): cipher and mode. |
+| `ZCB-PHP-0024` | `mcrypt_ecb`, `mcrypt_cbc`, `mcrypt_cfb`, `mcrypt_ofb` | algorithm · varies | mcrypt_ecb / mcrypt_cbc / mcrypt_cfb / mcrypt_ofb(cipher, ...): the mode is the function's. |
+| `ZCB-PHP-0025` | `sodium_crypto_secretbox`, `sodium_crypto_secretbox_open`, `sodium_crypto_secretbox_keygen` | algorithm · ae / XSalsa20-Poly1305 | libsodium secretbox: XSalsa20-Poly1305, 256-bit key. |
+| `ZCB-PHP-0026` | `sodium_crypto_box`, `sodium_crypto_box_open`, `sodium_crypto_box_keypair`, `sodium_crypto_box_seed_keypair`, `sodium_crypto_box_keypair_from_secretkey_and_publickey`, `sodium_crypto_box_publickey`, `sodium_crypto_box_publickey_from_secretkey`, `sodium_crypto_box_secretkey`, `sodium_crypto_box_seal`, `sodium_crypto_box_seal_open`, `sodium_crypto_kx_keypair`, `sodium_crypto_kx_seed_keypair`, `sodium_crypto_kx_client_session_keys`, `sodium_crypto_kx_server_session_keys`, `sodium_crypto_kx_publickey`, `sodium_crypto_kx_secretkey`, `sodium_crypto_scalarmult`, `sodium_crypto_scalarmult_base` | algorithm · key-agree / X25519 | libsodium box / sealed box / kx / scalarmult: X25519 key agreement (the box cipher is not reported separately). |
+| `ZCB-PHP-0027` | `sodium_crypto_sign`, `sodium_crypto_sign_open`, `sodium_crypto_sign_detached`, `sodium_crypto_sign_verify_detached`, `sodium_crypto_sign_keypair`, `sodium_crypto_sign_seed_keypair`, `sodium_crypto_sign_keypair_from_secretkey_and_publickey`, `sodium_crypto_sign_publickey`, `sodium_crypto_sign_publickey_from_secretkey`, `sodium_crypto_sign_secretkey` | algorithm · signature / EdDSA | libsodium sign: Ed25519. |
+| `ZCB-PHP-0028` | `sodium_crypto_aead_aes256gcm_encrypt`, `sodium_crypto_aead_aes256gcm_decrypt`, `sodium_crypto_aead_aes256gcm_keygen` | algorithm · ae / AES | libsodium AES-256-GCM AEAD. |
+| `ZCB-PHP-0029` | `sodium_crypto_aead_chacha20poly1305_encrypt`, `sodium_crypto_aead_chacha20poly1305_decrypt`, `sodium_crypto_aead_chacha20poly1305_keygen`, `sodium_crypto_aead_chacha20poly1305_ietf_encrypt`, `sodium_crypto_aead_chacha20poly1305_ietf_decrypt`, `sodium_crypto_aead_chacha20poly1305_ietf_keygen`, `sodium_crypto_aead_xchacha20poly1305_ietf_encrypt`, `sodium_crypto_aead_xchacha20poly1305_ietf_decrypt`, `sodium_crypto_aead_xchacha20poly1305_ietf_keygen`, `sodium_crypto_secretstream_xchacha20poly1305_init_push`, `sodium_crypto_secretstream_xchacha20poly1305_init_pull`, `sodium_crypto_secretstream_xchacha20poly1305_keygen` | algorithm · ae / ChaCha20-Poly1305 | libsodium ChaCha20-Poly1305 AEADs (original, IETF, XChaCha20 IETF) and secretstream (XChaCha20-Poly1305); XChaCha has no family of its own and is reported as ChaCha20-Poly1305 (same classification). |
+| `ZCB-PHP-0030` | `sodium_crypto_stream`, `sodium_crypto_stream_xor`, `sodium_crypto_stream_keygen` | algorithm · stream-cipher / Salsa20 | libsodium stream ciphers: crypto_stream (XSalsa20, reported as Salsa20) and crypto_stream_xchacha20 (as ChaCha20). |
+| `ZCB-PHP-0031` | `sodium_crypto_stream_xchacha20`, `sodium_crypto_stream_xchacha20_xor`, `sodium_crypto_stream_xchacha20_xor_ic`, `sodium_crypto_stream_xchacha20_keygen` | algorithm · stream-cipher / ChaCha20 | libsodium crypto_stream_xchacha20: XChaCha20 stream cipher, reported as ChaCha20. |
+| `ZCB-PHP-0032` | `sodium_crypto_auth`, `sodium_crypto_auth_verify`, `sodium_crypto_auth_keygen` | algorithm · mac / HMAC | libsodium crypto_auth: HMAC-SHA-512/256. |
+| `ZCB-PHP-0033` | `sodium_crypto_generichash`, `sodium_crypto_generichash_init` | algorithm · hash / BLAKE2 | libsodium generichash (BLAKE2b): output length in bytes (generichash at 2, generichash_init at 1), default 32 -&gt; 256. |
+| `ZCB-PHP-0034` | `sodium_crypto_pwhash`, `sodium_crypto_pwhash_str`, `sodium_crypto_pwhash_str_verify`, `sodium_crypto_pwhash_str_needs_rehash` | algorithm · kdf / Argon2 | libsodium pwhash (Argon2id by default, Argon2i via SODIUM_CRYPTO_PWHASH_ALG_ARGON2I13). |
+| `ZCB-PHP-0035` | `sodium_crypto_pwhash_scryptsalsa208sha256`, `sodium_crypto_pwhash_scryptsalsa208sha256_str`, `sodium_crypto_pwhash_scryptsalsa208sha256_str_verify` | algorithm · kdf / scrypt | libsodium pwhash_scryptsalsa208sha256: scrypt. |
+| `ZCB-PHP-0036` | key `crypto_method` | protocol · other | Stream context arrays: 'crypto_method' =&gt; STREAM_CRYPTO_METHOD_\* (one detection per OR-ed version). |
+| `ZCB-PHP-0037` | key `min_proto_version`, `max_proto_version` | protocol · other | Stream context arrays: 'min_proto_version' / 'max_proto_version' =&gt; STREAM_CRYPTO_PROTO_\*. |
+| `ZCB-PHP-0038` | `stream_socket_enable_crypto` | protocol · other | stream_socket_enable_crypto(stream, enable, crypto_method): STREAM_CRYPTO_METHOD_\* (one detection per OR-ed version). |
+| `ZCB-PHP-0039` | `stream_context_set_option` | protocol · other | stream_context_set_option(context, 'ssl', 'crypto_method', STREAM_CRYPTO_METHOD_\*). |
+| `ZCB-PHP-0040` | `stream_socket_client`, `stream_socket_server`, `fsockopen`, `pfsockopen` | protocol · other | Stream transports pinned to a version: stream_socket_client / stream_socket_server / fsockopen / pfsockopen('tlsv1.0://…', 'sslv3://…'). Read from the leading literal of a concatenation. |
+| `ZCB-PHP-0041` | key `CURLOPT_SSLVERSION`, `CURLOPT_PROXY_SSLVERSION` | protocol · other | cURL: CURLOPT_SSLVERSION / CURLOPT_PROXY_SSLVERSION =&gt; CURL_SSLVERSION_\* in an options array (curl_setopt_array). |
+| `ZCB-PHP-0042` | `curl_setopt` | protocol · other | cURL: curl_setopt(handle, CURLOPT_SSLVERSION \| CURLOPT_PROXY_SSLVERSION, CURL_SSLVERSION_\*). |
+| `ZCB-PHP-0043` | `Firebase\JWT\JWT::encode`, `Firebase\JWT\JWT::sign` | algorithm · varies | firebase/php-jwt JWT::encode / JWT::sign(payload, key, alg): alg defaults to HS256 (php-jwt 5; required in 6). |
+| `ZCB-PHP-0044` | `Firebase\JWT\JWT::decode` | algorithm · varies | firebase/php-jwt 5 JWT::decode(jwt, key, allowed_algs): one detection per allowed algorithm ('none' -&gt; JWT-none). |
+| `ZCB-PHP-0045` | `new Firebase\JWT\Key` | algorithm · varies | firebase/php-jwt 6 new Key(keyMaterial, algorithm). |
+| `ZCB-PHP-0046` | `Lcobucci\JWT\Configuration::forUnsecuredSigner`, `Lcobucci\JWT\Signer\Ecdsa\Sha256::create`, `Lcobucci\JWT\Signer\Ecdsa\Sha384::create`, `Lcobucci\JWT\Signer\Ecdsa\Sha512::create`, `new Lcobucci\JWT\Signer\Ecdsa\Sha256`, `new Lcobucci\JWT\Signer\Ecdsa\Sha384`, `new Lcobucci\JWT\Signer\Ecdsa\Sha512`, `new Lcobucci\JWT\Signer\Eddsa`, `new Lcobucci\JWT\Signer\Hmac\Sha256`, `new Lcobucci\JWT\Signer\Hmac\Sha384`, `new Lcobucci\JWT\Signer\Hmac\Sha512`, `new Lcobucci\JWT\Signer\None`, `new Lcobucci\JWT\Signer\Rsa\Sha256`, `new Lcobucci\JWT\Signer\Rsa\Sha384`, `new Lcobucci\JWT\Signer\Rsa\Sha512` | algorithm · varies | lcobucci/jwt signers (new Signer\Hmac\Sha256, Signer\Rsa\\*, Signer\Ecdsa\\* (also ::create()), Signer\Eddsa, Signer\None) and Configuration::forUnsecuredSigner. |
+| `ZCB-PHP-0047` | `phpseclib3\Crypt\RSA::createKey` | algorithm · pke / RSA | phpseclib3 RSA::createKey(bits = 2048). |
+| `ZCB-PHP-0048` | `phpseclib3\Crypt\EC::createKey` | algorithm · varies | phpseclib3 EC::createKey(curve): ECDSA curves, Ed25519/Ed448 (EdDSA), Curve25519/448 (X25519/X448). |
+| `ZCB-PHP-0049` | `phpseclib3\Crypt\DSA::createKey`, `phpseclib3\Crypt\DH::createParameters` | algorithm · varies | phpseclib3 DSA::createKey(L, N) and DH::createParameters(bits): the prime size when it is an integer literal. |
+| `ZCB-PHP-0050` | `new phpseclib3\Crypt\AES`, `new phpseclib3\Crypt\Blowfish`, `new phpseclib3\Crypt\ChaCha20`, `new phpseclib3\Crypt\DES`, `new phpseclib3\Crypt\RC2`, `new phpseclib3\Crypt\RC4`, `new phpseclib3\Crypt\Rijndael`, `new phpseclib3\Crypt\Salsa20`, `new phpseclib3\Crypt\TripleDES`, `new phpseclib3\Crypt\Twofish` | algorithm · varies | phpseclib3 symmetric ciphers: new AES / Rijndael / DES / TripleDES / Blowfish / Twofish / RC2 (mode string) and RC4 / ChaCha20 / Salsa20. |
+| `ZCB-PHP-0051` | `new phpseclib3\Crypt\Hash` | algorithm · hash | phpseclib3 new Hash(hash = 'sha256'). Truncated names ('sha1-96') report their digest. |
+| `ZCB-PHP-0052` | `Defuse\Crypto\Crypto::encrypt`, `Defuse\Crypto\Crypto::decrypt`, `Defuse\Crypto\Crypto::encryptWithPassword`, `Defuse\Crypto\Crypto::decryptWithPassword`, `Defuse\Crypto\File::encryptFile`, `Defuse\Crypto\File::decryptFile`, `Defuse\Crypto\File::encryptFileWithPassword`, `Defuse\Crypto\File::decryptFileWithPassword`, `Defuse\Crypto\File::encryptResource`, `Defuse\Crypto\File::decryptResource`, `Defuse\Crypto\File::encryptResourceWithPassword`, `Defuse\Crypto\File::decryptResourceWithPassword` | algorithm · block-cipher / AES | Defuse php-encryption 2 Crypto / File encryption: AES-256-CTR (with HMAC-SHA-256). |
+| `ZCB-PHP-0053` | `Defuse\Crypto\Crypto::encryptWithPassword`, `Defuse\Crypto\Crypto::decryptWithPassword`, `Defuse\Crypto\File::encryptFileWithPassword`, `Defuse\Crypto\File::decryptFileWithPassword`, `Defuse\Crypto\File::encryptResourceWithPassword`, `Defuse\Crypto\File::decryptResourceWithPassword`, `Defuse\Crypto\KeyProtectedByPassword::createRandomPasswordProtectedKey`, `Defuse\Crypto\KeyProtectedByPassword::loadFromAsciiSafeString` | algorithm · kdf / PBKDF2 | Defuse php-encryption password-based APIs: PBKDF2-HMAC-SHA-256. |
+| `ZCB-PHP-0054` | `Defuse\Crypto\Crypto::legacyDecrypt` | algorithm · block-cipher / AES | Defuse php-encryption Crypto::legacyDecrypt: the version 1 format, AES-128-CBC. |
+
+## Ruby (`zagware:ruby`)
+
+38 rules, from [`src/zagware_cbom/rules/ruby.json`](../../src/zagware_cbom/rules/ruby.json).
+
+| Rule | Matches | Asset | Description |
+|---|---|---|---|
+| `ZCB-RB-0001` | `Digest::SHA2.digest`, `Digest::SHA2.hexdigest`, `Digest::SHA2.base64digest`, `Digest::SHA2.file` | algorithm · varies | Ruby stdlib Digest classes (Digest::MD5, SHA1, SHA256, SHA384, SHA512, RMD160; Digest::SHA2 class methods hash with its 256-bit default). |
+| `ZCB-RB-0002` | `Digest::SHA2.new` | algorithm · hash / SHA-2 | Digest::SHA2.new(bitlen): SHA-2 with bitlen 256 (default), 384 or 512. |
+| `ZCB-RB-0003` | `new`, `digest`, `hexdigest`, `base64digest` | algorithm · varies | OpenSSL::Digest subclasses (OpenSSL::Digest::MD5, SHA1, SHA256, ...): constructor and class-level digest methods. |
+| `ZCB-RB-0004` | `OpenSSL::Digest.new`, `OpenSSL::Digest.digest`, `OpenSSL::Digest.hexdigest`, `OpenSSL::Digest.base64digest` | algorithm · varies | OpenSSL::Digest.new(name) and OpenSSL::Digest.digest/hexdigest/base64digest(name, data): the digest named by the first argument. A non-literal name is not reported. |
+| `ZCB-RB-0005` | `OpenSSL::HMAC.digest`, `OpenSSL::HMAC.hexdigest`, `OpenSSL::HMAC.base64digest`, `OpenSSL::HMAC.new` | algorithm · mac / HMAC | OpenSSL::HMAC.digest/hexdigest/base64digest(digest, key, data) and OpenSSL::HMAC.new(key, digest): HMAC with the digest (a name, a digest class or OpenSSL::Digest.new(name)) as its parameter. The digest object is not reported again. |
+| `ZCB-RB-0006` | `OpenSSL::Cipher.new`, `OpenSSL::Cipher::Cipher.new` | algorithm · varies | OpenSSL::Cipher.new(name) (and the legacy OpenSSL::Cipher::Cipher.new): family, key size and mode from the OpenSSL cipher name ('des-ede3' is ECB, 'aes256' is CBC). A non-literal or unknown name is not reported. |
+| `ZCB-RB-0007` | `OpenSSL::Cipher::AES.new`, `OpenSSL::Cipher::AES128.new`, `OpenSSL::Cipher::AES192.new`, `OpenSSL::Cipher::AES256.new`, `OpenSSL::Cipher::DES.new`, `OpenSSL::Cipher::BF.new`, `OpenSSL::Cipher::CAST5.new`, `OpenSSL::Cipher::RC2.new`, `OpenSSL::Cipher::RC4.new` | algorithm · varies | OpenSSL::Cipher::AES/AES128/AES192/AES256/DES/BF/CAST5/RC2/RC4 classes: the gem joins the class name and the arguments with '-' (AES.new(256, :GCM) is 'aes-256-gcm'; AES128.new defaults to CBC; DES.new(:EDE3) is 'des-ede3', ECB) and resolves it like OpenSSL::Cipher.new. Non-literal arguments leave the size or mode unknown. |
+| `ZCB-RB-0008` | `OpenSSL::PKey::RSA.new`, `OpenSSL::PKey::RSA.generate` | algorithm · pke / RSA | OpenSSL::PKey::RSA.new(bits) / .generate(bits): RSA with the modulus size from an integer literal (a PEM or other argument leaves it unknown). |
+| `ZCB-RB-0009` | `OpenSSL::PKey::DSA.new`, `OpenSSL::PKey::DSA.generate` | algorithm · signature / DSA | OpenSSL::PKey::DSA.new(bits) / .generate(bits): DSA with the size from an integer literal. |
+| `ZCB-RB-0010` | `OpenSSL::PKey::DH.new`, `OpenSSL::PKey::DH.generate` | algorithm · key-agree / DH | OpenSSL::PKey::DH.new(bits) / .generate(bits): DH with the prime size from an integer literal. |
+| `ZCB-RB-0011` | `OpenSSL::PKey::EC.generate`, `OpenSSL::PKey::EC.new`, `OpenSSL::PKey::EC::Group.new` | algorithm · signature / ECDSA | OpenSSL::PKey::EC.generate(curve), EC.new(curve) and EC::Group.new(curve): reported as ECDSA (same classification as ECDH) with the named curve. |
+| `ZCB-RB-0012` | `OpenSSL::PKey.generate_key`, `OpenSSL::PKey.generate_parameters` | algorithm · varies | OpenSSL::PKey.generate_key / generate_parameters(type, options): the key type ('RSA', 'EC', 'ED25519', 'X25519', ...) with rsa_keygen_bits, ec_paramgen_curve, dsa_paramgen_bits or dh_paramgen_prime_len from the options hash. |
+| `ZCB-RB-0013` | `OpenSSL::PKCS5.pbkdf2_hmac` | algorithm · kdf / PBKDF2 | OpenSSL::PKCS5.pbkdf2_hmac(pass, salt, iter, keylen, digest): PBKDF2 with the HMAC digest. |
+| `ZCB-RB-0014` | `OpenSSL::PKCS5.pbkdf2_hmac_sha1` | algorithm · kdf / PBKDF2 | OpenSSL::PKCS5.pbkdf2_hmac_sha1: PBKDF2 with HMAC-SHA-1. |
+| `ZCB-RB-0015` | `OpenSSL::KDF.pbkdf2_hmac` | algorithm · kdf / PBKDF2 | OpenSSL::KDF.pbkdf2_hmac(pass, salt:, iterations:, length:, hash:): PBKDF2 with the hash keyword. |
+| `ZCB-RB-0016` | `OpenSSL::KDF.hkdf` | algorithm · kdf / HKDF | OpenSSL::KDF.hkdf(ikm, salt:, info:, length:, hash:): HKDF with the hash keyword. |
+| `ZCB-RB-0017` | `OpenSSL::KDF.scrypt` | algorithm · kdf / scrypt | OpenSSL::KDF.scrypt. |
+| `ZCB-RB-0018` | `OpenSSL::Random.random_bytes`, `OpenSSL::Random.pseudo_bytes`, `RbNaCl::Random.random_bytes` | algorithm · drbg / CSPRNG | CSPRNG inventory: SecureRandom (OS-backed), OpenSSL::Random and RbNaCl::Random. |
+| `ZCB-RB-0019` | `BCrypt::Password.create`, `BCrypt::Password.new`, `BCrypt::Engine.hash_secret`, `BCrypt::Engine.generate_salt` | algorithm · kdf / bcrypt | bcrypt-ruby: BCrypt::Password.create/new, BCrypt::Engine.hash_secret/generate_salt. |
+| `ZCB-RB-0020` | `has_secure_password` | algorithm · kdf / bcrypt | Rails has_secure_password (ActiveModel::SecurePassword hashes with bcrypt). |
+| `ZCB-RB-0021` | `RbNaCl::SecretBox.new`, `RbNaCl::SecretBoxes::XSalsa20Poly1305.new`, `RbNaCl::SimpleBox.from_secret_key` | algorithm · ae / XSalsa20-Poly1305 | RbNaCl SecretBox / SimpleBox.from_secret_key: XSalsa20-Poly1305, 256-bit key. |
+| `ZCB-RB-0022` | `RbNaCl::Box.new`, `RbNaCl::Boxes::Curve25519XSalsa20Poly1305.new`, `RbNaCl::SimpleBox.from_keypair`, `RbNaCl::PrivateKey.generate`, `RbNaCl::PrivateKey.new`, `RbNaCl::PublicKey.new`, `RbNaCl::Boxes::Sealed.from_public_key`, `RbNaCl::Boxes::Sealed.from_private_key`, `X25519::Scalar.generate`, `X25519::Scalar.new`, `X25519.diffie_hellman` | algorithm · key-agree / X25519 | X25519 key agreement: RbNaCl Box, SimpleBox.from_keypair, PrivateKey/PublicKey, sealed boxes (the box cipher XSalsa20-Poly1305 is not reported separately), and the x25519 gem. |
+| `ZCB-RB-0023` | `RbNaCl::SigningKey.generate`, `RbNaCl::SigningKey.new`, `RbNaCl::VerifyKey.new`, `RbNaCl::Signatures::Ed25519::SigningKey.generate`, `RbNaCl::Signatures::Ed25519::SigningKey.new`, `RbNaCl::Signatures::Ed25519::VerifyKey.new`, `Ed25519::SigningKey.generate`, `Ed25519::SigningKey.new`, `Ed25519::VerifyKey.new` | algorithm · signature / EdDSA | Ed25519 signatures: RbNaCl SigningKey/VerifyKey and the ed25519 gem. |
+| `ZCB-RB-0024` | `RbNaCl::AEAD::ChaCha20Poly1305IETF.new`, `RbNaCl::AEAD::ChaCha20Poly1305Legacy.new`, `RbNaCl::AEAD::XChaCha20Poly1305IETF.new` | algorithm · ae / ChaCha20-Poly1305 | RbNaCl AEADs: ChaCha20Poly1305IETF, ChaCha20Poly1305Legacy and XChaCha20Poly1305IETF (no XChaCha family in the vocabulary; reported as ChaCha20-Poly1305, same classification). |
+| `ZCB-RB-0025` | `RbNaCl::PasswordHash.scrypt`, `SCrypt::Password.create`, `SCrypt::Engine.hash_secret` | algorithm · kdf / scrypt | scrypt password hashing: RbNaCl::PasswordHash.scrypt and the scrypt gem. |
+| `ZCB-RB-0026` | `RbNaCl::PasswordHash.argon2`, `RbNaCl::PasswordHash.argon2i`, `RbNaCl::PasswordHash.argon2d`, `RbNaCl::PasswordHash.argon2id`, `RbNaCl::PasswordHash.argon2_str`, `Argon2::Password.create`, `Argon2::Password.new`, `Argon2::Password.verify_password` | algorithm · kdf / Argon2 | Argon2 password hashing: RbNaCl::PasswordHash.argon2\* and the argon2 gem. |
+| `ZCB-RB-0027` | `RbNaCl::Hash.sha256`, `RbNaCl::Hash.sha512`, `RbNaCl::Hash.blake2b` | algorithm · varies | RbNaCl::Hash.sha256/sha512/blake2b digests. |
+| `ZCB-RB-0028` | `new`, `auth`, `verify` | algorithm · mac / HMAC | RbNaCl HMAC classes (HMAC::SHA256, SHA512, SHA512256). |
+| `ZCB-RB-0029` | `JWT.encode` | algorithm · varies | ruby-jwt JWT.encode(payload, key, algorithm = 'HS256'): the signing algorithm ('none' is JWT-none). |
+| `ZCB-RB-0030` | `JWT.decode` | algorithm · varies | ruby-jwt JWT.decode(token, key, verify, algorithm: / algorithms: [...]) (keywords or an options hash): each accepted algorithm, including 'none'. Without either option nothing is reported. |
+| `ZCB-RB-0031` | assignment to `*.ssl_version`, `*.min_version`, `*.max_version` | protocol · other | Assignments pinning an SSL/TLS version on any receiver (OpenSSL::SSL::SSLContext, Net::HTTP): ssl_version=, min_version=, max_version= with a version symbol, string or OpenSSL::SSL::\*_VERSION constant. Only in files that use OpenSSL or an HTTP client (gate 'tls'). |
+| `ZCB-RB-0032` | key `ssl_version`, `min_version`, `max_version` | protocol · other | Hash keys pinning an SSL/TLS version (Net::HTTP.start(..., ssl_version: :TLSv1), ctx.set_params(min_version: ...), client ssl options). Gate 'tls'. |
+| `ZCB-RB-0033` | `OpenSSL::SSL::SSLContext.new` | protocol · other | OpenSSL::SSL::SSLContext.new(version): a context pinned to one SSL/TLS version. |
+| `ZCB-RB-0034` | `ActiveSupport::MessageEncryptor.new` | algorithm · varies | ActiveSupport::MessageEncryptor.new(secret, cipher: name): the OpenSSL cipher; without cipher: Rails uses aes-256-gcm (5.2+) or aes-256-cbc, so AES-256 with the mode unknown. |
+| `ZCB-RB-0035` | `ActiveSupport::MessageVerifier.new` | algorithm · mac / HMAC | ActiveSupport::MessageVerifier.new(secret, digest: name): HMAC with the digest, 'SHA1' by default. |
+| `ZCB-RB-0036` | `ActiveSupport::KeyGenerator.new` | algorithm · kdf / PBKDF2 | ActiveSupport::KeyGenerator.new(secret, hash_digest_class: klass): PBKDF2 with the digest. Without it the digest depends on the Rails version and configuration (SHA-1 before 7.0), so it is left unknown. |
+| `ZCB-RB-0037` | assignment to `active_support.hash_digest_class`, `ActiveSupport::Digest.hash_digest_class` | algorithm · varies | Rails ActiveSupport digest class (cache keys, ETags, ActiveSupport::Digest): config.active_support.hash_digest_class = klass. |
+| `ZCB-RB-0038` | assignment to `active_support.key_generator_hash_digest_class`, `ActiveSupport::KeyGenerator.hash_digest_class`, `encryption.hash_digest_class` | algorithm · kdf / PBKDF2 | Rails key derivation digest (PBKDF2): config.active_support.key_generator_hash_digest_class, ActiveSupport::KeyGenerator.hash_digest_class and Active Record encryption's hash_digest_class. |
+
+## Infrastructure as code (Terraform, CloudFormation, ARM) (`zagware:iac`)
+
+20 rules, from [`src/zagware_cbom/rules/iac.json`](../../src/zagware_cbom/rules/iac.json).
+
+| Rule | Matches | Asset | Description |
+|---|---|---|---|
+| `ZCB-IAC-0001` | `aws_kms_key.customer_master_key_spec`, `aws_kms_key.key_spec`, `AWS::KMS::Key.KeySpec` | algorithm · varies | AWS KMS key spec (aws_kms_key customer_master_key_spec / key_spec, AWS::KMS::Key KeySpec). A key without a spec is SYMMETRIC_DEFAULT (AES-256-GCM) unless its key usage says otherwise. |
+| `ZCB-IAC-0002` | `aws_acm_certificate.key_algorithm`, `AWS::CertificateManager::Certificate.KeyAlgorithm` | algorithm · varies | ACM certificate key algorithm (aws_acm_certificate key_algorithm, AWS::CertificateManager::Certificate KeyAlgorithm). A requested certificate without one gets RSA_2048 (the API default); an imported certificate (no domain_name) assumes nothing. |
+| `ZCB-IAC-0003` | `aws_acmpca_certificate_authority.certificate_authority_configuration.key_algorithm`, `AWS::ACMPCA::CertificateAuthority.KeyAlgorithm` | algorithm · varies | AWS Private CA key algorithm (aws_acmpca_certificate_authority certificate_authority_configuration.key_algorithm, AWS::ACMPCA::CertificateAuthority KeyAlgorithm). |
+| `ZCB-IAC-0004` | `aws_acmpca_certificate_authority.certificate_authority_configuration.signing_algorithm`, `aws_acmpca_certificate.signing_algorithm`, `AWS::ACMPCA::CertificateAuthority.SigningAlgorithm`, `AWS::ACMPCA::Certificate.SigningAlgorithm` | algorithm · hash | AWS Private CA signing algorithm digest (CA configuration and issued certificates): SHA256WITHRSA -&gt; SHA-256. |
+| `ZCB-IAC-0005` | `aws_lb_listener.ssl_policy`, `aws_alb_listener.ssl_policy`, `AWS::ElasticLoadBalancingV2::Listener.SslPolicy` | protocol · varies | ALB/NLB listener security policy (aws_lb_listener / aws_alb_listener ssl_policy, AWS::ElasticLoadBalancingV2::Listener SslPolicy) -&gt; its minimum TLS version, plus the hybrid ML-KEM groups of PQ policies. An HTTPS or TLS listener without a policy gets ELBSecurityPolicy-2016-08 (TLS 1.0), the default for listeners not created in the console. |
+| `ZCB-IAC-0006` | `aws_load_balancer_policy.policy_attribute`, `aws_lb_ssl_negotiation_policy.attribute`, `AWS::ElasticLoadBalancing::LoadBalancer.Policies.Attributes` | protocol · varies | Classic ELB predefined policy referenced by an SSL negotiation policy (Reference-Security-Policy attribute of aws_load_balancer_policy / aws_lb_ssl_negotiation_policy / AWS::ElasticLoadBalancing::LoadBalancer Policies) -&gt; its minimum TLS version. |
+| `ZCB-IAC-0007` | `aws_load_balancer_policy.policy_attribute`, `aws_lb_ssl_negotiation_policy.attribute`, `AWS::ElasticLoadBalancing::LoadBalancer.Policies.Attributes` | protocol · varies | Classic ELB custom SSL negotiation policy protocol attributes set to true (Protocol-SSLv3, Protocol-TLSv1, Protocol-TLSv1.1, Protocol-TLSv1.2): one protocol asset per enabled protocol. |
+| `ZCB-IAC-0008` | `aws_cloudfront_distribution.viewer_certificate.minimum_protocol_version`, `AWS::CloudFront::Distribution.DistributionConfig.ViewerCertificate.MinimumProtocolVersion` | protocol · varies | CloudFront viewer security policy (viewer_certificate.minimum_protocol_version, ViewerCertificate.MinimumProtocolVersion) -&gt; its minimum protocol. Terraform's default when the attribute is omitted is TLSv1 (TLS 1.0). |
+| `ZCB-IAC-0009` | `aws_cloudfront_distribution.origin.custom_origin_config.origin_ssl_protocols`, `AWS::CloudFront::Distribution.DistributionConfig.Origins.CustomOriginConfig.OriginSSLProtocols` | protocol · varies | CloudFront custom origin protocols (origin.custom_origin_config.origin_ssl_protocols, Origins[].CustomOriginConfig.OriginSSLProtocols): one protocol asset per listed protocol. |
+| `ZCB-IAC-0010` | `aws_api_gateway_domain_name.security_policy`, `aws_apigatewayv2_domain_name.domain_name_configuration.security_policy`, `AWS::ApiGateway::DomainName.SecurityPolicy`, `AWS::ApiGateway::DomainNameV2.SecurityPolicy`, `AWS::ApiGatewayV2::DomainName.DomainNameConfigurations.SecurityPolicy` | protocol · varies | API Gateway custom domain security policy (aws_api_gateway_domain_name security_policy, aws_apigatewayv2_domain_name domain_name_configuration.security_policy, AWS::ApiGateway::DomainName / DomainNameV2 SecurityPolicy, AWS::ApiGatewayV2::DomainName DomainNameConfigurations) -&gt; its minimum TLS version. |
+| `ZCB-IAC-0011` | `aws_opensearch_domain.domain_endpoint_options.tls_security_policy`, `aws_elasticsearch_domain.domain_endpoint_options.tls_security_policy`, `AWS::OpenSearchService::Domain.DomainEndpointOptions.TLSSecurityPolicy`, `AWS::Elasticsearch::Domain.DomainEndpointOptions.TLSSecurityPolicy` | protocol · varies | OpenSearch / Elasticsearch domain endpoint TLS security policy -&gt; its minimum TLS version. |
+| `ZCB-IAC-0012` | `azurerm_key_vault_key.key_type`, `azurerm_key_vault_managed_hardware_security_module_key.key_type` | algorithm · varies | Azure Key Vault / Managed HSM key (Terraform key_type, sized by key_size or curve). EC keys without a curve are P-256 (the Key Vault default). |
+| `ZCB-IAC-0013` | `Microsoft.KeyVault/vaults/keys.properties.kty`, `Microsoft.KeyVault/managedHSMs/keys.properties.kty` | algorithm · varies | Azure Key Vault / Managed HSM key in an ARM template (properties.kty, sized by keySize or curveName). |
+| `ZCB-IAC-0014` | `azurerm_storage_account.min_tls_version`, `azurerm_redis_cache.minimum_tls_version`, `azurerm_postgresql_server.ssl_minimal_tls_version_enforced`, `azurerm_mysql_server.ssl_minimal_tls_version_enforced`, `azurerm_mssql_managed_instance.minimum_tls_version`, `azurerm_eventhub_namespace.minimum_tls_version`, `azurerm_servicebus_namespace.minimum_tls_version`, `azurerm_app_service.site_config.min_tls_version`, `azurerm_app_service_slot.site_config.min_tls_version`, `azurerm_function_app.site_config.min_tls_version`, `azurerm_linux_web_app.site_config.minimum_tls_version`, `azurerm_linux_web_app.site_config.scm_minimum_tls_version`, `azurerm_windows_web_app.site_config.minimum_tls_version`, `azurerm_windows_web_app.site_config.scm_minimum_tls_version`, `azurerm_linux_function_app.site_config.minimum_tls_version`, `azurerm_linux_function_app.site_config.scm_minimum_tls_version`, `azurerm_windows_function_app.site_config.minimum_tls_version`, `azurerm_windows_function_app.site_config.scm_minimum_tls_version`, `azurerm_linux_web_app_slot.site_config.minimum_tls_version`, `azurerm_linux_web_app_slot.site_config.scm_minimum_tls_version`, `azurerm_windows_web_app_slot.site_config.minimum_tls_version`, `azurerm_windows_web_app_slot.site_config.scm_minimum_tls_version`, `azurerm_linux_function_app_slot.site_config.minimum_tls_version`, `azurerm_linux_function_app_slot.site_config.scm_minimum_tls_version`, `azurerm_windows_function_app_slot.site_config.minimum_tls_version`, `azurerm_windows_function_app_slot.site_config.scm_minimum_tls_version`, `azurerm_application_gateway.ssl_policy.min_protocol_version`, `azurerm_application_gateway.ssl_profile.ssl_policy.min_protocol_version`, `azurerm_cdn_frontdoor_custom_domain.tls.minimum_tls_version`, `Microsoft.Storage/storageAccounts.properties.minimumTlsVersion`, `Microsoft.Cache/redis.properties.minimumTlsVersion`, `Microsoft.Web/sites.properties.siteConfig.minTlsVersion`, `Microsoft.Web/sites/config.properties.minTlsVersion`, `Microsoft.DBforPostgreSQL/servers.properties.minimalTlsVersion`, `Microsoft.DBforMySQL/servers.properties.minimalTlsVersion`, `Microsoft.EventHub/namespaces.properties.minimumTlsVersion`, `Microsoft.ServiceBus/namespaces.properties.minimumTlsVersion`, `Microsoft.Network/applicationGateways.properties.sslPolicy.minProtocolVersion` | protocol · varies | Azure minimum TLS version settings (storage accounts, App Service and Functions site_config, Redis, PostgreSQL/MySQL single server, SQL managed instance, Event Hubs, Service Bus, Application Gateway min_protocol_version, Front Door custom domains; Terraform and ARM). |
+| `ZCB-IAC-0015` | `azurerm_mssql_server.minimum_tls_version`, `Microsoft.Sql/servers.properties.minimalTlsVersion` | protocol · varies | Azure SQL server minimal TLS version (azurerm_mssql_server minimum_tls_version, ARM Microsoft.Sql/servers minimalTlsVersion); 'Disabled' / 'None' enforce no minimum and are reported as TLS 1.0. |
+| `ZCB-IAC-0016` | `azurerm_cosmosdb_account.minimal_tls_version`, `Microsoft.DocumentDB/databaseAccounts.properties.minimalTlsVersion` | protocol · varies | Cosmos DB minimal TLS version (azurerm_cosmosdb_account minimal_tls_version, ARM minimalTlsVersion). |
+| `ZCB-IAC-0017` | `azurerm_application_gateway.ssl_policy.policy_name`, `azurerm_application_gateway.ssl_profile.ssl_policy.policy_name`, `Microsoft.Network/applicationGateways.properties.sslPolicy.policyName` | protocol · varies | Azure Application Gateway predefined SSL policy name -&gt; its minimum TLS version. |
+| `ZCB-IAC-0018` | `google_kms_crypto_key.version_template.algorithm` | algorithm · varies | Google Cloud KMS key algorithm (google_kms_crypto_key version_template.algorithm): the key algorithm and, for signing algorithms, the digest. A key without a version template and with purpose ENCRYPT_DECRYPT (the default) is GOOGLE_SYMMETRIC_ENCRYPTION (AES-256-GCM). |
+| `ZCB-IAC-0019` | `google_compute_ssl_policy.min_tls_version`, `google_compute_region_ssl_policy.min_tls_version` | protocol · varies | Google Cloud load balancer SSL policy min_tls_version (global and regional). Omitted, it defaults to TLS_1_0. |
+| `ZCB-IAC-0020` | `google_privateca_certificate_authority.key_spec.algorithm` | algorithm · varies | Google Certificate Authority Service CA key (google_privateca_certificate_authority key_spec.algorithm): the key and its signing digest. |
+
+## Crypto libraries in dependencies (`zagware:deps`, `ZCB-DEP-0001`)
+
+130 packages, from [`src/zagware_cbom/rules/libraries.json`](../../src/zagware_cbom/rules/libraries.json). A package found in the SCA engine's SBOM becomes an inventory-only `library` asset; it never has a severity. A trailing `*` matches by prefix.
+
+| Ecosystem | Package | Library | Provides | Note |
+|---|---|---|---|---|
+| pypi | `cryptography` | cryptography (pyca) | RSA, ECDSA, EdDSA, AES, ChaCha20-Poly1305, SHA-2, HKDF, PBKDF2 |  |
+| pypi | `pycryptodome` | PyCryptodome | RSA, DSA, ECDSA, AES, 3DES, DES, SHA-2, MD5 |  |
+| pypi | `pycryptodomex` | PyCryptodome (Cryptodome) | RSA, DSA, ECDSA, AES, 3DES, DES, SHA-2, MD5 |  |
+| pypi | `pycrypto` | PyCrypto | RSA, AES, DES, 3DES, MD5 | Unmaintained since 2013, with known vulnerabilities; replace with pyca cryptography or PyCryptodome. |
+| pypi | `pyopenssl` | pyOpenSSL | RSA, ECDSA, TLS |  |
+| pypi | `pynacl` | PyNaCl (libsodium) | X25519, EdDSA, XSalsa20-Poly1305, Argon2 |  |
+| pypi | `bcrypt` | bcrypt | bcrypt |  |
+| pypi | `argon2-cffi` | argon2-cffi | Argon2 |  |
+| pypi | `passlib` | passlib | bcrypt, PBKDF2, Argon2, MD5 | Unmaintained since 2020. |
+| pypi | `pyjwt` | PyJWT | HMAC, RSA, ECDSA, EdDSA |  |
+| pypi | `python-jose` | python-jose | HMAC, RSA, ECDSA |  |
+| pypi | `jwcrypto` | jwcrypto | HMAC, RSA, ECDSA, AES |  |
+| pypi | `authlib` | Authlib | HMAC, RSA, ECDSA |  |
+| pypi | `paramiko` | paramiko (SSH) | RSA, ECDSA, EdDSA, DSA |  |
+| pypi | `rsa` | python-rsa | RSA |  |
+| pypi | `ecdsa` | python-ecdsa | ECDSA | Pure Python; its maintainers state it is not side-channel resistant. |
+| pypi | `m2crypto` | M2Crypto | RSA, AES, TLS |  |
+| pypi | `tink` | Tink | AES, ECDSA, HMAC |  |
+| pypi | `liboqs-python` | liboqs-python (Open Quantum Safe) | ML-KEM, ML-DSA, SLH-DSA |  |
+| pypi | `kyber-py` | kyber-py | ML-KEM |  |
+| npm | `node-forge` | node-forge | RSA, AES, 3DES, DES, SHA-1, MD5, TLS |  |
+| npm | `crypto-js` | crypto-js | AES, DES, 3DES, RC4, MD5, SHA-1, SHA-2 | Discontinued by its maintainer in 2023; use the native crypto module or WebCrypto. |
+| npm | `jsonwebtoken` | jsonwebtoken | HMAC, RSA, ECDSA |  |
+| npm | `jose` | jose | HMAC, RSA, ECDSA, EdDSA, AES |  |
+| npm | `bcrypt` | bcrypt | bcrypt |  |
+| npm | `bcryptjs` | bcryptjs | bcrypt |  |
+| npm | `argon2` | argon2 | Argon2 |  |
+| npm | `tweetnacl` | TweetNaCl.js | X25519, EdDSA, XSalsa20-Poly1305 |  |
+| npm | `libsodium-wrappers` | libsodium.js | X25519, EdDSA, XSalsa20-Poly1305, Argon2 |  |
+| npm | `sodium-native` | sodium-native | X25519, EdDSA, XSalsa20-Poly1305, Argon2 |  |
+| npm | `elliptic` | elliptic | ECDSA, EdDSA |  |
+| npm | `@noble/curves` | @noble/curves | ECDSA, EdDSA, X25519 |  |
+| npm | `@noble/hashes` | @noble/hashes | SHA-2, SHA-3, BLAKE2, HMAC, PBKDF2, scrypt, Argon2 |  |
+| npm | `@noble/post-quantum` | @noble/post-quantum | ML-KEM, ML-DSA, SLH-DSA |  |
+| npm | `@noble/ciphers` | @noble/ciphers | AES, ChaCha20-Poly1305, XSalsa20-Poly1305 |  |
+| npm | `node-rsa` | node-rsa | RSA |  |
+| npm | `jsrsasign` | jsrsasign | RSA, ECDSA, SHA-1, MD5 |  |
+| npm | `sjcl` | SJCL | AES, SHA-2, PBKDF2 | Unmaintained. |
+| npm | `openpgp` | OpenPGP.js | RSA, ECDSA, EdDSA, AES |  |
+| npm | `scrypt-js` | scrypt-js | scrypt |  |
+| npm | `md5` | md5 | MD5 |  |
+| npm | `sha1` | sha1 | SHA-1 |  |
+| npm | `js-sha256` | js-sha256 | SHA-2 |  |
+| npm | `js-sha3` | js-sha3 | SHA-3 |  |
+| npm | `crypto-browserify` | crypto-browserify | AES, RSA, SHA-2, MD5 |  |
+| npm | `aes-js` | aes-js | AES |  |
+| npm | `secp256k1` | secp256k1 | ECDSA |  |
+| npm | `@peculiar/webcrypto` | @peculiar/webcrypto | RSA, ECDSA, AES |  |
+| maven | `org.bouncycastle:*` | Bouncy Castle | RSA, ECDSA, AES, 3DES, ML-KEM, ML-DSA, SLH-DSA |  |
+| maven | `com.google.crypto.tink:*` | Tink | AES, ECDSA, HMAC |  |
+| maven | `io.jsonwebtoken:*` | JJWT | HMAC, RSA, ECDSA |  |
+| maven | `com.auth0:java-jwt` | java-jwt (Auth0) | HMAC, RSA, ECDSA |  |
+| maven | `com.nimbusds:nimbus-jose-jwt` | Nimbus JOSE + JWT | HMAC, RSA, ECDSA, AES |  |
+| maven | `org.mindrot:jbcrypt` | jBCrypt | bcrypt |  |
+| maven | `de.mkammerer:argon2-jvm` | argon2-jvm | Argon2 |  |
+| maven | `org.springframework.security:spring-security-crypto` | Spring Security Crypto | bcrypt, PBKDF2, Argon2, AES |  |
+| maven | `commons-codec:commons-codec` | Apache Commons Codec (DigestUtils) | MD5, SHA-1, SHA-2 |  |
+| maven | `org.jasypt:*` | Jasypt | PBKDF2, AES, DES, MD5 | Defaults to PBEWithMD5AndDES; unmaintained. |
+| maven | `org.conscrypt:*` | Conscrypt | TLS, AES, RSA |  |
+| maven | `com.amazonaws:aws-encryption-sdk-java` | AWS Encryption SDK | AES, ECDSA |  |
+| maven | `org.openquantumsafe:*` | liboqs-java (Open Quantum Safe) | ML-KEM, ML-DSA |  |
+| golang | `golang.org/x/crypto` | golang.org/x/crypto | EdDSA, X25519, ChaCha20-Poly1305, bcrypt, Argon2, scrypt, MD4, Blowfish |  |
+| golang | `github.com/golang-jwt/jwt*` | golang-jwt | HMAC, RSA, ECDSA, EdDSA |  |
+| golang | `github.com/dgrijalva/jwt-go` | jwt-go (dgrijalva) | HMAC, RSA, ECDSA | Unmaintained; superseded by github.com/golang-jwt/jwt. |
+| golang | `github.com/lestrrat-go/jwx*` | jwx | HMAC, RSA, ECDSA, EdDSA, AES |  |
+| golang | `github.com/cloudflare/circl` | CIRCL (Cloudflare) | ML-KEM, ML-DSA, X25519, EdDSA, Hybrid-KEM |  |
+| golang | `filippo.io/age` | age | X25519, ChaCha20-Poly1305, scrypt |  |
+| golang | `github.com/protonmail/go-crypto` | go-crypto (ProtonMail OpenPGP) | RSA, ECDSA, EdDSA, AES |  |
+| golang | `github.com/tink-crypto/tink-go*` | Tink | AES, ECDSA, HMAC |  |
+| golang | `github.com/google/tink/go` | Tink (legacy module path) | AES, ECDSA, HMAC |  |
+| golang | `github.com/open-quantum-safe/liboqs-go` | liboqs-go (Open Quantum Safe) | ML-KEM, ML-DSA |  |
+| cargo | `ring` | ring | RSA, ECDSA, EdDSA, X25519, AES, ChaCha20-Poly1305, SHA-2 |  |
+| cargo | `rustls` | rustls | TLS |  |
+| cargo | `aws-lc-rs` | aws-lc-rs | RSA, ECDSA, AES, ML-KEM |  |
+| cargo | `openssl` | openssl (Rust bindings) | RSA, ECDSA, AES, 3DES, MD5, TLS |  |
+| cargo | `rsa` | rsa (RustCrypto) | RSA |  |
+| cargo | `p256` | p256 (RustCrypto) | ECDSA, ECDH |  |
+| cargo | `p384` | p384 (RustCrypto) | ECDSA, ECDH |  |
+| cargo | `k256` | k256 (RustCrypto) | ECDSA |  |
+| cargo | `ed25519-dalek` | ed25519-dalek | EdDSA |  |
+| cargo | `x25519-dalek` | x25519-dalek | X25519 |  |
+| cargo | `aes` | aes (RustCrypto) | AES |  |
+| cargo | `aes-gcm` | aes-gcm (RustCrypto) | AES |  |
+| cargo | `chacha20poly1305` | chacha20poly1305 (RustCrypto) | ChaCha20-Poly1305 |  |
+| cargo | `des` | des (RustCrypto) | DES, 3DES |  |
+| cargo | `rc4` | rc4 (RustCrypto) | RC4 |  |
+| cargo | `md-5` | md-5 (RustCrypto) | MD5 |  |
+| cargo | `md5` | md5 | MD5 |  |
+| cargo | `sha1` | sha1 (RustCrypto) | SHA-1 |  |
+| cargo | `sha2` | sha2 (RustCrypto) | SHA-2 |  |
+| cargo | `sha3` | sha3 (RustCrypto) | SHA-3 |  |
+| cargo | `hmac` | hmac (RustCrypto) | HMAC |  |
+| cargo | `pbkdf2` | pbkdf2 (RustCrypto) | PBKDF2 |  |
+| cargo | `argon2` | argon2 (RustCrypto) | Argon2 |  |
+| cargo | `scrypt` | scrypt (RustCrypto) | scrypt |  |
+| cargo | `bcrypt` | bcrypt | bcrypt |  |
+| cargo | `ml-kem` | ml-kem (RustCrypto) | ML-KEM |  |
+| cargo | `ml-dsa` | ml-dsa (RustCrypto) | ML-DSA |  |
+| cargo | `pqcrypto*` | pqcrypto | ML-KEM, ML-DSA, SLH-DSA |  |
+| cargo | `oqs` | oqs (Open Quantum Safe) | ML-KEM, ML-DSA |  |
+| cargo | `jsonwebtoken` | jsonwebtoken | HMAC, RSA, ECDSA, EdDSA |  |
+| cargo | `sodiumoxide` | sodiumoxide | X25519, EdDSA, XSalsa20-Poly1305 | Deprecated by its maintainers. |
+| cargo | `orion` | orion | ChaCha20-Poly1305, Argon2, BLAKE2 |  |
+| gem | `openssl` | openssl (Ruby) | RSA, ECDSA, AES, 3DES, TLS |  |
+| gem | `bcrypt` | bcrypt-ruby | bcrypt |  |
+| gem | `rbnacl` | RbNaCl | X25519, EdDSA, XSalsa20-Poly1305, Argon2, scrypt |  |
+| gem | `jwt` | ruby-jwt | HMAC, RSA, ECDSA, EdDSA |  |
+| gem | `ed25519` | ed25519 | EdDSA |  |
+| gem | `x25519` | x25519 | X25519 |  |
+| gem | `scrypt` | scrypt | scrypt |  |
+| gem | `argon2` | argon2 | Argon2 |  |
+| gem | `lockbox` | Lockbox | AES, XSalsa20-Poly1305 |  |
+| gem | `attr_encrypted` | attr_encrypted | AES |  |
+| composer | `phpseclib/phpseclib` | phpseclib | RSA, AES, DES, 3DES, RC4 |  |
+| composer | `defuse/php-encryption` | defuse/php-encryption | AES, HMAC |  |
+| composer | `firebase/php-jwt` | firebase/php-jwt | HMAC, RSA, ECDSA, EdDSA |  |
+| composer | `lcobucci/jwt` | lcobucci/jwt | HMAC, RSA, ECDSA, EdDSA |  |
+| composer | `web-token/*` | JWT Framework (web-token) | HMAC, RSA, ECDSA, AES |  |
+| composer | `paragonie/sodium_compat` | sodium_compat | X25519, EdDSA, XSalsa20-Poly1305 |  |
+| composer | `paragonie/halite` | Halite | XSalsa20-Poly1305, Argon2 |  |
+| nuget | `bouncycastle.cryptography` | Bouncy Castle (.NET) | RSA, ECDSA, AES, 3DES, ML-KEM, ML-DSA |  |
+| nuget | `portable.bouncycastle` | Portable.BouncyCastle | RSA, ECDSA, AES, 3DES | Superseded by BouncyCastle.Cryptography. |
+| nuget | `bouncycastle` | BouncyCastle (legacy package) | RSA, ECDSA, AES, 3DES | Unmaintained package id; superseded by BouncyCastle.Cryptography. |
+| nuget | `system.identitymodel.tokens.jwt` | System.IdentityModel.Tokens.Jwt | HMAC, RSA, ECDSA |  |
+| nuget | `microsoft.identitymodel.tokens` | Microsoft.IdentityModel.Tokens | HMAC, RSA, ECDSA |  |
+| nuget | `nsec.cryptography` | NSec | X25519, EdDSA, ChaCha20-Poly1305, AES |  |
+| nuget | `sodium.core` | Sodium.Core | X25519, EdDSA, XSalsa20-Poly1305 |  |
+| nuget | `bcrypt.net-next` | BCrypt.Net-Next | bcrypt |  |
+| nuget | `konscious.security.cryptography.argon2` | Konscious Argon2 | Argon2 |  |
+| nuget | `jose-jwt` | jose-jwt | HMAC, RSA, ECDSA, AES |  |

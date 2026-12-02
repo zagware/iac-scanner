@@ -23,7 +23,14 @@ SOURCES = (
     ("Key files", "zagware:keys", "tools/cryptoscan-go/rules.json", "key_rules"),
     ("Java and Kotlin, and java.security", "zagware:jvm", "src/zagware_cbom/rules/jvm.json", "rules"),
     ("JavaScript and TypeScript", "zagware:js", "src/zagware_cbom/rules/js.json", "rules"),
+    ("C# and .NET", "zagware:csharp", "src/zagware_cbom/rules/csharp.json", "rules"),
+    ("Rust", "zagware:rust", "src/zagware_cbom/rules/rust.json", "rules"),
+    ("C and C++", "zagware:c", "src/zagware_cbom/rules/c.json", "rules"),
+    ("PHP", "zagware:php", "src/zagware_cbom/rules/php.json", "rules"),
+    ("Ruby", "zagware:ruby", "src/zagware_cbom/rules/ruby.json", "rules"),
+    ("Infrastructure as code (Terraform, CloudFormation, ARM)", "zagware:iac", "src/zagware_cbom/rules/iac.json", "rules"),
 )
+LIBRARIES = "src/zagware_cbom/rules/libraries.json"
 
 HEADER = """\
 # CBOM rule catalogue
@@ -72,8 +79,8 @@ def _matches(rule: dict) -> str:
         symbols = list(symbols)
     if symbols:
         return _code(symbols)
-    if "keys" in rule:  # JS object keys
-        return "object key " + _code(rule["keys"])
+    if "keys" in rule:  # object, array or keyword-argument keys
+        return "key " + _code(rule["keys"])
     if "field" in rule:  # Go struct fields
         return f"`{_cell(rule['type'])}.{_cell(rule['field'])}`"
     if "property" in rule:  # java.security
@@ -85,7 +92,20 @@ def _matches(rule: dict) -> str:
     if "format" in rule:
         return f"`{_cell(rule['format'])}` key"
     if rule.get("kind") == "bc":
-        return "BouncyCastle class names (see the rule's tables in `jvm.json`)"
+        return "BouncyCastle class names (see the rule's tables in the rules file)"
+    if rule.get("kind") == "class":  # C#: a type in a namespace, by constructor or static method
+        calls = (["new"] if rule.get("ctor") else []) + [f".{m}" for m in rule.get("static", [])]
+        return f"`{_cell(rule['namespace'])}` classes from the rule's table, via " + _code(calls)
+    if "types" in rule:  # C#: enum members and well-known values
+        return "members of " + _code([*rule["types"], *rule.get("factories", [])])
+    if "patterns" in rule:  # C: function names by regex
+        return "functions matching " + _code(p["regex"] for p in rule["patterns"])
+    if "prefix" in rule:  # C: function-name prefix plus table
+        return f"`{_cell(rule['prefix'])}…` functions from the rule's table"
+    if "classes" in rule:  # Ruby: classes whose constructor args compose a cipher name
+        return _code(rule["classes"])
+    if "targets" in rule:  # Ruby: assignment targets
+        return "assignment to " + _code(rule["targets"])
     return "derived from another rule's match (see the description)"
 
 
@@ -114,9 +134,24 @@ def render() -> str:
             lines.append(f"| `{rule['id']}` | {_matches(rule)} | {_cell(_asset(rule))} | "
                          f"{_prose(rule.get('note', ''))} |")
         sections.append("\n".join(lines) + "\n")
-    out.append(f"**{total} rules in total.**\n")
+    sections.append(_libraries())
+    out.append(f"**{total} rules in total**, plus the crypto-library map at the end.\n")
     out.extend(sections)
     return "\n".join(out)
+
+
+def _libraries() -> str:
+    doc = json.loads((REPO / LIBRARIES).read_text(encoding="utf-8"))
+    packages = [(eco, name, entry) for eco, pkgs in doc["packages"].items() for name, entry in pkgs.items()]
+    lines = [f"## Crypto libraries in dependencies (`zagware:deps`, `{doc['rule_id']}`)", "",
+             f"{len(packages)} packages, from [`{LIBRARIES}`](../../{LIBRARIES}). A package found in the "
+             "SCA engine's SBOM becomes an inventory-only `library` asset; it never has a severity. "
+             "A trailing `*` matches by prefix.", "",
+             "| Ecosystem | Package | Library | Provides | Note |", "|---|---|---|---|---|"]
+    for eco, name, entry in packages:
+        lines.append(f"| {eco} | `{_cell(name)}` | {_prose(entry.get('display', name))} | "
+                     f"{_prose(', '.join(entry.get('provides', [])))} | {_prose(entry.get('note', ''))} |")
+    return "\n".join(lines) + "\n"
 
 
 def main(argv: list[str]) -> int:

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {"tls": {"type": "string"}},
+  "resources": [
+    {
+      "type": "Microsoft.KeyVault/vaults",
+      "apiVersion": "2023-07-01",
+      "name": "kv",
+      "resources": [
+        {
+          "type": "keys",
+          "name": "wrap",
+          "properties": {"kty": "RSA-HSM", "keySize": 4096}
+        }
+      ]
+    },
+    {
+      "type": "Microsoft.Sql/servers",
+      "name": "sql",
+      "properties": {"minimalTlsVersion": "[parameters('tls')]"}
+    },
+    {
+      "type": "Microsoft.Cache/redis",
+      "name": "cache",
+      "properties": {"minimumTlsVersion": "1.1"}
+    }
+  ]
+}
