@@ -55,11 +55,15 @@ class TestBinaryExistenceCheckIncludesBetterleaks:
                       "/usr/local/bin/zagware-cryptoscan-go"):
             assert path in run, f"{path} missing from the binary existence check"
 
-    def test_python_cbom_package_is_importable_in_the_image(self):
-        """scanner.py imports zagware_cbom lazily, so only a CBOM-enabled scan
-        would notice it missing from the image (or from PYTHONPATH)."""
+    def test_every_cbom_detector_module_is_importable_in_the_image(self):
+        """scanner.py imports zagware_cbom detectors lazily, so only a
+        CBOM-enabled scan would notice one missing from the image (or from
+        PYTHONPATH)."""
         run = _step("Verify scanner entrypoint")["run"]
-        assert "import zagware_cbom.python_detector" in run
+        modules = sorted(p.stem for p in (REPO_ROOT / "src" / "zagware_cbom").glob("*_detector.py"))
+        assert "python_detector" in modules  # the glob is not vacuous
+        for module in modules:
+            assert f"zagware_cbom.{module}" in run, f"{module} is not import-checked in CI"
 
 
 class TestGoDetectorTestsRunInCi:

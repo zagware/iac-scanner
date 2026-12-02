@@ -432,13 +432,31 @@ Decision point, informed by the Phase 0 spike (§8, D4):
   BouncyCastle class names. Transformation strings carry most of the signal in JCA, so string-
   literal matching gets far further than it would in Python.
 
-**Recommendation:** B for core coverage (keeps the core image free of Node and stays
-single-vendor-dependency-free). Optionally add A later as an "enhanced" detector in
+**Decided: B** (D4). It keeps the core image free of Node and stays
+single-vendor-dependency-free. Optionally add A later as an "enhanced" detector in
 `:reachability` if cdxgen proves materially better. Also covers Kotlin (same JCA APIs) and
 `java.security` (moved here from Phase 2): `jdk.tls.disabledAlgorithms`,
 `jdk.certpath.disabledAlgorithms` and `jdk.tls.legacyAlgorithms` say which algorithms a JDK still
 permits, so they are reported as enabled-weak protocol/algorithm assets. The fixture is already
 in `tests/fixtures/cbom/certs-and-config/java.security`.
+
+**Implementation.** Both detectors live in the Phase 2 package, in-process and stdlib-only, and
+follow the Phase 2 detection contract unchanged:
+
+- `zagware_cbom.clike`: one tokenizer for Java, Kotlin and JS/TS. It is not a parser. It gets
+  comments, string literals (Java text blocks, Kotlin raw strings, JS template literals) and JS
+  regex literals right, and returns interpolated strings (`` `aes-${n}-cbc` ``, Kotlin
+  `"AES/$mode"`) as non-literals, so they are never matched. Small helpers delimit call
+  arguments, object literals and arrays.
+- `zagware_cbom.common`: the attacker-safe walk (no symlinks, regular files ≤ 1 MiB, `.git`
+  skipped) and the output order, now shared by all three in-process detectors.
+- `zagware_cbom.jvm_detector` (`zagware:jvm`, rules `rules/jvm.json`, `ZCB-JV-*`): `*.java`,
+  `*.kt`, `*.kts`, and `java.security` policy files.
+- `zagware_cbom.js_detector` (`zagware:js`, rules `rules/js.json`, `ZCB-JS-*`): `*.js` `*.mjs`
+  `*.cjs` `*.jsx` `*.ts` `*.tsx` `*.mts` `*.cts`, skipping `*.d.ts` and `*.min.js`. Module
+  bindings (`require`, ES `import`, TS `import = require`) are resolved per file.
+
+Both prefilter on raw bytes, so files that cannot match are never tokenized.
 
 **Acceptance:** fixtures for JCA transformation strings (incl. `AES/ECB/PKCS5Padding` → ECB broken,
 `RSA/ECB/OAEPWithSHA-256…` → RSA vulnerable, not ECB), Node `crypto` and WebCrypto.
@@ -485,7 +503,7 @@ platform makes it an inventory a CISO can report from.
 | D1 | Default on or off | opt-in / default-on | **Decided: opt-in** through 3.x. Default-on (inventory only, no gate) at 4.0 | Phase 1 |
 | D2 | Does a CBOM scan failure fail the run? | `return 1` like other engines / degrade with a warning | **Decided:** `return 1` **when enabled**, for consistency with QUAL-01. Users who opt in get the same guarantees | Phase 1 |
 | D3 | Stay single-file or introduce a package | grow `scanner.py` / `src/zagware/` package + Dockerfile `COPY` of the dir | Phase 1 stays in `scanner.py`. **Phase 2 moves detectors and rules to `src/zagware_cbom/`** (rules will be hundreds of entries); update Dockerfile, `PYTHONPATH`, and the entrypoint test | Phase 2 |
-| D4 | JS/TS + Java approach | cdxgen in `:reachability` / own detectors | Own detectors (Option B). The spike confirmed cdxgen needs no JDK, but it needs `libatomic`+`libstdc++`, 76 MB and ~250 MB RSS, and its keystore output is opaque | Phase 3 |
+| D4 | JS/TS + Java approach | cdxgen in `:reachability` / own detectors | **Decided:** own detectors (Option B). The spike confirmed cdxgen needs no JDK, but it needs `libatomic`+`libstdc++`, 76 MB and ~250 MB RSS, and its keystore output is opaque | Phase 3 |
 | D5 | Report inventory-only (resistant/acceptable) assets in the PR comment? | no / collapsed count only | **Decided:** collapsed count only. The full list lives in the CBOM artifact | Phase 1 |
 | D6 | CBOM artifact naming | `cbom-*.json` / `cbom-*.cdx.json` | **Decided:** `.cdx.json` for CycloneDX docs (tooling recognises it), `cbom-new.json` for findings | Phase 1 |
 | D7 | CycloneDX version of our document | 1.6 / 1.7 (what theia and cdxgen emit) | **Decided: 1.6.** We rebuild the document and use nothing 1.7-only. Widest consumer support | Phase 1 |

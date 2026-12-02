@@ -322,8 +322,9 @@ def test_symlinks_escaping_root_are_not_read(tmp_path, monkeypatch):
     os.symlink(outside / "secret.py", repo / "link.py")
     os.symlink(outside, repo / "linkdir")
     read: list[str] = []
-    real_read = det._read_regular
-    monkeypatch.setattr(det, "_read_regular", lambda p: read.append(p) or real_read(p))
+    import zagware_cbom.common as common
+    real_read = common.read_regular
+    monkeypatch.setattr(common, "read_regular", lambda p: read.append(p) or real_read(p))
     found = det.scan(str(repo), _never)
     assert [(d["file_path"], d["family"]) for d in found] == [("ok.py", "SHA-1")]
     assert read == [str(repo / "ok.py")]

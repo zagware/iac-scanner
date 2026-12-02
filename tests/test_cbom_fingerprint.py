@@ -6,13 +6,12 @@ assets that only differ by file or by which certificate it is.
 from __future__ import annotations
 
 import base64
-import shutil
 
 import pytest
 
 import scanner
-from conftest import (CBOM_FIXTURES, certificate_components, load_json_fixture, openssl_component,
-                      real_theia_bin, theia_doc)
+from conftest import (CBOM_FIXTURES, certificate_components, copy_theia_tree, load_json_fixture,
+                      openssl_component, real_theia_bin, theia_doc)
 
 SPKI_A = base64.b64encode(b"\x30\x82spki-A" + bytes(range(40))).decode()
 SPKI_B = base64.b64encode(b"\x30\x82spki-B" + bytes(range(40))).decode()
@@ -81,7 +80,7 @@ def _scan_two_copies(tmp_path, mod):
     base = tmp_path / "base-clone" / "repo"
     head = tmp_path / "elsewhere" / "head-clone"
     for dest in (base, head):
-        shutil.copytree(CBOM_FIXTURES / "certs-and-config", dest)
+        copy_theia_tree(dest)
     (tmp_path / "t-base").mkdir()
     (tmp_path / "t-head").mkdir()
     return (mod.run_cbom_scan(str(base), str(tmp_path / "t-base"), "base"),

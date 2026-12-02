@@ -1,0 +1,2146 @@
+{
+  "schema": 1,
+  "attribution": "API coverage from the Node.js crypto/tls documentation, the W3C Web Cryptography API, OpenSSL cipher and digest names, and the jsonwebtoken, jose, node-forge, crypto-js and bcrypt package documentation; the digest, curve, TLS-version and JWS tables follow rules/python.json. No rule code or mapping tables were copied from other projects.",
+  "modules": {
+    "crypto": "crypto",
+    "node:crypto": "crypto",
+    "tls": "tls",
+    "node:tls": "tls",
+    "https": "https",
+    "node:https": "https",
+    "http2": "http2",
+    "node:http2": "http2",
+    "jsonwebtoken": "jsonwebtoken",
+    "jose": "jose",
+    "node-forge": "forge",
+    "crypto-js": "CryptoJS",
+    "crypto-js/core": "CryptoJS",
+    "bcrypt": "bcrypt",
+    "bcryptjs": "bcryptjs",
+    "crypto-js/md5": "CryptoJS.MD5",
+    "crypto-js/sha1": "CryptoJS.SHA1",
+    "crypto-js/sha224": "CryptoJS.SHA224",
+    "crypto-js/sha256": "CryptoJS.SHA256",
+    "crypto-js/sha384": "CryptoJS.SHA384",
+    "crypto-js/sha512": "CryptoJS.SHA512",
+    "crypto-js/sha3": "CryptoJS.SHA3",
+    "crypto-js/ripemd160": "CryptoJS.RIPEMD160",
+    "crypto-js/hmac-md5": "CryptoJS.HmacMD5",
+    "crypto-js/hmac-sha1": "CryptoJS.HmacSHA1",
+    "crypto-js/hmac-sha224": "CryptoJS.HmacSHA224",
+    "crypto-js/hmac-sha256": "CryptoJS.HmacSHA256",
+    "crypto-js/hmac-sha384": "CryptoJS.HmacSHA384",
+    "crypto-js/hmac-sha512": "CryptoJS.HmacSHA512",
+    "crypto-js/hmac-sha3": "CryptoJS.HmacSHA3",
+    "crypto-js/hmac-ripemd160": "CryptoJS.HmacRIPEMD160",
+    "crypto-js/aes": "CryptoJS.AES",
+    "crypto-js/tripledes": "CryptoJS.TripleDES",
+    "crypto-js/rc4": "CryptoJS.RC4",
+    "crypto-js/blowfish": "CryptoJS.Blowfish",
+    "crypto-js/pbkdf2": "CryptoJS.PBKDF2",
+    "crypto-js/mode-ecb": "CryptoJS.mode.ECB",
+    "crypto-js/mode-cfb": "CryptoJS.mode.CFB",
+    "crypto-js/mode-ofb": "CryptoJS.mode.OFB",
+    "crypto-js/mode-ctr": "CryptoJS.mode.CTR",
+    "crypto-js/mode-ctr-gladman": "CryptoJS.mode.CTRGladman"
+  },
+  "globals": {
+    "crypto": "crypto",
+    "window.crypto": "crypto",
+    "globalThis.crypto": "crypto",
+    "self.crypto": "crypto",
+    "global.crypto": "crypto"
+  },
+  "aliases": {
+    "crypto.webcrypto.subtle": "subtle",
+    "crypto.subtle": "subtle",
+    "crypto.webcrypto": "crypto"
+  },
+  "fluent": {
+    "jose.SignJWT()": [
+      "setProtectedHeader",
+      "setUnprotectedHeader",
+      "setIssuer",
+      "setSubject",
+      "setAudience",
+      "setJti",
+      "setNotBefore",
+      "setExpirationTime",
+      "setIssuedAt"
+    ],
+    "jose.CompactSign()": [
+      "setProtectedHeader"
+    ],
+    "jose.FlattenedSign()": [
+      "setProtectedHeader",
+      "setUnprotectedHeader"
+    ]
+  },
+  "gates": {
+    "tls": {
+      "note": "The file loads a TLS-capable module or calls a TLS entry point.",
+      "modules": [
+        "tls",
+        "https",
+        "http2"
+      ],
+      "calls": [
+        "createSecureContext",
+        "createServer",
+        "createSecureServer",
+        "connect",
+        "Agent"
+      ]
+    }
+  },
+  "tables": {
+    "hash": {
+      "note": "Digest algorithms. Strings are matched after lower-casing and dropping non-alphanumerics (\"SHA-256\" == \"sha256\"), so OpenSSL/Node names ('sha512-256', 'RSA-SHA256', 'sha256WithRSAEncryption'), WebCrypto names ('SHA-256') and JWK-style names share one key. Symbols are crypto-js and node-forge digest objects. crypto-js SHA3 is Keccak with a 512-bit default output.",
+      "entries": {
+        "md2": {
+          "family": "MD2",
+          "primitive": "hash",
+          "parameter": "",
+          "display": "MD2"
+        },
+        "md4": {
+          "family": "MD4",
+          "primitive": "hash",
+          "parameter": "",
+          "display": "MD4"
+        },
+        "md5": {
+          "family": "MD5",
+          "primitive": "hash",
+          "parameter": "",
+          "display": "MD5"
+        },
+        "sha1": {
+          "family": "SHA-1",
+          "primitive": "hash",
+          "parameter": "",
+          "display": "SHA-1"
+        },
+        "sha224": {
+          "family": "SHA-2",
+          "primitive": "hash",
+          "parameter": "224",
+          "display": "SHA-224"
+        },
+        "sha256": {
+          "family": "SHA-2",
+          "primitive": "hash",
+          "parameter": "256",
+          "display": "SHA-256"
+        },
+        "sha384": {
+          "family": "SHA-2",
+          "primitive": "hash",
+          "parameter": "384",
+          "display": "SHA-384"
+        },
+        "sha512": {
+          "family": "SHA-2",
+          "primitive": "hash",
+          "parameter": "512",
+          "display": "SHA-512"
+        },
+        "sha512224": {
+          "family": "SHA-2",
+          "primitive": "hash",
+          "parameter": "224",
+          "display": "SHA-512/224"
+        },
+        "sha512256": {
+          "family": "SHA-2",
+          "primitive": "hash",
+          "parameter": "256",
+          "display": "SHA-512/256"
+        },
+        "sha3224": {
+          "family": "SHA-3",
+          "primitive": "hash",
+          "parameter": "224",
+          "display": "SHA3-224"
+        },
+        "sha3256": {
+          "family": "SHA-3",
+          "primitive": "hash",
+          "parameter": "256",
+          "display": "SHA3-256"
+        },
+        "sha3384": {
+          "family": "SHA-3",
+          "primitive": "hash",
+          "parameter": "384",
+          "display": "SHA3-384"
+        },
+        "sha3512": {
+          "family": "SHA-3",
+          "primitive": "hash",
+          "parameter": "512",
+          "display": "SHA3-512"
+        },
+        "shake128": {
+          "family": "SHA-3",
+          "primitive": "hash",
+          "parameter": "",
+          "display": "SHAKE128"
+        },
+        "shake256": {
+          "family": "SHA-3",
+          "primitive": "hash",
+          "parameter": "",
+          "display": "SHAKE256"
+        },
+        "blake2b": {
+          "family": "BLAKE2",
+          "primitive": "hash",
+          "parameter": "512",
+          "display": "BLAKE2b-512"
+        },
+        "blake2s": {
+          "family": "BLAKE2",
+          "primitive": "hash",
+          "parameter": "256",
+          "display": "BLAKE2s-256"
+        },
+        "ripemd160": {
+          "family": "RIPEMD-160",
+          "primitive": "hash",
+          "parameter": "",
+          "display": "RIPEMD-160"
+        }
+      },
+      "strings": {
+        "sha": "sha1",
+        "ripemd": "ripemd160",
+        "rmd160": "ripemd160",
+        "blake2b512": "blake2b",
+        "blake2s256": "blake2s",
+        "rsamd4": "md4",
+        "rsamd5": "md5",
+        "rsasha1": "sha1",
+        "rsasha224": "sha224",
+        "rsasha256": "sha256",
+        "rsasha384": "sha384",
+        "rsasha512": "sha512",
+        "rsasha512224": "sha512224",
+        "rsasha512256": "sha512256",
+        "rsasha3224": "sha3224",
+        "rsasha3256": "sha3256",
+        "rsasha3384": "sha3384",
+        "rsasha3512": "sha3512",
+        "rsaripemd160": "ripemd160",
+        "md4withrsaencryption": "md4",
+        "md5withrsaencryption": "md5",
+        "sha1withrsaencryption": "sha1",
+        "sha224withrsaencryption": "sha224",
+        "sha256withrsaencryption": "sha256",
+        "sha384withrsaencryption": "sha384",
+        "sha512withrsaencryption": "sha512",
+        "sha512224withrsaencryption": "sha512224",
+        "sha512256withrsaencryption": "sha512256",
+        "rsasha12": "sha1",
+        "ripemd160withrsa": "ripemd160",
+        "dsasha1": "sha1",
+        "dsawithsha1": "sha1",
+        "dsasha224": "sha224",
+        "dsawithsha224": "sha224",
+        "dsasha256": "sha256",
+        "dsawithsha256": "sha256",
+        "ecdsawithsha1": "sha1",
+        "ecdsawithsha224": "sha224",
+        "ecdsawithsha256": "sha256",
+        "ecdsawithsha384": "sha384",
+        "ecdsawithsha512": "sha512",
+        "ssl3md5": "md5",
+        "ssl3sha1": "sha1"
+      },
+      "symbols": {
+        "CryptoJS.MD5": "md5",
+        "CryptoJS.SHA1": "sha1",
+        "CryptoJS.SHA224": "sha224",
+        "CryptoJS.SHA256": "sha256",
+        "CryptoJS.SHA384": "sha384",
+        "CryptoJS.SHA512": "sha512",
+        "CryptoJS.SHA3": "sha3512",
+        "CryptoJS.RIPEMD160": "ripemd160",
+        "CryptoJS.HmacMD5": "md5",
+        "CryptoJS.HmacSHA1": "sha1",
+        "CryptoJS.HmacSHA224": "sha224",
+        "CryptoJS.HmacSHA256": "sha256",
+        "CryptoJS.HmacSHA384": "sha384",
+        "CryptoJS.HmacSHA512": "sha512",
+        "CryptoJS.HmacSHA3": "sha3512",
+        "CryptoJS.HmacRIPEMD160": "ripemd160",
+        "CryptoJS.algo.MD5": "md5",
+        "CryptoJS.algo.SHA1": "sha1",
+        "CryptoJS.algo.SHA224": "sha224",
+        "CryptoJS.algo.SHA256": "sha256",
+        "CryptoJS.algo.SHA384": "sha384",
+        "CryptoJS.algo.SHA512": "sha512",
+        "CryptoJS.algo.SHA3": "sha3512",
+        "CryptoJS.algo.RIPEMD160": "ripemd160",
+        "CryptoJS.algo.MD5.create": "md5",
+        "CryptoJS.algo.SHA1.create": "sha1",
+        "CryptoJS.algo.SHA224.create": "sha224",
+        "CryptoJS.algo.SHA256.create": "sha256",
+        "CryptoJS.algo.SHA384.create": "sha384",
+        "CryptoJS.algo.SHA512.create": "sha512",
+        "CryptoJS.algo.SHA3.create": "sha3512",
+        "CryptoJS.algo.RIPEMD160.create": "ripemd160",
+        "forge.md.md5.create": "md5",
+        "forge.md.sha1.create": "sha1",
+        "forge.md.sha256.create": "sha256",
+        "forge.md.sha384.create": "sha384",
+        "forge.md.sha512.create": "sha512",
+        "forge.md.sha512.sha224.create": "sha512224",
+        "forge.md.sha512.sha256.create": "sha512256",
+        "forge.md.sha512.sha384.create": "sha384",
+        "forge.md5.create": "md5",
+        "forge.sha1.create": "sha1",
+        "forge.sha256.create": "sha256",
+        "forge.sha384.create": "sha384",
+        "forge.sha512.create": "sha512"
+      }
+    },
+    "sign_key": {
+      "note": "Public-key family named by a Node signature algorithm string ('RSA-SHA256', 'sha1WithRSAEncryption', 'DSA-SHA1', 'ecdsa-with-SHA256'). A bare digest name ('sha256') names no key family.",
+      "entries": {
+        "rsa": {
+          "family": "RSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "dsa": {
+          "family": "DSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "ecdsa": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": ""
+        }
+      },
+      "strings": {
+        "rsamd4": "rsa",
+        "rsamd5": "rsa",
+        "rsasha1": "rsa",
+        "rsasha224": "rsa",
+        "rsasha256": "rsa",
+        "rsasha384": "rsa",
+        "rsasha512": "rsa",
+        "rsasha512224": "rsa",
+        "rsasha512256": "rsa",
+        "rsasha3224": "rsa",
+        "rsasha3256": "rsa",
+        "rsasha3384": "rsa",
+        "rsasha3512": "rsa",
+        "rsaripemd160": "rsa",
+        "md4withrsaencryption": "rsa",
+        "md5withrsaencryption": "rsa",
+        "sha1withrsaencryption": "rsa",
+        "sha224withrsaencryption": "rsa",
+        "sha256withrsaencryption": "rsa",
+        "sha384withrsaencryption": "rsa",
+        "sha512withrsaencryption": "rsa",
+        "sha512224withrsaencryption": "rsa",
+        "sha512256withrsaencryption": "rsa",
+        "rsasha12": "rsa",
+        "ripemd160withrsa": "rsa",
+        "dsasha1": "dsa",
+        "dsawithsha1": "dsa",
+        "dsasha224": "dsa",
+        "dsawithsha224": "dsa",
+        "dsasha256": "dsa",
+        "dsawithsha256": "dsa",
+        "ecdsawithsha1": "ecdsa",
+        "ecdsawithsha224": "ecdsa",
+        "ecdsawithsha256": "ecdsa",
+        "ecdsawithsha384": "ecdsa",
+        "ecdsawithsha512": "ecdsa"
+      }
+    },
+    "ec_curve": {
+      "note": "Named elliptic curves (Node/OpenSSL names, WebCrypto and JWK 'crv' names). Ed/Curve25519/448 select their own parameter strings; the family always comes from the algorithm.",
+      "entries": {
+        "p192": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "P-192"
+        },
+        "p224": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "P-224"
+        },
+        "p256": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "P-256"
+        },
+        "p384": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "P-384"
+        },
+        "p521": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "P-521"
+        },
+        "secp256k1": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "secp256k1"
+        },
+        "brainpoolp256r1": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "brainpoolP256r1"
+        },
+        "brainpoolp384r1": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "brainpoolP384r1"
+        },
+        "brainpoolp512r1": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "brainpoolP512r1"
+        },
+        "ed25519": {
+          "family": "EdDSA",
+          "primitive": "signature",
+          "parameter": "Ed25519"
+        },
+        "ed448": {
+          "family": "EdDSA",
+          "primitive": "signature",
+          "parameter": "Ed448"
+        },
+        "curve25519": {
+          "family": "X25519",
+          "primitive": "key-agree",
+          "parameter": ""
+        },
+        "curve448": {
+          "family": "X448",
+          "primitive": "key-agree",
+          "parameter": ""
+        }
+      },
+      "strings": {
+        "secp192r1": "p192",
+        "nistp192": "p192",
+        "prime192v1": "p192",
+        "secp224r1": "p224",
+        "nistp224": "p224",
+        "secp256r1": "p256",
+        "nistp256": "p256",
+        "prime256v1": "p256",
+        "secp384r1": "p384",
+        "nistp384": "p384",
+        "secp521r1": "p521",
+        "nistp521": "p521",
+        "x25519": "curve25519",
+        "x448": "curve448",
+        "p256k": "secp256k1"
+      }
+    },
+    "dh_group": {
+      "note": "Node crypto.getDiffieHellman() MODP groups (RFC 2409, RFC 3526) -> prime size in bits.",
+      "entries": {
+        "modp1": {
+          "parameter": "768"
+        },
+        "modp2": {
+          "parameter": "1024"
+        },
+        "modp5": {
+          "parameter": "1536"
+        },
+        "modp14": {
+          "parameter": "2048"
+        },
+        "modp15": {
+          "parameter": "3072"
+        },
+        "modp16": {
+          "parameter": "4096"
+        },
+        "modp17": {
+          "parameter": "6144"
+        },
+        "modp18": {
+          "parameter": "8192"
+        }
+      }
+    },
+    "openssl_mode": {
+      "note": "OpenSSL cipher-name mode suffixes. AEAD modes make the primitive 'ae'; wrap / wrap-pad are RFC 3394 / RFC 5649 key wrap.",
+      "entries": {
+        "ecb": {
+          "mode": "ecb",
+          "primitive": "block-cipher"
+        },
+        "cbc": {
+          "mode": "cbc",
+          "primitive": "block-cipher"
+        },
+        "cfb": {
+          "mode": "cfb",
+          "primitive": "block-cipher"
+        },
+        "cfb1": {
+          "mode": "cfb",
+          "primitive": "block-cipher"
+        },
+        "cfb8": {
+          "mode": "cfb",
+          "primitive": "block-cipher"
+        },
+        "ofb": {
+          "mode": "ofb",
+          "primitive": "block-cipher"
+        },
+        "ctr": {
+          "mode": "ctr",
+          "primitive": "block-cipher"
+        },
+        "xts": {
+          "mode": "xts",
+          "primitive": "block-cipher"
+        },
+        "gcm": {
+          "mode": "gcm",
+          "primitive": "ae"
+        },
+        "ccm": {
+          "mode": "ccm",
+          "primitive": "ae"
+        },
+        "ocb": {
+          "mode": "ocb",
+          "primitive": "ae"
+        },
+        "siv": {
+          "mode": "siv",
+          "primitive": "ae"
+        },
+        "wrap": {
+          "mode": "kw",
+          "primitive": "block-cipher"
+        },
+        "wrappad": {
+          "mode": "kwp",
+          "primitive": "block-cipher"
+        }
+      }
+    },
+    "openssl_legacy_cipher": {
+      "note": "OpenSSL names of 64-bit-block ciphers and their default mode when the name has no mode suffix ('des' is des-cbc, 'des-ede3' is ECB, 'des3' is des-ede3-cbc). IDEA and SEED have no family in the vocabulary and are not reported.",
+      "entries": {
+        "desede3": {
+          "family": "3DES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "ecb"
+        },
+        "desede": {
+          "family": "3DES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "ecb"
+        },
+        "des3": {
+          "family": "3DES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "desx": {
+          "family": "DES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "des": {
+          "family": "DES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "blowfish": {
+          "family": "Blowfish",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "bf": {
+          "family": "Blowfish",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "cast5": {
+          "family": "CAST5",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "cast": {
+          "family": "CAST5",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "rc240": {
+          "family": "RC2",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "rc264": {
+          "family": "RC2",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "rc2": {
+          "family": "RC2",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        }
+      }
+    },
+    "openssl_cipher": {
+      "note": "OpenSSL cipher names accepted by Node createCipheriv / createDecipheriv (normalised: 'aes-128-ecb' == 'aes128ecb', 'id-aes128-GCM' == 'idaes128gcm'). Explicit entries first, then the patterns: each pattern's regex is matched against the normalised name; a group either copies its text into a field or looks it up in another table (with an optional default key when the group did not match). 'aes256' with no mode is CBC, as in OpenSSL. ARIA, Camellia, SM4 and SEED have no family in the vocabulary and are not reported.",
+      "entries": {
+        "rc4": {
+          "family": "RC4",
+          "primitive": "stream-cipher",
+          "parameter": "",
+          "mode": ""
+        },
+        "rc440": {
+          "family": "RC4",
+          "primitive": "stream-cipher",
+          "parameter": "",
+          "mode": ""
+        },
+        "rc4hmacmd5": {
+          "family": "RC4",
+          "primitive": "stream-cipher",
+          "parameter": "",
+          "mode": ""
+        },
+        "chacha20": {
+          "family": "ChaCha20",
+          "primitive": "stream-cipher",
+          "parameter": "256",
+          "mode": ""
+        },
+        "chacha20poly1305": {
+          "family": "ChaCha20-Poly1305",
+          "primitive": "ae",
+          "parameter": "256",
+          "mode": ""
+        }
+      },
+      "patterns": [
+        {
+          "regex": "(?:id)?aes(128|192|256)(ecb|cbc|cfb1|cfb8|cfb|ofb|ctr|gcm|ccm|ocb|xts|siv|wrappad|wrap)?(?:hmacsha1|hmacsha256)?",
+          "base": {
+            "family": "AES",
+            "primitive": "block-cipher",
+            "parameter": "",
+            "mode": ""
+          },
+          "groups": [
+            {
+              "field": "parameter"
+            },
+            {
+              "table": "openssl_mode",
+              "default": "cbc"
+            }
+          ]
+        },
+        {
+          "regex": "(desede3|desede|desx|des3|des|blowfish|bf|cast5|cast|rc240|rc264|rc2)(cbc|ecb|cfb1|cfb8|cfb|ofb)?",
+          "base": {
+            "family": "DES",
+            "primitive": "block-cipher",
+            "parameter": "",
+            "mode": ""
+          },
+          "groups": [
+            {
+              "table": "openssl_legacy_cipher"
+            },
+            {
+              "table": "openssl_mode"
+            }
+          ]
+        }
+      ]
+    },
+    "node_keypair_type": {
+      "note": "Node generateKeyPair / generateKeyPairSync key types. An 'ec' key may serve ECDSA or ECDH; reported as ECDSA, like the Python detector.",
+      "entries": {
+        "rsa": {
+          "family": "RSA",
+          "primitive": "pke",
+          "parameter": ""
+        },
+        "rsapss": {
+          "family": "RSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "dsa": {
+          "family": "DSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "ec": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "ed25519": {
+          "family": "EdDSA",
+          "primitive": "signature",
+          "parameter": "Ed25519"
+        },
+        "ed448": {
+          "family": "EdDSA",
+          "primitive": "signature",
+          "parameter": "Ed448"
+        },
+        "x25519": {
+          "family": "X25519",
+          "primitive": "key-agree",
+          "parameter": ""
+        },
+        "x448": {
+          "family": "X448",
+          "primitive": "key-agree",
+          "parameter": ""
+        },
+        "dh": {
+          "family": "DH",
+          "primitive": "key-agree",
+          "parameter": ""
+        }
+      }
+    },
+    "node_secret_key_type": {
+      "note": "Node generateKey / generateKeySync secret key types.",
+      "entries": {
+        "aes": {
+          "family": "AES",
+          "primitive": "block-cipher",
+          "parameter": ""
+        },
+        "hmac": {
+          "family": "HMAC",
+          "primitive": "mac",
+          "parameter": ""
+        }
+      }
+    },
+    "webcrypto_alg": {
+      "note": "W3C Web Cryptography algorithm names (string or the 'name' of an algorithm object). The AES mode comes from the name.",
+      "entries": {
+        "rsaoaep": {
+          "family": "RSA",
+          "primitive": "pke",
+          "parameter": "",
+          "mode": ""
+        },
+        "rsassapkcs1v15": {
+          "family": "RSA",
+          "primitive": "signature",
+          "parameter": "",
+          "mode": ""
+        },
+        "rsapss": {
+          "family": "RSA",
+          "primitive": "signature",
+          "parameter": "",
+          "mode": ""
+        },
+        "ecdsa": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "",
+          "mode": ""
+        },
+        "ecdh": {
+          "family": "ECDH",
+          "primitive": "key-agree",
+          "parameter": "",
+          "mode": ""
+        },
+        "ed25519": {
+          "family": "EdDSA",
+          "primitive": "signature",
+          "parameter": "Ed25519",
+          "mode": ""
+        },
+        "ed448": {
+          "family": "EdDSA",
+          "primitive": "signature",
+          "parameter": "Ed448",
+          "mode": ""
+        },
+        "x25519": {
+          "family": "X25519",
+          "primitive": "key-agree",
+          "parameter": "",
+          "mode": ""
+        },
+        "x448": {
+          "family": "X448",
+          "primitive": "key-agree",
+          "parameter": "",
+          "mode": ""
+        },
+        "aesgcm": {
+          "family": "AES",
+          "primitive": "ae",
+          "parameter": "",
+          "mode": "gcm"
+        },
+        "aescbc": {
+          "family": "AES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "aesctr": {
+          "family": "AES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "ctr"
+        },
+        "aeskw": {
+          "family": "AES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "kw"
+        },
+        "hmac": {
+          "family": "HMAC",
+          "primitive": "mac",
+          "parameter": "",
+          "mode": ""
+        },
+        "pbkdf2": {
+          "family": "PBKDF2",
+          "primitive": "kdf",
+          "parameter": "",
+          "mode": ""
+        },
+        "hkdf": {
+          "family": "HKDF",
+          "primitive": "kdf",
+          "parameter": "",
+          "mode": ""
+        }
+      }
+    },
+    "tls_version": {
+      "note": "Pinned SSL/TLS protocol versions: Node minVersion / maxVersion / tls.DEFAULT_*_VERSION values and secureProtocol method names. Negotiating methods ('TLS_method', 'SSLv23_method') pin nothing and are not listed.",
+      "entries": {
+        "ssl2": {
+          "family": "SSL",
+          "primitive": "other",
+          "parameter": "2"
+        },
+        "ssl3": {
+          "family": "SSL",
+          "primitive": "other",
+          "parameter": "3"
+        },
+        "tls10": {
+          "family": "TLS",
+          "primitive": "other",
+          "parameter": "1.0"
+        },
+        "tls11": {
+          "family": "TLS",
+          "primitive": "other",
+          "parameter": "1.1"
+        },
+        "tls12": {
+          "family": "TLS",
+          "primitive": "other",
+          "parameter": "1.2"
+        },
+        "tls13": {
+          "family": "TLS",
+          "primitive": "other",
+          "parameter": "1.3"
+        }
+      },
+      "strings": {
+        "tlsv1": "tls10",
+        "tlsv10": "tls10",
+        "tlsv11": "tls11",
+        "tlsv12": "tls12",
+        "tlsv13": "tls13",
+        "sslv2method": "ssl2",
+        "sslv2clientmethod": "ssl2",
+        "sslv2servermethod": "ssl2",
+        "sslv3method": "ssl3",
+        "sslv3clientmethod": "ssl3",
+        "sslv3servermethod": "ssl3",
+        "tlsv1method": "tls10",
+        "tlsv1clientmethod": "tls10",
+        "tlsv1servermethod": "tls10",
+        "tlsv11method": "tls11",
+        "tlsv11clientmethod": "tls11",
+        "tlsv11servermethod": "tls11",
+        "tlsv12method": "tls12",
+        "tlsv12clientmethod": "tls12",
+        "tlsv12servermethod": "tls12"
+      }
+    },
+    "jwt_alg": {
+      "note": "JWS 'alg' names (RFC 7518, RFC 8037). RS*/PS* carry no key size, so the RSA parameter is unknown. ES512 is P-521.",
+      "entries": {
+        "hs256": {
+          "family": "HMAC",
+          "primitive": "mac",
+          "parameter": "SHA-256"
+        },
+        "rs256": {
+          "family": "RSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "ps256": {
+          "family": "RSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "hs384": {
+          "family": "HMAC",
+          "primitive": "mac",
+          "parameter": "SHA-384"
+        },
+        "rs384": {
+          "family": "RSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "ps384": {
+          "family": "RSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "hs512": {
+          "family": "HMAC",
+          "primitive": "mac",
+          "parameter": "SHA-512"
+        },
+        "rs512": {
+          "family": "RSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "ps512": {
+          "family": "RSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "es256": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "P-256"
+        },
+        "es256k": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "secp256k1"
+        },
+        "es384": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "P-384"
+        },
+        "es512": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "P-521"
+        },
+        "eddsa": {
+          "family": "EdDSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "ed25519": {
+          "family": "EdDSA",
+          "primitive": "signature",
+          "parameter": "Ed25519"
+        },
+        "ed448": {
+          "family": "EdDSA",
+          "primitive": "signature",
+          "parameter": "Ed448"
+        },
+        "none": {
+          "family": "JWT-none",
+          "primitive": "other",
+          "parameter": ""
+        }
+      }
+    },
+    "forge_cipher": {
+      "note": "node-forge forge.cipher algorithm names. The AES key size comes from the key, which is not read.",
+      "entries": {
+        "aesecb": {
+          "family": "AES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "ecb"
+        },
+        "aescbc": {
+          "family": "AES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "aescfb": {
+          "family": "AES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cfb"
+        },
+        "aesofb": {
+          "family": "AES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "ofb"
+        },
+        "aesctr": {
+          "family": "AES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "ctr"
+        },
+        "aesgcm": {
+          "family": "AES",
+          "primitive": "ae",
+          "parameter": "",
+          "mode": "gcm"
+        },
+        "3desecb": {
+          "family": "3DES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "ecb"
+        },
+        "3descbc": {
+          "family": "3DES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "desecb": {
+          "family": "DES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "ecb"
+        },
+        "descbc": {
+          "family": "DES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        }
+      }
+    },
+    "cryptojs_cipher": {
+      "note": "crypto-js cipher objects. Block ciphers default to CBC. Rabbit has no family in the vocabulary and is not reported.",
+      "entries": {
+        "aes": {
+          "family": "AES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "des": {
+          "family": "DES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "tripledes": {
+          "family": "3DES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "rc4": {
+          "family": "RC4",
+          "primitive": "stream-cipher",
+          "parameter": "",
+          "mode": ""
+        },
+        "blowfish": {
+          "family": "Blowfish",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        }
+      },
+      "symbols": {
+        "CryptoJS.AES.encrypt": "aes",
+        "CryptoJS.AES.decrypt": "aes",
+        "CryptoJS.DES.encrypt": "des",
+        "CryptoJS.DES.decrypt": "des",
+        "CryptoJS.TripleDES.encrypt": "tripledes",
+        "CryptoJS.TripleDES.decrypt": "tripledes",
+        "CryptoJS.RC4.encrypt": "rc4",
+        "CryptoJS.RC4.decrypt": "rc4",
+        "CryptoJS.RC4Drop.encrypt": "rc4",
+        "CryptoJS.RC4Drop.decrypt": "rc4",
+        "CryptoJS.Blowfish.encrypt": "blowfish",
+        "CryptoJS.Blowfish.decrypt": "blowfish"
+      }
+    },
+    "cryptojs_mode": {
+      "note": "crypto-js block modes (CryptoJS.mode.*).",
+      "entries": {
+        "ecb": {
+          "mode": "ecb"
+        },
+        "cbc": {
+          "mode": "cbc"
+        },
+        "cfb": {
+          "mode": "cfb"
+        },
+        "ofb": {
+          "mode": "ofb"
+        },
+        "ctr": {
+          "mode": "ctr"
+        }
+      },
+      "symbols": {
+        "CryptoJS.mode.ECB": "ecb",
+        "CryptoJS.mode.CBC": "cbc",
+        "CryptoJS.mode.CFB": "cfb",
+        "CryptoJS.mode.OFB": "ofb",
+        "CryptoJS.mode.CTR": "ctr",
+        "CryptoJS.mode.CTRGladman": "ctr"
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "ZCB-JS-0001",
+      "note": "Node crypto.createHash(algorithm) and crypto.hash(algorithm, data): the OpenSSL digest name.",
+      "symbols": [
+        "crypto.createHash",
+        "crypto.hash"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "hash",
+      "args": [
+        {
+          "pos": 0,
+          "table": "hash",
+          "fields": [
+            "family",
+            "parameter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0002",
+      "note": "Node crypto.createHmac(algorithm, key): HMAC with the named digest.",
+      "symbols": [
+        "crypto.createHmac"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "mac",
+      "family": "HMAC",
+      "args": [
+        {
+          "pos": 0,
+          "table": "hash",
+          "fields": {
+            "parameter": "display"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0003",
+      "note": "Node createCipheriv / createDecipheriv / createCipher / createDecipher(name): OpenSSL cipher name -> family, key size and mode.",
+      "symbols": [
+        "crypto.createCipheriv",
+        "crypto.createDecipheriv",
+        "crypto.createCipher",
+        "crypto.createDecipher"
+      ],
+      "asset_type": "algorithm",
+      "args": [
+        {
+          "pos": 0,
+          "table": "openssl_cipher",
+          "fields": [
+            "family",
+            "primitive",
+            "parameter",
+            "mode"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0004",
+      "note": "Node generateKeyPair / generateKeyPairSync(type, options): modulusLength (RSA, DSA), namedCurve (EC), primeLength or group (DH). divisorLength (DSA q size) is not a key size and is not read.",
+      "symbols": [
+        "crypto.generateKeyPair",
+        "crypto.generateKeyPairSync"
+      ],
+      "asset_type": "algorithm",
+      "args": [
+        {
+          "pos": 0,
+          "table": "node_keypair_type",
+          "fields": [
+            "family",
+            "primitive",
+            "parameter"
+          ]
+        },
+        {
+          "pos": 1,
+          "prop": "modulusLength",
+          "fields": {
+            "parameter": "value"
+          },
+          "when_family": [
+            "RSA",
+            "DSA"
+          ]
+        },
+        {
+          "pos": 1,
+          "prop": "namedCurve",
+          "table": "ec_curve",
+          "fields": [
+            "parameter"
+          ],
+          "when_family": [
+            "ECDSA"
+          ]
+        },
+        {
+          "pos": 1,
+          "prop": "primeLength",
+          "fields": {
+            "parameter": "value"
+          },
+          "when_family": [
+            "DH"
+          ]
+        },
+        {
+          "pos": 1,
+          "prop": "group",
+          "table": "dh_group",
+          "fields": [
+            "parameter"
+          ],
+          "when_family": [
+            "DH"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0005",
+      "note": "Node generateKeyPair('rsa-pss', { hashAlgorithm }) (or the deprecated 'hash' option): the PSS digest as its own detection.",
+      "symbols": [
+        "crypto.generateKeyPair",
+        "crypto.generateKeyPairSync"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "hash",
+      "args": [
+        {
+          "pos": 1,
+          "prop": "hash",
+          "table": "hash",
+          "fields": [
+            "family",
+            "parameter"
+          ]
+        },
+        {
+          "pos": 1,
+          "prop": "hashAlgorithm",
+          "table": "hash",
+          "fields": [
+            "family",
+            "parameter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0006",
+      "note": "Node generateKey / generateKeySync('aes' | 'hmac', { length }): the AES key length (an HMAC key length is not its digest).",
+      "symbols": [
+        "crypto.generateKey",
+        "crypto.generateKeySync"
+      ],
+      "asset_type": "algorithm",
+      "args": [
+        {
+          "pos": 0,
+          "table": "node_secret_key_type",
+          "fields": [
+            "family",
+            "primitive"
+          ]
+        },
+        {
+          "pos": 1,
+          "prop": "length",
+          "fields": {
+            "parameter": "value"
+          },
+          "when_family": [
+            "AES"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0007",
+      "note": "Node createSign / createVerify / crypto.sign / crypto.verify(algorithm, ...): the digest of the signature algorithm ('sha256', 'RSA-SHA1').",
+      "symbols": [
+        "crypto.createSign",
+        "crypto.createVerify",
+        "crypto.sign",
+        "crypto.verify"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "hash",
+      "args": [
+        {
+          "pos": 0,
+          "table": "hash",
+          "fields": [
+            "family",
+            "parameter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0008",
+      "note": "Node createSign / createVerify / crypto.sign / crypto.verify: the key family when the algorithm name carries one ('RSA-SHA256', 'DSA-SHA1', 'ecdsa-with-SHA256').",
+      "symbols": [
+        "crypto.createSign",
+        "crypto.createVerify",
+        "crypto.sign",
+        "crypto.verify"
+      ],
+      "asset_type": "algorithm",
+      "args": [
+        {
+          "pos": 0,
+          "table": "sign_key",
+          "fields": [
+            "family",
+            "primitive",
+            "parameter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0009",
+      "note": "Node pbkdf2 / pbkdf2Sync(password, salt, iterations, keylen, digest): PBKDF2 with the named HMAC digest.",
+      "symbols": [
+        "crypto.pbkdf2",
+        "crypto.pbkdf2Sync"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "kdf",
+      "family": "PBKDF2",
+      "args": [
+        {
+          "pos": 4,
+          "table": "hash",
+          "fields": {
+            "parameter": "display"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0010",
+      "note": "Node scrypt / scryptSync.",
+      "symbols": [
+        "crypto.scrypt",
+        "crypto.scryptSync"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "kdf",
+      "family": "scrypt"
+    },
+    {
+      "id": "ZCB-JS-0011",
+      "note": "Node hkdf / hkdfSync(digest, ...): HKDF with the named digest.",
+      "symbols": [
+        "crypto.hkdf",
+        "crypto.hkdfSync"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "kdf",
+      "family": "HKDF",
+      "args": [
+        {
+          "pos": 0,
+          "table": "hash",
+          "fields": {
+            "parameter": "display"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0012",
+      "note": "Node / WebCrypto CSPRNG: randomBytes, randomInt, randomUUID, randomFill(Sync), getRandomValues (inventory).",
+      "symbols": [
+        "crypto.randomBytes",
+        "crypto.randomInt",
+        "crypto.randomUUID",
+        "crypto.randomFill",
+        "crypto.randomFillSync",
+        "crypto.getRandomValues"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "drbg",
+      "family": "CSPRNG"
+    },
+    {
+      "id": "ZCB-JS-0013",
+      "note": "Node createECDH(curveName): ECDH on the named curve.",
+      "symbols": [
+        "crypto.createECDH"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "key-agree",
+      "family": "ECDH",
+      "args": [
+        {
+          "pos": 0,
+          "table": "ec_curve",
+          "fields": [
+            "parameter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0014",
+      "note": "Node createDiffieHellman(primeLength): DH with a generated prime of that size (a prime passed as a buffer or string leaves the size unknown).",
+      "symbols": [
+        "crypto.createDiffieHellman"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "key-agree",
+      "family": "DH",
+      "args": [
+        {
+          "pos": 0,
+          "fields": {
+            "parameter": "value"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0015",
+      "note": "Node getDiffieHellman / createDiffieHellmanGroup(groupName): DH over a fixed MODP group.",
+      "symbols": [
+        "crypto.getDiffieHellman",
+        "crypto.createDiffieHellmanGroup"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "key-agree",
+      "family": "DH",
+      "args": [
+        {
+          "pos": 0,
+          "table": "dh_group",
+          "fields": [
+            "parameter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0016",
+      "note": "TLS options objects: minVersion / maxVersion pinned to a TLS version string. Only in files that load tls/https/http2 or call a TLS entry point (gate 'tls').",
+      "on": "key",
+      "keys": {
+        "minVersion": "tls.minVersion",
+        "maxVersion": "tls.maxVersion"
+      },
+      "gate": "tls",
+      "asset_type": "protocol",
+      "primitive": "other",
+      "args": [
+        {
+          "pos": 0,
+          "table": "tls_version",
+          "fields": [
+            "family",
+            "parameter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0017",
+      "note": "TLS options objects: secureProtocol pinned to one SSL/TLS method ('TLSv1_method', 'SSLv3_method'). Gate 'tls'.",
+      "on": "key",
+      "keys": {
+        "secureProtocol": "tls.secureProtocol"
+      },
+      "gate": "tls",
+      "asset_type": "protocol",
+      "primitive": "other",
+      "args": [
+        {
+          "pos": 0,
+          "table": "tls_version",
+          "fields": [
+            "family",
+            "parameter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0018",
+      "note": "tls.DEFAULT_MIN_VERSION / tls.DEFAULT_MAX_VERSION assigned a TLS version string.",
+      "on": "assign",
+      "symbols": [
+        "tls.DEFAULT_MIN_VERSION",
+        "tls.DEFAULT_MAX_VERSION"
+      ],
+      "asset_type": "protocol",
+      "primitive": "other",
+      "args": [
+        {
+          "pos": 0,
+          "table": "tls_version",
+          "fields": [
+            "family",
+            "parameter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0019",
+      "note": "WebCrypto subtle.digest(algorithm, data): the digest ('SHA-1' or { name: 'SHA-1' }).",
+      "symbols": [
+        "subtle.digest"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "hash",
+      "args": [
+        {
+          "pos": 0,
+          "table": "hash",
+          "fields": [
+            "family",
+            "parameter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0020",
+      "note": "WebCrypto subtle.* algorithm arguments (string or object; symbols map to the argument positions holding an algorithm): modulusLength (RSA), namedCurve (ECDSA/ECDH), length (AES), hash (HMAC/PBKDF2/HKDF parameter).",
+      "symbols": {
+        "subtle.generateKey": [
+          0
+        ],
+        "subtle.encrypt": [
+          0
+        ],
+        "subtle.decrypt": [
+          0
+        ],
+        "subtle.sign": [
+          0
+        ],
+        "subtle.verify": [
+          0
+        ],
+        "subtle.deriveBits": [
+          0
+        ],
+        "subtle.deriveKey": [
+          0,
+          2
+        ],
+        "subtle.importKey": [
+          2
+        ],
+        "subtle.wrapKey": [
+          3
+        ],
+        "subtle.unwrapKey": [
+          3,
+          4
+        ]
+      },
+      "asset_type": "algorithm",
+      "args": [
+        {
+          "pos": 0,
+          "table": "webcrypto_alg",
+          "fields": [
+            "family",
+            "primitive",
+            "parameter",
+            "mode"
+          ]
+        },
+        {
+          "pos": 0,
+          "prop": "modulusLength",
+          "fields": {
+            "parameter": "value"
+          },
+          "when_family": [
+            "RSA"
+          ]
+        },
+        {
+          "pos": 0,
+          "prop": "namedCurve",
+          "table": "ec_curve",
+          "fields": [
+            "parameter"
+          ],
+          "when_family": [
+            "ECDSA",
+            "ECDH"
+          ]
+        },
+        {
+          "pos": 0,
+          "prop": "length",
+          "fields": {
+            "parameter": "value"
+          },
+          "when_family": [
+            "AES"
+          ]
+        },
+        {
+          "pos": 0,
+          "prop": "hash",
+          "table": "hash",
+          "fields": {
+            "parameter": "display"
+          },
+          "when_family": [
+            "HMAC",
+            "PBKDF2",
+            "HKDF"
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0021",
+      "note": "WebCrypto subtle.* algorithm objects: their 'hash' as its own detection (RSA-OAEP/RSA-PSS/RSASSA-PKCS1-v1_5/ECDSA). A hash already consumed as the HMAC/PBKDF2/HKDF parameter is not repeated.",
+      "symbols": {
+        "subtle.generateKey": [
+          0
+        ],
+        "subtle.encrypt": [
+          0
+        ],
+        "subtle.decrypt": [
+          0
+        ],
+        "subtle.sign": [
+          0
+        ],
+        "subtle.verify": [
+          0
+        ],
+        "subtle.deriveBits": [
+          0
+        ],
+        "subtle.deriveKey": [
+          0,
+          2
+        ],
+        "subtle.importKey": [
+          2
+        ],
+        "subtle.wrapKey": [
+          3
+        ],
+        "subtle.unwrapKey": [
+          3,
+          4
+        ]
+      },
+      "asset_type": "algorithm",
+      "primitive": "hash",
+      "args": [
+        {
+          "pos": 0,
+          "prop": "hash",
+          "table": "hash",
+          "fields": [
+            "family",
+            "parameter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0022",
+      "note": "jsonwebtoken sign(payload, key, { algorithm }): algorithm defaults to HS256.",
+      "symbols": [
+        "jsonwebtoken.sign"
+      ],
+      "asset_type": "algorithm",
+      "args": [
+        {
+          "pos": 2,
+          "prop": "algorithm",
+          "table": "jwt_alg",
+          "fields": [
+            "family",
+            "primitive",
+            "parameter"
+          ],
+          "default": "HS256"
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0023",
+      "note": "jsonwebtoken verify(token, key, { algorithms: [...] }): one detection per accepted algorithm ('none' -> JWT-none).",
+      "symbols": [
+        "jsonwebtoken.verify"
+      ],
+      "asset_type": "algorithm",
+      "args": [
+        {
+          "pos": 2,
+          "prop": "algorithms",
+          "table": "jwt_alg",
+          "fields": [
+            "family",
+            "primitive",
+            "parameter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0024",
+      "note": "jose SignJWT / CompactSign / FlattenedSign .setProtectedHeader({ alg }) (builder calls in between are collapsed via 'fluent').",
+      "symbols": [
+        "jose.SignJWT().setProtectedHeader",
+        "jose.CompactSign().setProtectedHeader",
+        "jose.FlattenedSign().setProtectedHeader"
+      ],
+      "asset_type": "algorithm",
+      "args": [
+        {
+          "pos": 0,
+          "prop": "alg",
+          "table": "jwt_alg",
+          "fields": [
+            "family",
+            "primitive",
+            "parameter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0025",
+      "note": "jose jwtVerify / compactVerify / flattenedVerify / generalVerify(..., { algorithms: [...] }).",
+      "symbols": [
+        "jose.jwtVerify",
+        "jose.compactVerify",
+        "jose.flattenedVerify",
+        "jose.generalVerify"
+      ],
+      "asset_type": "algorithm",
+      "args": [
+        {
+          "pos": 2,
+          "prop": "algorithms",
+          "table": "jwt_alg",
+          "fields": [
+            "family",
+            "primitive",
+            "parameter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0026",
+      "note": "jose generateKeyPair(alg, { modulusLength, crv }) / generateSecret(alg). jose's RSA modulusLength defaults to 2048.",
+      "symbols": [
+        "jose.generateKeyPair",
+        "jose.generateSecret"
+      ],
+      "asset_type": "algorithm",
+      "args": [
+        {
+          "pos": 0,
+          "table": "jwt_alg",
+          "fields": [
+            "family",
+            "primitive",
+            "parameter"
+          ]
+        },
+        {
+          "pos": 1,
+          "prop": "modulusLength",
+          "fields": {
+            "parameter": "value"
+          },
+          "default": 2048,
+          "when_family": [
+            "RSA"
+          ]
+        },
+        {
+          "pos": 1,
+          "prop": "crv",
+          "table": "ec_curve",
+          "fields": [
+            "parameter"
+          ],
+          "when_family": [
+            "EdDSA"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0027",
+      "note": "node-forge message digests: forge.md.<alg>.create() (and the forge.<alg> shortcuts).",
+      "symbols": [
+        "forge.md.md5.create",
+        "forge.md.sha1.create",
+        "forge.md.sha256.create",
+        "forge.md.sha384.create",
+        "forge.md.sha512.create",
+        "forge.md.sha512.sha224.create",
+        "forge.md.sha512.sha256.create",
+        "forge.md.sha512.sha384.create",
+        "forge.md5.create",
+        "forge.sha1.create",
+        "forge.sha256.create",
+        "forge.sha384.create",
+        "forge.sha512.create"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "hash",
+      "self": {
+        "table": "hash",
+        "fields": [
+          "family",
+          "parameter"
+        ]
+      }
+    },
+    {
+      "id": "ZCB-JS-0028",
+      "note": "node-forge HMAC: forge.hmac.create() then .start(md, key); md is a digest name or a forge.md object.",
+      "symbols": [
+        "forge.hmac.create().start"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "mac",
+      "family": "HMAC",
+      "args": [
+        {
+          "pos": 0,
+          "table": "hash",
+          "fields": {
+            "parameter": "display"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0029",
+      "note": "node-forge forge.cipher.createCipher / createDecipher(algorithm, key): 'AES-ECB', '3DES-CBC', 'DES-ECB', 'AES-GCM', ...",
+      "symbols": [
+        "forge.cipher.createCipher",
+        "forge.cipher.createDecipher"
+      ],
+      "asset_type": "algorithm",
+      "args": [
+        {
+          "pos": 0,
+          "table": "forge_cipher",
+          "fields": [
+            "family",
+            "primitive",
+            "parameter",
+            "mode"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0030",
+      "note": "node-forge forge.pki.rsa.generateKeyPair({ bits }) or (bits, e).",
+      "symbols": [
+        "forge.pki.rsa.generateKeyPair",
+        "forge.rsa.generateKeyPair"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "pke",
+      "family": "RSA",
+      "args": [
+        {
+          "pos": 0,
+          "fields": {
+            "parameter": "value"
+          }
+        },
+        {
+          "pos": 0,
+          "prop": "bits",
+          "fields": {
+            "parameter": "value"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0031",
+      "note": "node-forge forge.pki.ed25519.generateKeyPair().",
+      "symbols": [
+        "forge.pki.ed25519.generateKeyPair",
+        "forge.ed25519.generateKeyPair"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "signature",
+      "family": "EdDSA",
+      "parameter": "Ed25519"
+    },
+    {
+      "id": "ZCB-JS-0032",
+      "note": "node-forge forge.random.getBytes / getBytesSync (forge's Fortuna-based CSPRNG).",
+      "symbols": [
+        "forge.random.getBytes",
+        "forge.random.getBytesSync"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "drbg",
+      "family": "CSPRNG"
+    },
+    {
+      "id": "ZCB-JS-0033",
+      "note": "node-forge forge.pkcs5.pbkdf2(password, salt, iterations, keyLength, md): md defaults to SHA-1.",
+      "symbols": [
+        "forge.pkcs5.pbkdf2"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "kdf",
+      "family": "PBKDF2",
+      "args": [
+        {
+          "pos": 4,
+          "table": "hash",
+          "fields": {
+            "parameter": "display"
+          },
+          "default": "sha1"
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0034",
+      "note": "crypto-js digests: CryptoJS.MD5 / SHA1 / SHA224 / SHA256 / SHA384 / SHA512 / SHA3 / RIPEMD160 and CryptoJS.algo.<alg>.create(). SHA3 reads { outputLength }.",
+      "symbols": [
+        "CryptoJS.MD5",
+        "CryptoJS.SHA1",
+        "CryptoJS.SHA224",
+        "CryptoJS.SHA256",
+        "CryptoJS.SHA384",
+        "CryptoJS.SHA512",
+        "CryptoJS.SHA3",
+        "CryptoJS.RIPEMD160",
+        "CryptoJS.algo.MD5.create",
+        "CryptoJS.algo.SHA1.create",
+        "CryptoJS.algo.SHA224.create",
+        "CryptoJS.algo.SHA256.create",
+        "CryptoJS.algo.SHA384.create",
+        "CryptoJS.algo.SHA512.create",
+        "CryptoJS.algo.SHA3.create",
+        "CryptoJS.algo.RIPEMD160.create"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "hash",
+      "self": {
+        "table": "hash",
+        "fields": [
+          "family",
+          "parameter"
+        ]
+      },
+      "args": [
+        {
+          "pos": 1,
+          "prop": "outputLength",
+          "fields": {
+            "parameter": "value"
+          },
+          "when_family": [
+            "SHA-3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0035",
+      "note": "crypto-js HMAC helpers: CryptoJS.HmacMD5 / HmacSHA1 / HmacSHA256 / ...",
+      "symbols": [
+        "CryptoJS.HmacMD5",
+        "CryptoJS.HmacSHA1",
+        "CryptoJS.HmacSHA224",
+        "CryptoJS.HmacSHA256",
+        "CryptoJS.HmacSHA384",
+        "CryptoJS.HmacSHA512",
+        "CryptoJS.HmacSHA3",
+        "CryptoJS.HmacRIPEMD160"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "mac",
+      "family": "HMAC",
+      "self": {
+        "table": "hash",
+        "fields": {
+          "parameter": "display"
+        }
+      }
+    },
+    {
+      "id": "ZCB-JS-0036",
+      "note": "crypto-js ciphers: CryptoJS.AES / DES / TripleDES / RC4 / RC4Drop / Blowfish .encrypt / .decrypt; { mode: CryptoJS.mode.X } in the options (default CBC). Rabbit is not in the vocabulary.",
+      "symbols": [
+        "CryptoJS.AES.encrypt",
+        "CryptoJS.AES.decrypt",
+        "CryptoJS.DES.encrypt",
+        "CryptoJS.DES.decrypt",
+        "CryptoJS.TripleDES.encrypt",
+        "CryptoJS.TripleDES.decrypt",
+        "CryptoJS.RC4.encrypt",
+        "CryptoJS.RC4.decrypt",
+        "CryptoJS.RC4Drop.encrypt",
+        "CryptoJS.RC4Drop.decrypt",
+        "CryptoJS.Blowfish.encrypt",
+        "CryptoJS.Blowfish.decrypt"
+      ],
+      "asset_type": "algorithm",
+      "self": {
+        "table": "cryptojs_cipher",
+        "fields": [
+          "family",
+          "primitive",
+          "parameter",
+          "mode"
+        ]
+      },
+      "args": [
+        {
+          "pos": 2,
+          "prop": "mode",
+          "table": "cryptojs_mode",
+          "fields": [
+            "mode"
+          ],
+          "when_family": [
+            "AES",
+            "DES",
+            "3DES",
+            "Blowfish"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0037",
+      "note": "crypto-js CryptoJS.PBKDF2(password, salt, { hasher }): the default hasher changed from SHA-1 to SHA-256 in crypto-js 4.2, so without a hasher the digest is left unknown.",
+      "symbols": [
+        "CryptoJS.PBKDF2"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "kdf",
+      "family": "PBKDF2",
+      "args": [
+        {
+          "pos": 2,
+          "prop": "hasher",
+          "table": "hash",
+          "fields": {
+            "parameter": "display"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-JS-0038",
+      "note": "bcrypt / bcryptjs password hashing: hash, hashSync, genSalt, genSaltSync, compare, compareSync.",
+      "symbols": [
+        "bcrypt.hash",
+        "bcrypt.hashSync",
+        "bcrypt.genSalt",
+        "bcrypt.genSaltSync",
+        "bcrypt.compare",
+        "bcrypt.compareSync",
+        "bcryptjs.hash",
+        "bcryptjs.hashSync",
+        "bcryptjs.genSalt",
+        "bcryptjs.genSaltSync",
+        "bcryptjs.compare",
+        "bcryptjs.compareSync"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "kdf",
+      "family": "bcrypt"
+    }
+  ]
+}
