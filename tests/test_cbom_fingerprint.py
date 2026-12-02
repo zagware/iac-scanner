@@ -100,7 +100,11 @@ def test_base_and_head_in_different_tmp_dirs_share_ids(tmp_path, fake_theia):
 @pytest.mark.skipif(real_theia_bin() is None,
                     reason="no real cbomkit-theia (set ZAGWARE_TEST_THEIA_BIN)")
 def test_real_theia_base_and_head_share_ids(tmp_path, reload_scanner):
+    go = tmp_path / "zagware-cryptoscan-go"  # theia under test; Go detector reports nothing
+    go.write_text("#!/bin/sh\nprintf '[]'\n", encoding="utf-8")
+    go.chmod(0o755)
     mod = reload_scanner(ZAGWARE_CBOM_ENABLED="true", _ZAGWARE_THEIA_BIN=real_theia_bin(),
+                         _ZAGWARE_CRYPTOSCAN_GO_BIN=str(go),
                          ZAGWARE_EXCLUDE_PATHS=None, ZAGWARE_MIN_SEVERITY=None)
     base, head = _scan_two_copies(tmp_path, mod)
     assert base, "real theia found nothing in the certs-and-config fixture"

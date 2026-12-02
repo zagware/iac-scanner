@@ -83,7 +83,12 @@ import hashlib
 # for classical and quantum risk and diffed base vs PR like the others. It is
 # opt-in (ZAGWARE_CBOM_ENABLED) and gates nothing unless ZAGWARE_CBOM_FAIL_ON
 # is set; with the flag unset, output is unchanged. See CHANGELOG.md.
-__version__ = "3.6.0"
+#
+# 3.7.0 adds CBOM source-code detectors written and owned here: Python (stdlib
+# ast, in-process, src/zagware_cbom) and Go (zagware-cryptoscan-go, a
+# stdlib-only Go program built in the image), which also inventories
+# standalone key files. Rules are data (JSON), not code. Still opt-in.
+__version__ = "3.7.0"
 
 # Boolean-shaped env vars previously used five different, mutually incompatible
 # parsing conventions (.lower()=="true", .lower()!="false", bare truthiness, and
@@ -2297,7 +2302,8 @@ _CBOM_ALGO_CLASS: dict[str, tuple[tuple[str, str, str], ...]] = {
     # NIST IR 8547 deprecates the quantum-vulnerable public-key families from
     # 2030 and disallows them from 2035.
     "RSA":     (("<2048", "broken", "vulnerable"), ("*", "acceptable", "vulnerable")),
-    "DSA":     (("<2048", "broken", "vulnerable"), ("*", "acceptable", "vulnerable")),
+    # FIPS 186-5 (2023) no longer approves DSA for generating signatures.
+    "DSA":     (("<2048", "broken", "vulnerable"), ("*", "deprecated", "vulnerable")),
     "DH":      (("<2048", "broken", "vulnerable"), ("*", "acceptable", "vulnerable")),
     "ECDSA":   (("=P-192", "broken", "vulnerable"), ("*", "acceptable", "vulnerable")),
     "ECDH":    (("=P-192", "broken", "vulnerable"), ("*", "acceptable", "vulnerable")),
@@ -2321,10 +2327,28 @@ _CBOM_ALGO_CLASS: dict[str, tuple[tuple[str, str, str], ...]] = {
     "AES":     ((">=256", "acceptable", "resistant"), ("?", "acceptable", "unknown"),
                 ("*", "acceptable", "weakened")),
     "ChaCha20-Poly1305": (("*", "acceptable", "resistant"),),
+    # 256-bit-key stream ciphers and AEADs (RFC 8439, NaCl secretbox).
+    "ChaCha20": (("*", "acceptable", "resistant"),),
+    "Salsa20":  (("*", "acceptable", "resistant"),),
+    "XSalsa20-Poly1305": (("*", "acceptable", "resistant"),),
+    "Twofish": ((">=256", "acceptable", "resistant"), ("?", "acceptable", "unknown"),
+                ("*", "acceptable", "weakened")),
     "SHA-2":   ((">=384", "acceptable", "resistant"), ("?", "acceptable", "unknown"),
                 ("*", "acceptable", "weakened")),
     "SHA-3":   ((">=384", "acceptable", "resistant"), ("?", "acceptable", "unknown"),
                 ("*", "acceptable", "weakened")),
+    "BLAKE2":  ((">=384", "acceptable", "resistant"), ("?", "acceptable", "unknown"),
+                ("*", "acceptable", "weakened")),
+    # Key derivation and password hashing. Their strength comes from the key
+    # or password and the work factor, and Grover only halves it. SP 800-132
+    # still allows PBKDF2 with any approved hash, but MD5 is not approved.
+    "PBKDF2":  (("=MD5", "deprecated", "not-applicable"), ("*", "acceptable", "resistant")),
+    "HKDF":    (("=MD5", "deprecated", "not-applicable"), ("*", "acceptable", "resistant")),
+    "scrypt":  (("*", "acceptable", "resistant"),),
+    "Argon2":  (("*", "acceptable", "resistant"),),
+    "bcrypt":  (("*", "acceptable", "resistant"),),
+    # An OS-backed CSPRNG (secrets, crypto/rand): inventory only.
+    "CSPRNG":  (("*", "acceptable", "resistant"),),
     # HMAC stays sound with a weak hash for longer than signatures do, but
     # SP 800-131A Rev.2 still steers new use away from HMAC-SHA-1/MD5.
     "HMAC":    (("=MD5", "deprecated", "not-applicable"), ("=SHA-1", "deprecated", "not-applicable"),
@@ -2341,8 +2365,13 @@ _CBOM_ALGO_CLASS: dict[str, tuple[tuple[str, str, str], ...]] = {
     "3DES":    (("*", "broken", "not-applicable"),),
     "RC2":     (("*", "broken", "not-applicable"),),
     "RC4":     (("*", "broken", "not-applicable"),),
-    # 64-bit block (Sweet32), with no formal disallowance.
+    # 64-bit blocks (Sweet32), with no formal disallowance. RIPEMD-160 has no
+    # practical break, but its 80-bit collision bound is below the 112-bit floor.
     "Blowfish": (("*", "deprecated", "not-applicable"),),
+    "CAST5":    (("*", "deprecated", "not-applicable"),),
+    "RIPEMD-160": (("*", "deprecated", "not-applicable"),),
+    # An unsigned JWT (`alg: none`) accepts forged tokens (RFC 8725 §3.1).
+    "JWT-none": (("*", "broken", "not-applicable"),),
     # RFC 8996 deprecates TLS 1.0/1.1 (and DTLS 1.0); RFC 6176 and RFC 7568
     # prohibit SSLv2/SSLv3. A TLS 1.2/1.3 config's quantum status depends on
     # the key exchange it negotiates, which is "unknown" unless the config
@@ -2410,6 +2439,11 @@ _CBOM_SPKI_CURVES = (
 )
 
 _THEIA_PLUGINS = ("certificates", "opensslconf")
+_CRYPTOSCAN_GO_BIN = os.environ.get("_ZAGWARE_CRYPTOSCAN_GO_BIN", "/usr/local/bin/zagware-cryptoscan-go")
+# CycloneDX 1.6 enums the detector-supplied strings must fall into.
+_CBOM_PRIMITIVES = frozenset(("pke", "signature", "kem", "key-agree", "hash", "mac", "block-cipher",
+                              "stream-cipher", "ae", "kdf", "drbg", "other"))
+_CDX_MODES = frozenset(("cbc", "ecb", "ccm", "gcm", "cfb", "ofb", "ctr"))
 # Detector name -> pinned version reported in its own output; feeds the
 # CycloneDX metadata.tools list. Filled in by each detector run.
 _CBOM_TOOL_VERSIONS: dict[str, str] = {}
@@ -2517,7 +2551,7 @@ def _cbom_display(family: str, parameter: str, mode: str = "") -> str:
         name = f"SHA3-{parameter}"
     elif family in ("TLS", "DTLS", "SSL") and parameter:
         name = f"{family} {parameter}"
-    elif family == "Hybrid-KEM" and parameter:
+    elif family in ("Hybrid-KEM", "EdDSA") and parameter:
         name = parameter
     elif parameter:
         name = f"{family}-{parameter}"
@@ -2543,6 +2577,7 @@ def _cbom_finding(*, asset_type: str, primitive: str, family: str, parameter: st
         "primitive":        primitive,
         "algorithm_family": family,
         "parameter":        parameter,
+        "mode":             mode.lower(),
         "oid":              oid,
         "file_path":        file_path,
         "line":             line,
@@ -3000,8 +3035,93 @@ def _run_theia(path: str, tmp_dir: str, label: str) -> list[dict]:
     return _normalise_theia(doc)
 
 
+def _cbom_from_detection(d) -> dict | None:
+    """A Zagware detector's detection -> finding, through an allow-list.
+
+    The Python and Go detectors emit the §4 shape without classification.
+    The Go one is a subprocess reading attacker-authored trees, so every field is
+    re-validated here, not trusted: unknown asset types, unsafe paths and
+    missing families drop the detection."""
+    if not isinstance(d, dict):
+        return None
+    path = _cbom_rel_path(d.get("file_path"))
+    asset_type = d.get("asset_type")
+    family = _cbom_text(d.get("family"), 64)
+    if path is None or not family or asset_type not in ("algorithm", "protocol", "related-crypto-material"):
+        return None
+    line = d.get("line")
+    line = line if isinstance(line, int) and not isinstance(line, bool) and line > 0 else None
+    primitive = d.get("primitive") if d.get("primitive") in _CBOM_PRIMITIVES else "other"
+    material = d.get("material_type") if d.get("material_type") in ("private-key", "public-key") else None
+    fields = {"material_type": material} if asset_type == "related-crypto-material" and material else {}
+    return _cbom_finding(
+        asset_type=asset_type, primitive=primitive, family=family,
+        parameter=_cbom_text(d.get("parameter"), 64), file_path=path, line=line,
+        detector=_cbom_text(d.get("detector"), 32), rule_id=_cbom_text(d.get("rule_id"), 32),
+        evidence=_cbom_text(d.get("evidence"), 120), oid=_cbom_text(d.get("oid"), 64),
+        mode=_cbom_text(d.get("mode"), 16).lower(), extra=fields.get("material_type", ""), **fields,
+    )
+
+
+def _run_python_detector(path: str, tmp_dir: str, label: str) -> list[dict]:
+    """Python source detector (stdlib ast, in-process; src/zagware_cbom).
+
+    Imported lazily, so a scanner.py copied without its package fails the CBOM
+    scan, which is visible, instead of every scan. Per-file parse errors are
+    the detector's to skip. Anything else it raises propagates."""
+    try:
+        from zagware_cbom import python_detector
+    except ImportError as exc:
+        raise ScanFailure(
+            f"CBOM: the zagware_cbom package is not importable ({exc}) — the image ships it at "
+            "/usr/local/lib/zagware (PYTHONPATH). This is NOT 'no findings'.") from exc
+    literals, globs = _cbom_exclusions()
+    detections = python_detector.scan(path, lambda rel: _cbom_excluded(rel, literals, globs))
+    _CBOM_TOOL_VERSIONS["zagware-cbom-python"] = f"{__version__}+rules.{python_detector.RULES_VERSION}"
+    return [f for f in map(_cbom_from_detection, detections) if f]
+
+
+def _run_go_detector(path: str, tmp_dir: str, label: str) -> list[dict]:
+    """Go source and key-file detector (zagware-cryptoscan-go).
+
+    It is our own stdlib-only binary, but it reads attacker-authored trees, so
+    it gets the same treatment as theia: a timeout, output on disk, and any
+    output that is not a JSON array is a ScanFailure, never "no findings"."""
+    literals, _ = _cbom_exclusions()
+    cmd = [_CRYPTOSCAN_GO_BIN, "-root", "."]
+    for e in literals:
+        cmd += ["-skip", e]
+    out_path = Path(tmp_dir) / f"cryptoscan_go_{label}.json"
+    err_path = Path(tmp_dir) / f"cryptoscan_go_{label}.stderr"
+    log.info("CBOM: running zagware-cryptoscan-go on %s...", label)
+    try:
+        with open(out_path, "wb") as out, open(err_path, "wb") as err:
+            result = subprocess.run(cmd, stdout=out, stderr=err, cwd=path, timeout=_CBOM_TIMEOUT)
+    except subprocess.TimeoutExpired as exc:
+        raise ScanFailure(
+            f"CBOM: zagware-cryptoscan-go timed out after {_CBOM_TIMEOUT}s for {label} — raise "
+            "ZAGWARE_CBOM_TIMEOUT for very large trees. This is NOT 'no findings'.") from exc
+    except OSError as exc:
+        raise ScanFailure(
+            f"CBOM: zagware-cryptoscan-go unavailable for {label}: {exc} — this is NOT 'no findings'.") from exc
+    if result.returncode != 0:
+        raise ScanFailure(
+            f"CBOM: zagware-cryptoscan-go exited {result.returncode} for {label} — this is NOT 'no findings'.")
+    try:
+        detections = json.loads(out_path.read_bytes())
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ScanFailure(
+            f"CBOM: could not parse zagware-cryptoscan-go output for {label} ({type(exc).__name__}) — "
+            "this is NOT 'no findings'.") from exc
+    if not isinstance(detections, list):
+        raise ScanFailure(f"CBOM: zagware-cryptoscan-go output for {label} is not a JSON array — "
+                          "this is NOT 'no findings'.")
+    _CBOM_TOOL_VERSIONS["zagware-cryptoscan-go"] = __version__
+    return [f for f in map(_cbom_from_detection, detections) if f]
+
+
 # Detector registry: later phases append (name, fn(path, tmp_dir, label)).
-_CBOM_DETECTORS = [("theia", _run_theia)]
+_CBOM_DETECTORS = [("theia", _run_theia), ("python", _run_python_detector), ("go", _run_go_detector)]
 
 
 def run_cbom_scan(path: str, tmp_dir: str, label: str, owned_clone: bool = True) -> list[dict] | None:
@@ -3085,12 +3205,14 @@ def build_cbom_document(findings: list[dict], meta: dict) -> dict:
         return comps[ref]
 
     def _algorithm(name: str, primitive: str, family: str = "", parameter: str = "",
-                   oid: str = "") -> str:
+                   oid: str = "", mode: str = "") -> str:
         props: dict = {"primitive": primitive}
         if parameter and family in ("ECDSA", "ECDH"):
             props["curve"] = parameter
         elif parameter:
             props["parameterSetIdentifier"] = parameter
+        if mode:
+            props["mode"] = mode if mode in _CDX_MODES else "other"
         crypto: dict = {"assetType": "algorithm", "algorithmProperties": props}
         if oid:
             crypto["oid"] = oid
@@ -3143,7 +3265,8 @@ def build_cbom_document(findings: list[dict], meta: dict) -> dict:
             comp = _component(ref, name, {"assetType": "related-crypto-material",
                                           "relatedCryptoMaterialProperties": rcm})
         else:
-            ref = _algorithm(name, f.get("primitive") or "other", family, parameter, f.get("oid", ""))
+            ref = _algorithm(name, f.get("primitive") or "other", family, parameter, f.get("oid", ""),
+                             f.get("mode", ""))
             comp = comps[ref]
         props = [{"name": "zagware:classical-status", "value": f["classical_status"]},
                  {"name": "zagware:quantum-status", "value": f["quantum_status"]}]

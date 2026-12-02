@@ -10,7 +10,7 @@ Zagware Scanner runs on every pull request and posts a focused comment showing o
 findings *introduced by that PR* — not the hundreds that may already exist in the codebase.
 Your team sees exactly what they need to act on, nothing more.
 
-Five scan engines, one container:
+Six scan engines, one container:
 
 | Engine | What it scans | Detects |
 |---|---|---|
@@ -19,6 +19,7 @@ Five scan engines, one container:
 | **[Grype](https://github.com/anchore/grype)** (Anchore, Apache 2.0) | Package manifests and lockfiles (npm, pip, Go, Maven, Gem…) | CVEs, GHSA advisories — with CVSS, EPSS, and KEV catalog status |
 | **[betterleaks](https://github.com/betterleaks/betterleaks)** (betterleaks, MIT) | Filesystem contents (working-tree state) | Leaked credentials — API keys, tokens, private keys, and other secret patterns |
 | **[CBOMkit-theia](https://github.com/cbomkit/cbomkit-theia)** (PQCA, Apache 2.0) — *opt-in beta* | X.509 certificates and `openssl.cnf` files | Cryptography inventory (CycloneDX CBOM) — classically broken and quantum-vulnerable crypto |
+| **Zagware CBOM detectors** (Zagware, Apache 2.0) — *opt-in beta* | Python and Go source, and standalone key files | The same inventory, from crypto API calls (`hashlib.md5`, `rsa.GenerateKey(…, 1024)`, `tls.Config{MinVersion: …}`) and PEM/OpenSSH keys |
 
 ---
 
@@ -591,17 +592,23 @@ branches as a [CycloneDX 1.6 CBOM](https://cyclonedx.org/capabilities/cbom/), cl
 asset, and comments only on **risky cryptography the PR adds**, with the same diffing,
 suppressions, artifacts and platform upload as the other engines.
 
-**What is detected today (Phase 1).** [CBOMkit-theia](https://github.com/cbomkit/cbomkit-theia),
-built from source in the image, reads the working tree for:
+**What is detected today.** Three detectors feed one inventory:
 
-| Source | Becomes |
-|---|---|
-| X.509 certificates (PEM, DER, PKCS#7; `.pem` `.crt` `.cer` `.der` `.p7b`… and PEM blocks in any file) | One `certificate` asset per certificate: public-key algorithm and size (RSA bits, EC curve), signature algorithm, subject, expiry |
-| `openssl.cnf` | `MinProtocol`/`MaxProtocol` as a TLS `protocol` asset, and `default_md` as a hash |
+| Source | Detector | Becomes |
+|---|---|---|
+| X.509 certificates (PEM, DER, PKCS#7; `.pem` `.crt` `.cer` `.der` `.p7b`… and PEM blocks in any file) | [CBOMkit-theia](https://github.com/cbomkit/cbomkit-theia), built from source | One `certificate` asset per certificate: public-key algorithm and size (RSA bits, EC curve), signature algorithm, subject, expiry |
+| `openssl.cnf` | CBOMkit-theia | `MinProtocol`/`MaxProtocol` as a TLS `protocol` asset, and `default_md` as a hash |
+| Python source (`*.py`) | `zagware:python`: stdlib `ast`, in-process, import aliases resolved | `hashlib`, `hmac`, `ssl`, `secrets`, pyca `cryptography` (RSA/EC/EdDSA/X25519/DSA/DH keys, `Cipher(algorithm, mode)`, AEADs, hashes, KDFs, Fernet), PyCryptodome (`Crypto.*` / `Cryptodome.*`), PyNaCl, PyJWT and python-jose (`algorithm=` / `algorithms=[…]`, including `none`), paramiko keys, pyOpenSSL, `bcrypt`, python-rsa |
+| Go source (`*.go`) | `zagware:go`: `zagware-cryptoscan-go`, a stdlib-only Go program built in the image | `crypto/*` (md5, sha1/2/3, des, rc4, aes and cipher modes, rsa, ecdsa, ecdh, ed25519, dsa, hmac, mlkem, mldsa, pbkdf2, hkdf, hpke, rand), `golang.org/x/crypto/*` (md4, ripemd160, blowfish, cast5, chacha20(poly1305), salsa20, curve25519, bcrypt, scrypt, argon2, blake2, nacl), and `tls.Config` `MinVersion`/`MaxVersion`, RC4/3DES `CipherSuites` and `CurvePreferences` |
+| Key files (PEM `PRIVATE KEY`/`PUBLIC KEY` blocks of any kind, `openssh-key-v1`, `ssh-rsa`/`ssh-ed25519`/`ecdsa-sha2-*` lines, in any file) | `zagware:keys`: same Go program | One `related-crypto-material` asset per key: algorithm and size or curve, private or public. Never key bytes. Encrypted PKCS#8 keys are skipped. Certificates are left to theia |
 
-Not yet: source code (Python and Go arrive next, then Java and JavaScript/TypeScript), standalone
-key files, `java.security`, and cipher-suite strings. Keys inside certificates are inventoried;
-bare `PRIVATE KEY` files remain betterleaks' job.
+Key sizes, curves, digests and modes are read from **literal** arguments (`key_size=1024`,
+`ec.SECP256R1()`, `AES.MODE_ECB`, `make([]byte, 16)`). When a value comes from a variable, the
+asset is still reported at family level (e.g. `RSA` with no size). The rules are data (JSON:
+`src/zagware_cbom/rules/python.json`, `tools/cryptoscan-go/rules.json`), and every rule has a test.
+
+Not yet: Java/Kotlin (JCA, BouncyCastle, `java.security`) and JavaScript/TypeScript are next, then
+C#, Rust, C/C++ and IaC crypto settings.
 
 > ⚠️ **This is an inventory, not proof of absence.** Static detection cannot see cryptography chosen
 > at runtime, loaded from configuration, behind reflection, or inside native libraries. A clean
@@ -611,13 +618,15 @@ bare `PRIVATE KEY` files remain betterleaks' job.
 
 | Family / condition | Classical | Quantum |
 |---|---|---|
-| RSA, DSA, DH (≥2048 bits), ECDSA/ECDH (P-224 and up), EdDSA, X25519/X448, ElGamal | acceptable | **vulnerable** |
+| RSA, DH (≥2048 bits), ECDSA/ECDH (P-224 and up), EdDSA, X25519/X448, ElGamal | acceptable | **vulnerable** |
+| DSA (≥2048 bits): FIPS 186-5 no longer approves it for new signatures | deprecated | **vulnerable** |
 | RSA/DSA/DH below 2048 bits, P-192 | **broken** | **vulnerable** |
 | ML-KEM, ML-DSA, SLH-DSA, LMS, XMSS, FN-DSA, hybrid KEMs (e.g. `X25519MLKEM768`) | acceptable | resistant |
-| AES-256, ChaCha20-Poly1305, SHA-384/512, SHA3-384/512, HMAC-SHA-256+ | acceptable | resistant |
-| AES-128/192, SHA-256, SHA3-256 | acceptable | weakened (CNSA 2.0 wants 256-bit) |
-| MD5, SHA-1, DES, 3DES, RC2, RC4, ECB mode | **broken** | — |
-| Blowfish, HMAC-MD5, HMAC-SHA-1 | deprecated | — |
+| AES-256, ChaCha20(-Poly1305), XSalsa20-Poly1305, SHA-384/512, SHA3-384/512, BLAKE2b, HMAC-SHA-256+ | acceptable | resistant |
+| PBKDF2, HKDF, scrypt, Argon2, bcrypt, an OS CSPRNG (`secrets`, `crypto/rand`) | acceptable | resistant |
+| AES-128/192, SHA-256, SHA3-256, BLAKE2s | acceptable | weakened (CNSA 2.0 wants 256-bit) |
+| MD5, MD4, SHA-1, DES, 3DES, RC2, RC4, ECB mode, an unsigned JWT (`alg: none`) | **broken** | — |
+| Blowfish, CAST5, RIPEMD-160, HMAC-MD5, HMAC-SHA-1, PBKDF2/HKDF over MD5 | deprecated | — |
 | TLS ≤1.1, SSLv2/v3 | **broken** | — |
 | TLS 1.2/1.3 | acceptable | unknown: the pinned CBOMkit-theia (v1.1.2) does not report a config's key-exchange `Groups`, so the negotiated key exchange is not known |
 | Anything unrecognised | unknown | unknown |
@@ -742,6 +751,7 @@ inventory as `cbom.cdx.json`. With it off, the local output is unchanged.
 | `ZAGWARE_GRYPE_BIN` | `/usr/bin/grype` | Path to the Grype binary (dependency vulnerabilities). Override only in a self-hosted build. |
 | `ZAGWARE_SECRETS_BIN` | `/usr/local/bin/betterleaks` | Path to the betterleaks binary (secrets). Override only in a self-hosted build. |
 | `_ZAGWARE_THEIA_BIN` | `/usr/local/bin/cbomkit-theia` | Path to the CBOMkit-theia binary (CBOM). Override only in a self-hosted build. |
+| `_ZAGWARE_CRYPTOSCAN_GO_BIN` | `/usr/local/bin/zagware-cryptoscan-go` | Path to the Go-source and key-file CBOM detector. Override only in a self-hosted build. The Python detector is the `zagware_cbom` package on `PYTHONPATH` (`/usr/local/lib/zagware` in the image). |
 
 **Exit codes:** `0` = clean, `1` = a policy gate fired (`ZAGWARE_FAIL_ON_NEW`, public-repo
 secrets, `ZAGWARE_CBOM_FAIL_ON`) or a scan failed, `2` = the scanner itself crashed. `2` is deliberately distinct so a

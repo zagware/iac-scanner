@@ -182,6 +182,33 @@ RUN CGO_ENABLED=0 go build -trimpath \
         -o /out/cbomkit-theia . \
     && /out/cbomkit-theia --help >/dev/null
 
+# ── zagware-cryptoscan-go: our own Go-source and key-file CBOM detector ───────
+# Why ours: no embeddable OSS tool inventories Go crypto usage (crypto/*,
+# golang.org/x/crypto, tls.Config literals) or standalone key files without
+# dragging in its own module graph -- theia inventories keys only through its
+# gitleaks-based secrets plugin, which duplicates betterleaks (cbom.md §7).
+# It is stdlib-only (go.mod has no requirements; GOPROXY=off proves it at
+# build time), so its vulnerability surface is exactly the Go stdlib that
+# GO_VERSION already pins and tracks for kics and theia -- no vendored modules
+# to override, nothing new for tool-currency to watch.
+#
+# `go vet` and the test suite gate the image: a rule or parser regression fails
+# the build rather than shipping a detector that silently finds nothing. The
+# binary reports the scanner's own version, read from scanner.py so the two can
+# never disagree and no extra build ARG has to be bumped on release.
+FROM golang:${GO_VERSION}@${GO_DIGEST} AS cryptoscanbuild
+ENV GOPROXY=off GOFLAGS=-mod=readonly
+WORKDIR /src
+COPY tools/cryptoscan-go/ ./
+RUN go vet ./... && go test ./...
+COPY src/scanner.py /tmp/scanner.py
+RUN ZAGWARE_VERSION="$(sed -n 's/^__version__ = "\([^"]*\)"$/\1/p' /tmp/scanner.py)" \
+    && test -n "${ZAGWARE_VERSION}" \
+    && CGO_ENABLED=0 go build -trimpath \
+        -ldflags "-s -w -X main.version=${ZAGWARE_VERSION}" \
+        -o /out/zagware-cryptoscan-go . \
+    && test "$(/out/zagware-cryptoscan-go -version)" = "${ZAGWARE_VERSION}"
+
 # ── Download/verify stage: Syft, Grype, Betterleaks ───────────────────────────
 # curl and dpkg are only needed here; the runtime image has neither.
 FROM debian:bookworm-slim@${DEBIAN_DIGEST} AS builder
@@ -318,6 +345,10 @@ COPY --from=builder   --chmod=755 /tmp/betterleaks /usr/local/bin/betterleaks
 COPY --from=builder   --chmod=755 /tmp/osv-scanner /usr/local/bin/osv-scanner
 # CBOM engine; only runs when ZAGWARE_CBOM_ENABLED=true.
 COPY --from=theiabuild --chmod=755 /out/cbomkit-theia /usr/local/bin/cbomkit-theia
+COPY --from=cryptoscanbuild --chmod=755 /out/zagware-cryptoscan-go /usr/local/bin/zagware-cryptoscan-go
+# The in-process Python detector and its rules JSON, imported by scanner.py.
+COPY --chmod=755 src/zagware_cbom /usr/local/lib/zagware/zagware_cbom
+ENV PYTHONPATH=/usr/local/lib/zagware
 
 # ── Zagware scanner entrypoint ────────────────────────────────────────────────
 COPY --chmod=755 src/scanner.py /usr/local/bin/zagware-scan
