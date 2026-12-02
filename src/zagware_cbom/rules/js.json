@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "about": "Zagware CBOM JavaScript/TypeScript detector rules (docs/specs/cbom.md section 7, Phase 3). Matching is tokenizer-level: 'modules' maps import/require specifiers to a dotted root, 'globals' maps unbound global chains (crypto, window.crypto, ...) to one, 'aliases' rewrites the longest dotted prefix after resolution, and 'fluent' drops builder calls that return their receiver. '()' in a symbol marks a call result (forge.hmac.create().start). A rule fires 'on' a call (default; 'symbols' is a list, or a map symbol -> argument positions where the rule's argument indexes start), an assignment to a symbol ('assign') or an object key ('key': 'keys' maps key -> evidence, optionally behind a file-level 'gate'). Several rules may share a symbol and run in file order; a value read by an argument marked 'consumes' is not reused by a later rule for the same call, and a symbol read as an argument value (forge.md.sha256.create()) is not reported again on its own. 'self' looks the matched symbol up in a table; 'args' read argument 'pos' (and object property 'prop'), resolve string/int literals, file-level const literals, arrays (one detection per element) and symbols through a table (an object literal is read through its 'name'; without a table only an int literal is taken as 'value'), and copy 'fields' (target <- entry field) into the detection, only for detections whose family is in 'when_family' if given; 'default' applies when the argument or property is absent. A detection without a family is dropped. Rule ids are stable and never reused.",
   "attribution": "API coverage from the Node.js crypto/tls documentation, the W3C Web Cryptography API, OpenSSL cipher and digest names, and the jsonwebtoken, jose, node-forge, crypto-js and bcrypt package documentation; the digest, curve, TLS-version and JWS tables follow rules/python.json. No rule code or mapping tables were copied from other projects.",
   "modules": {
     "crypto": "crypto",
@@ -1672,6 +1673,8 @@
             "HMAC",
             "PBKDF2",
             "HKDF"
+          ],
+          "consumes": true
         }
       ]
     },
