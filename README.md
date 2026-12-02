@@ -612,6 +612,11 @@ size); an algorithm *name* held in a variable or built with string interpolation
 The rules are data (JSON: `src/zagware_cbom/rules/*.json`, `tools/cryptoscan-go/rules.json`), and
 every rule has a test.
 
+**Detailed documentation** is in [`docs/cbom/`](docs/cbom/README.md): how a scan works,
+[per-language support](docs/cbom/language-support.md) (name resolution, values read, assumed
+defaults, known gaps), the full [classification table](docs/cbom/classification.md), and the
+[rule catalogue](docs/cbom/rules.md).
+
 Not yet: C#, Rust, C/C++, PHP/Ruby and IaC crypto settings. Generated bundles you commit (for
 example a `dist/` directory) are scanned like any other source; exclude them with
 `ZAGWARE_EXCLUDE_PATHS`.

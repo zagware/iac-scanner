@@ -54,6 +54,10 @@ it unset, nothing changes.
 - **Rules are data:** `src/zagware_cbom/rules/jvm.json` and `rules/js.json`. Every rule id has a
   positive test, and every family and parameter a rule can emit is checked against the
   classification table.
+- **CBOM documentation** in `docs/cbom/`: how a scan works (assets, identity, diffing, gating,
+  failure handling, safety), per-language support with assumed defaults and known gaps, the full
+  classification table, and a rule catalogue generated from the rules files
+  (`tools/gen_cbom_rules_doc.py`; a test fails when it is stale).
 
 ### Changed
 
