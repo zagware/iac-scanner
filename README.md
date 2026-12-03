@@ -118,6 +118,65 @@ Both are measured rather than asserted, with the numbers and the trade-offs, und
 
 ## Quick start
 
+### On your machine (command line)
+
+Scan any directory with Docker: no CI, no token, no pull request. Every engine runs against the
+directory as it is, and the result is every finding (not only what a PR would add), as one JSON
+document on stdout. Logs go to stderr.
+
+From the root of the repository you want to scan:
+
+```bash
+docker run --rm \
+  -v "$PWD:/scan:ro" \
+  -v zagware-cache:/tmp/.cache \
+  -e ZAGWARE_LOCAL_SCAN=true \
+  ghcr.io/zagware/zagware-scanner:latest > zagware-results.json
+```
+
+- `/scan` is mounted read-only: the scanner never changes your files.
+- The `zagware-cache` volume keeps the Grype vulnerability database between runs, so only the
+  first run downloads it.
+
+**To test the current `main` branch** (unreleased work, such as the
+[CBOM engine](#cryptography-inventory-cbom)), build the image yourself and run that:
+
+```bash
+git clone https://github.com/zagware/zagware-scanner.git
+docker build -t zagware-scanner:main zagware-scanner
+
+cd /path/to/the/repo/to/scan
+docker run --rm \
+  -v "$PWD:/scan:ro" \
+  -v zagware-cache:/tmp/.cache \
+  -e ZAGWARE_LOCAL_SCAN=true \
+  -e ZAGWARE_CBOM_ENABLED=true \
+  zagware-scanner:main > zagware-results.json
+```
+
+Read the results with `jq`:
+
+```bash
+jq '{engines, counts}' zagware-results.json     # did every engine run, and how much did each find
+jq -r '.findings.cbom[] | "\(.severity)\t\(.asset_name)\t\(.file_path):\(.line // "-")"' zagware-results.json
+```
+
+`engines` reports each engine as `ok`, `disabled`, or `error: …`. One engine failing does not
+stop the others, so check it before trusting a zero count.
+
+Options:
+
+| Add to `docker run` | Effect |
+|---|---|
+| `-e ZAGWARE_SCA_ENABLED=false` (or `IAC`, `SECRETS`) | Skip an engine. |
+| `-e ZAGWARE_CBOM_ENABLED=true` | Add the cryptography inventory (beta). |
+| `-v "$PWD/zagware-out:/out" -e ZAGWARE_LOCAL_OUTPUT=/out` | Also write one file per engine (`iac.json`, `sca.json`, `secrets.json`, `cbom.json`, `cbom.cdx.json`, `local-summary.json`). The image runs as uid 1000: on Linux, create the directory first with `mkdir -m 777 zagware-out`. |
+| `-e ZAGWARE_DEBUG=true` | Debug-level logs on stderr. |
+
+A local scan exits `0` once the scan has run, whatever it found: the gates (`ZAGWARE_FAIL_ON_NEW`,
+`ZAGWARE_CBOM_FAIL_ON`) apply only to pull requests. All settings are under
+[Local scanning](#local-scanning).
+
 ### GitHub Actions
 
 Create `.github/workflows/zagware-scanner.yml`:
