@@ -1,0 +1,1621 @@
+{
+  "schema": 1,
+  "about": "Zagware CBOM Ruby detector rules (docs/specs/cbom.md section 7, Phase 4). Ruby source is tokenized by zagware_cbom.lex_ruby; constants are global, so a rule symbol is a constant path plus method ('OpenSSL::Cipher.new', 'Digest::MD5.hexdigest'), matched where the path starts (a leading '::' is allowed; 'MyDigest::MD5' or 'Foo::Digest::MD5' never match), after same-file constant aliases ('C = OpenSSL::Cipher') and 'include' of a module ('include OpenSSL' makes 'Cipher' resolve). A symbol with no '.' is a receiverless call (has_secure_password). Every symbol's root constant is listed in 'roots', which is also the pre-filter. A rule fires 'on' a call (default; 'symbols' is a list or a map symbol -> argument offset, and 'receivers' x 'methods' adds more), 'compose' (the OpenSSL::Cipher subclasses that join the class name and their arguments with '-': 'classes' maps a symbol to its name 'prefix', 'defaults' when called without arguments and a 'fallback' entry when the name is not readable or unknown), 'assign' (an attribute assignment 'targets': 'receiver.attr' or '*.attr' -> evidence) or 'key' (a hash key or keyword argument: 'keys' maps key -> evidence); assign and key rules read their 'value' through a table and may sit behind a file-level 'gate' (a root constant or require of the gate's lists). 'self' looks the matched symbol (then its receiver) up in a table; 'args' read positional argument 'pos' (after the rule's offset) or keyword/hash key 'prop' (from keyword arguments, or the hash literal at 'pos'), resolve string, symbol and integer literals (also a name assigned once in the file to one, and '.freeze'), arrays and %w[] (one detection per element), constant paths through the table's 'symbols' (with or without '.new', then not reported again on their own) and the table's 'factories' calls; without a table only an integer literal is taken as 'value'. 'fields' copy (target <- entry field) into the detection, only when the family is in 'when_family' if given; 'default' (a table key, an integer, or an inline entry) applies when the argument is absent. Table strings are matched after lower-casing and dropping non-alphanumerics. A detection without a family is dropped. Rule ids are stable and never reused.",
+  "attribution": "API coverage from the Ruby openssl and digest standard library documentation, ruby-jwt, bcrypt-ruby, RbNaCl, scrypt, argon2, ed25519 and x25519 gems and the Rails ActiveSupport/ActiveModel documentation; the digest, curve, cipher, TLS-version and JWS tables follow rules/js.json. No rule code or mapping tables were copied from other projects.",
+  "roots": [
+    "Digest",
+    "OpenSSL",
+    "SecureRandom",
+    "BCrypt",
+    "RbNaCl",
+    "SCrypt",
+    "Argon2",
+    "Ed25519",
+    "X25519",
+    "JWT",
+    "ActiveSupport"
+  ],
+  "gates": {
+    "tls": {
+      "note": "TLS version settings count only in files that use OpenSSL or an HTTP client.",
+      "roots": [
+        "OpenSSL",
+        "Net",
+        "Faraday",
+        "Excon",
+        "HTTPClient",
+        "RestClient",
+        "HTTParty",
+        "HTTPX",
+        "HTTP",
+        "Typhoeus"
+      ],
+      "requires": [
+        "openssl",
+        "net/http",
+        "net/https",
+        "socket",
+        "faraday",
+        "excon",
+        "httpclient",
+        "rest-client",
+        "httparty",
+        "httpx",
+        "http",
+        "typhoeus"
+      ]
+    }
+  },
+  "tables": {
+    "hash": {
+      "note": "Digest algorithms. Strings are matched after lower-casing and dropping non-alphanumerics (\"SHA-256\" == \"sha256\"), so OpenSSL names ('SHA256', 'sha512-256', 'RIPEMD160', 'RSA-SHA1') share one key. Symbols are digest classes and constants (Digest::*, OpenSSL::Digest::*, RbNaCl hashes): a matched class, or one passed as a value (with or without .new), resolves here. 'factories' are calls whose first argument is a digest name (OpenSSL::Digest.new('SHA1')). RbNaCl::Hash.blake2b has a caller-chosen digest size, so its parameter is unknown.",
+      "entries": {
+        "md2": {
+          "family": "MD2",
+          "primitive": "hash",
+          "parameter": "",
+          "display": "MD2"
+        },
+        "md4": {
+          "family": "MD4",
+          "primitive": "hash",
+          "parameter": "",
+          "display": "MD4"
+        },
+        "md5": {
+          "family": "MD5",
+          "primitive": "hash",
+          "parameter": "",
+          "display": "MD5"
+        },
+        "sha1": {
+          "family": "SHA-1",
+          "primitive": "hash",
+          "parameter": "",
+          "display": "SHA-1"
+        },
+        "sha224": {
+          "family": "SHA-2",
+          "primitive": "hash",
+          "parameter": "224",
+          "display": "SHA-224"
+        },
+        "sha256": {
+          "family": "SHA-2",
+          "primitive": "hash",
+          "parameter": "256",
+          "display": "SHA-256"
+        },
+        "sha384": {
+          "family": "SHA-2",
+          "primitive": "hash",
+          "parameter": "384",
+          "display": "SHA-384"
+        },
+        "sha512": {
+          "family": "SHA-2",
+          "primitive": "hash",
+          "parameter": "512",
+          "display": "SHA-512"
+        },
+        "sha512224": {
+          "family": "SHA-2",
+          "primitive": "hash",
+          "parameter": "224",
+          "display": "SHA-512/224"
+        },
+        "sha512256": {
+          "family": "SHA-2",
+          "primitive": "hash",
+          "parameter": "256",
+          "display": "SHA-512/256"
+        },
+        "sha3224": {
+          "family": "SHA-3",
+          "primitive": "hash",
+          "parameter": "224",
+          "display": "SHA3-224"
+        },
+        "sha3256": {
+          "family": "SHA-3",
+          "primitive": "hash",
+          "parameter": "256",
+          "display": "SHA3-256"
+        },
+        "sha3384": {
+          "family": "SHA-3",
+          "primitive": "hash",
+          "parameter": "384",
+          "display": "SHA3-384"
+        },
+        "sha3512": {
+          "family": "SHA-3",
+          "primitive": "hash",
+          "parameter": "512",
+          "display": "SHA3-512"
+        },
+        "shake128": {
+          "family": "SHA-3",
+          "primitive": "hash",
+          "parameter": "",
+          "display": "SHAKE128"
+        },
+        "shake256": {
+          "family": "SHA-3",
+          "primitive": "hash",
+          "parameter": "",
+          "display": "SHAKE256"
+        },
+        "blake2b": {
+          "family": "BLAKE2",
+          "primitive": "hash",
+          "parameter": "512",
+          "display": "BLAKE2b-512"
+        },
+        "blake2s": {
+          "family": "BLAKE2",
+          "primitive": "hash",
+          "parameter": "256",
+          "display": "BLAKE2s-256"
+        },
+        "ripemd160": {
+          "family": "RIPEMD-160",
+          "primitive": "hash",
+          "parameter": "",
+          "display": "RIPEMD-160"
+        },
+        "blake2": {
+          "family": "BLAKE2",
+          "primitive": "hash",
+          "parameter": "",
+          "display": "BLAKE2"
+        }
+      },
+      "strings": {
+        "sha": "sha1",
+        "ripemd": "ripemd160",
+        "rmd160": "ripemd160",
+        "blake2b512": "blake2b",
+        "blake2s256": "blake2s",
+        "rsamd4": "md4",
+        "rsamd5": "md5",
+        "rsasha1": "sha1",
+        "rsasha224": "sha224",
+        "rsasha256": "sha256",
+        "rsasha384": "sha384",
+        "rsasha512": "sha512",
+        "rsasha512224": "sha512224",
+        "rsasha512256": "sha512256",
+        "rsasha3224": "sha3224",
+        "rsasha3256": "sha3256",
+        "rsasha3384": "sha3384",
+        "rsasha3512": "sha3512",
+        "rsaripemd160": "ripemd160",
+        "md4withrsaencryption": "md4",
+        "md5withrsaencryption": "md5",
+        "sha1withrsaencryption": "sha1",
+        "sha224withrsaencryption": "sha224",
+        "sha256withrsaencryption": "sha256",
+        "sha384withrsaencryption": "sha384",
+        "sha512withrsaencryption": "sha512",
+        "sha512224withrsaencryption": "sha512224",
+        "sha512256withrsaencryption": "sha512256",
+        "rsasha12": "sha1",
+        "ripemd160withrsa": "ripemd160",
+        "dsasha1": "sha1",
+        "dsawithsha1": "sha1",
+        "dsasha224": "sha224",
+        "dsawithsha224": "sha224",
+        "dsasha256": "sha256",
+        "dsawithsha256": "sha256",
+        "ecdsawithsha1": "sha1",
+        "ecdsawithsha224": "sha224",
+        "ecdsawithsha256": "sha256",
+        "ecdsawithsha384": "sha384",
+        "ecdsawithsha512": "sha512",
+        "ssl3md5": "md5",
+        "ssl3sha1": "sha1"
+      },
+      "symbols": {
+        "Digest::MD5": "md5",
+        "Digest::SHA1": "sha1",
+        "Digest::SHA256": "sha256",
+        "Digest::SHA384": "sha384",
+        "Digest::SHA512": "sha512",
+        "Digest::RMD160": "ripemd160",
+        "Digest::SHA2": "sha256",
+        "OpenSSL::Digest::MD4": "md4",
+        "OpenSSL::Digest::MD5": "md5",
+        "OpenSSL::Digest::SHA1": "sha1",
+        "OpenSSL::Digest::SHA224": "sha224",
+        "OpenSSL::Digest::SHA256": "sha256",
+        "OpenSSL::Digest::SHA384": "sha384",
+        "OpenSSL::Digest::SHA512": "sha512",
+        "OpenSSL::Digest::RIPEMD160": "ripemd160",
+        "RbNaCl::Hash.sha256": "sha256",
+        "RbNaCl::Hash.sha512": "sha512",
+        "RbNaCl::Hash.blake2b": "blake2",
+        "RbNaCl::HMAC::SHA256": "sha256",
+        "RbNaCl::HMAC::SHA512": "sha512",
+        "RbNaCl::HMAC::SHA512256": "sha512256"
+      },
+      "factories": [
+        "OpenSSL::Digest.new"
+      ]
+    },
+    "sha2_bits": {
+      "note": "Digest::SHA2.new(bitlen): 256 (default), 384 or 512.",
+      "entries": {
+        "256": {
+          "family": "SHA-2",
+          "primitive": "hash",
+          "parameter": "256"
+        },
+        "384": {
+          "family": "SHA-2",
+          "primitive": "hash",
+          "parameter": "384"
+        },
+        "512": {
+          "family": "SHA-2",
+          "primitive": "hash",
+          "parameter": "512"
+        }
+      }
+    },
+    "ec_curve": {
+      "note": "Named elliptic curves as OpenSSL::PKey::EC and EC::Group take them ('prime256v1', 'secp384r1', 'secp256k1', 'brainpoolP256r1'...). Only the parameter is read; the family comes from the rule.",
+      "entries": {
+        "p192": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "P-192"
+        },
+        "p224": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "P-224"
+        },
+        "p256": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "P-256"
+        },
+        "p384": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "P-384"
+        },
+        "p521": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "P-521"
+        },
+        "secp256k1": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "secp256k1"
+        },
+        "brainpoolp256r1": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "brainpoolP256r1"
+        },
+        "brainpoolp384r1": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "brainpoolP384r1"
+        },
+        "brainpoolp512r1": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "brainpoolP512r1"
+        }
+      },
+      "strings": {
+        "secp192r1": "p192",
+        "nistp192": "p192",
+        "prime192v1": "p192",
+        "secp224r1": "p224",
+        "nistp224": "p224",
+        "secp256r1": "p256",
+        "nistp256": "p256",
+        "prime256v1": "p256",
+        "secp384r1": "p384",
+        "nistp384": "p384",
+        "secp521r1": "p521",
+        "nistp521": "p521",
+        "p256k": "secp256k1"
+      }
+    },
+    "pkey_type": {
+      "note": "OpenSSL::PKey.generate_key / generate_parameters algorithm names (OpenSSL EVP names). EC keys are reported as ECDSA (same classification as ECDH).",
+      "entries": {
+        "rsa": {
+          "family": "RSA",
+          "primitive": "pke",
+          "parameter": ""
+        },
+        "rsapss": {
+          "family": "RSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "dsa": {
+          "family": "DSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "dh": {
+          "family": "DH",
+          "primitive": "key-agree",
+          "parameter": ""
+        },
+        "dhx": {
+          "family": "DH",
+          "primitive": "key-agree",
+          "parameter": ""
+        },
+        "ec": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "ed25519": {
+          "family": "EdDSA",
+          "primitive": "signature",
+          "parameter": "Ed25519"
+        },
+        "ed448": {
+          "family": "EdDSA",
+          "primitive": "signature",
+          "parameter": "Ed448"
+        },
+        "x25519": {
+          "family": "X25519",
+          "primitive": "key-agree",
+          "parameter": ""
+        },
+        "x448": {
+          "family": "X448",
+          "primitive": "key-agree",
+          "parameter": ""
+        }
+      }
+    },
+    "openssl_mode": {
+      "note": "OpenSSL cipher-name mode suffixes. AEAD modes make the primitive 'ae'; wrap / wrap-pad are RFC 3394 / RFC 5649 key wrap.",
+      "entries": {
+        "ecb": {
+          "mode": "ecb",
+          "primitive": "block-cipher"
+        },
+        "cbc": {
+          "mode": "cbc",
+          "primitive": "block-cipher"
+        },
+        "cfb": {
+          "mode": "cfb",
+          "primitive": "block-cipher"
+        },
+        "cfb1": {
+          "mode": "cfb",
+          "primitive": "block-cipher"
+        },
+        "cfb8": {
+          "mode": "cfb",
+          "primitive": "block-cipher"
+        },
+        "ofb": {
+          "mode": "ofb",
+          "primitive": "block-cipher"
+        },
+        "ctr": {
+          "mode": "ctr",
+          "primitive": "block-cipher"
+        },
+        "xts": {
+          "mode": "xts",
+          "primitive": "block-cipher"
+        },
+        "gcm": {
+          "mode": "gcm",
+          "primitive": "ae"
+        },
+        "ccm": {
+          "mode": "ccm",
+          "primitive": "ae"
+        },
+        "ocb": {
+          "mode": "ocb",
+          "primitive": "ae"
+        },
+        "siv": {
+          "mode": "siv",
+          "primitive": "ae"
+        },
+        "wrap": {
+          "mode": "kw",
+          "primitive": "block-cipher"
+        },
+        "wrappad": {
+          "mode": "kwp",
+          "primitive": "block-cipher"
+        }
+      }
+    },
+    "openssl_legacy_cipher": {
+      "note": "OpenSSL names of 64-bit-block ciphers and their default mode when the name has no mode suffix ('des' is des-cbc, 'des-ede3' is ECB, 'des3' is des-ede3-cbc). IDEA and SEED have no family in the vocabulary and are not reported.",
+      "entries": {
+        "desede3": {
+          "family": "3DES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "ecb"
+        },
+        "desede": {
+          "family": "3DES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "ecb"
+        },
+        "des3": {
+          "family": "3DES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "desx": {
+          "family": "DES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "des": {
+          "family": "DES",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "blowfish": {
+          "family": "Blowfish",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "bf": {
+          "family": "Blowfish",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "cast5": {
+          "family": "CAST5",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "cast": {
+          "family": "CAST5",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "rc240": {
+          "family": "RC2",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "rc264": {
+          "family": "RC2",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        },
+        "rc2": {
+          "family": "RC2",
+          "primitive": "block-cipher",
+          "parameter": "",
+          "mode": "cbc"
+        }
+      }
+    },
+    "openssl_cipher": {
+      "note": "OpenSSL cipher names accepted by OpenSSL::Cipher.new (and built by the OpenSSL::Cipher::AES/DES/BF/... classes) (normalised: 'aes-128-ecb' == 'aes128ecb', 'id-aes128-GCM' == 'idaes128gcm'). Explicit entries first, then the patterns: each pattern's regex is matched against the normalised name; a group either copies its text into a field or looks it up in another table (with an optional default key when the group did not match). 'aes256' with no mode is CBC, as in OpenSSL. ARIA, Camellia, SM4 and SEED have no family in the vocabulary and are not reported.",
+      "entries": {
+        "rc4": {
+          "family": "RC4",
+          "primitive": "stream-cipher",
+          "parameter": "",
+          "mode": ""
+        },
+        "rc440": {
+          "family": "RC4",
+          "primitive": "stream-cipher",
+          "parameter": "",
+          "mode": ""
+        },
+        "rc4hmacmd5": {
+          "family": "RC4",
+          "primitive": "stream-cipher",
+          "parameter": "",
+          "mode": ""
+        },
+        "chacha20": {
+          "family": "ChaCha20",
+          "primitive": "stream-cipher",
+          "parameter": "256",
+          "mode": ""
+        },
+        "chacha20poly1305": {
+          "family": "ChaCha20-Poly1305",
+          "primitive": "ae",
+          "parameter": "256",
+          "mode": ""
+        }
+      },
+      "patterns": [
+        {
+          "regex": "(?:id)?aes(128|192|256)(ecb|cbc|cfb1|cfb8|cfb|ofb|ctr|gcm|ccm|ocb|xts|siv|wrappad|wrap)?(?:hmacsha1|hmacsha256)?",
+          "base": {
+            "family": "AES",
+            "primitive": "block-cipher",
+            "parameter": "",
+            "mode": ""
+          },
+          "groups": [
+            {
+              "field": "parameter"
+            },
+            {
+              "table": "openssl_mode",
+              "default": "cbc"
+            }
+          ]
+        },
+        {
+          "regex": "(desede3|desede|desx|des3|des|blowfish|bf|cast5|cast|rc240|rc264|rc2)(cbc|ecb|cfb1|cfb8|cfb|ofb)?",
+          "base": {
+            "family": "DES",
+            "primitive": "block-cipher",
+            "parameter": "",
+            "mode": ""
+          },
+          "groups": [
+            {
+              "table": "openssl_legacy_cipher"
+            },
+            {
+              "table": "openssl_mode"
+            }
+          ]
+        }
+      ]
+    },
+    "tls_version": {
+      "note": "Pinned SSL/TLS versions as Ruby OpenSSL takes them: ssl_version= names (:TLSv1, 'TLSv1_1', :SSLv3, the _client/_server variants), min_version=/max_version= symbols (:TLS1, :TLS1_2, :SSL3) and OpenSSL::SSL::*_VERSION constants. Negotiating names (:SSLv23, 'TLS') pin nothing and are not listed.",
+      "entries": {
+        "ssl2": {
+          "family": "SSL",
+          "primitive": "other",
+          "parameter": "2"
+        },
+        "ssl3": {
+          "family": "SSL",
+          "primitive": "other",
+          "parameter": "3"
+        },
+        "tls10": {
+          "family": "TLS",
+          "primitive": "other",
+          "parameter": "1.0"
+        },
+        "tls11": {
+          "family": "TLS",
+          "primitive": "other",
+          "parameter": "1.1"
+        },
+        "tls12": {
+          "family": "TLS",
+          "primitive": "other",
+          "parameter": "1.2"
+        },
+        "tls13": {
+          "family": "TLS",
+          "primitive": "other",
+          "parameter": "1.3"
+        }
+      },
+      "strings": {
+        "tlsv1": "tls10",
+        "tlsv10": "tls10",
+        "tlsv11": "tls11",
+        "tlsv12": "tls12",
+        "tlsv13": "tls13",
+        "tls1": "tls10",
+        "sslv3": "ssl3",
+        "sslv2": "ssl2",
+        "tls1version": "tls10",
+        "tls11version": "tls11",
+        "tls12version": "tls12",
+        "tls13version": "tls13",
+        "ssl3version": "ssl3",
+        "ssl2version": "ssl2",
+        "tlsv1client": "tls10",
+        "tlsv1server": "tls10",
+        "tlsv11client": "tls11",
+        "tlsv11server": "tls11",
+        "tlsv12client": "tls12",
+        "tlsv12server": "tls12",
+        "sslv3client": "ssl3",
+        "sslv3server": "ssl3",
+        "sslv2client": "ssl2",
+        "sslv2server": "ssl2"
+      },
+      "symbols": {
+        "OpenSSL::SSL::TLS1_VERSION": "tls10",
+        "OpenSSL::SSL::TLS1_1_VERSION": "tls11",
+        "OpenSSL::SSL::TLS1_2_VERSION": "tls12",
+        "OpenSSL::SSL::TLS1_3_VERSION": "tls13",
+        "OpenSSL::SSL::SSL3_VERSION": "ssl3",
+        "OpenSSL::SSL::SSL2_VERSION": "ssl2"
+      }
+    },
+    "jwt_alg": {
+      "note": "JWS 'alg' names (RFC 7518, RFC 8037). RS*/PS* carry no key size, so the RSA parameter is unknown. ES512 is P-521.",
+      "entries": {
+        "hs256": {
+          "family": "HMAC",
+          "primitive": "mac",
+          "parameter": "SHA-256"
+        },
+        "rs256": {
+          "family": "RSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "ps256": {
+          "family": "RSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "hs384": {
+          "family": "HMAC",
+          "primitive": "mac",
+          "parameter": "SHA-384"
+        },
+        "rs384": {
+          "family": "RSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "ps384": {
+          "family": "RSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "hs512": {
+          "family": "HMAC",
+          "primitive": "mac",
+          "parameter": "SHA-512"
+        },
+        "rs512": {
+          "family": "RSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "ps512": {
+          "family": "RSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "es256": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "P-256"
+        },
+        "es256k": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "secp256k1"
+        },
+        "es384": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "P-384"
+        },
+        "es512": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "P-521"
+        },
+        "eddsa": {
+          "family": "EdDSA",
+          "primitive": "signature",
+          "parameter": ""
+        },
+        "ed25519": {
+          "family": "EdDSA",
+          "primitive": "signature",
+          "parameter": "Ed25519"
+        },
+        "ed448": {
+          "family": "EdDSA",
+          "primitive": "signature",
+          "parameter": "Ed448"
+        },
+        "none": {
+          "family": "JWT-none",
+          "primitive": "other",
+          "parameter": ""
+        }
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "ZCB-RB-0001",
+      "note": "Ruby stdlib Digest classes (Digest::MD5, SHA1, SHA256, SHA384, SHA512, RMD160; Digest::SHA2 class methods hash with its 256-bit default).",
+      "on": "call",
+      "receivers": [
+        "Digest::MD5",
+        "Digest::SHA1",
+        "Digest::SHA256",
+        "Digest::SHA384",
+        "Digest::SHA512",
+        "Digest::RMD160"
+      ],
+      "methods": [
+        "new",
+        "digest",
+        "hexdigest",
+        "base64digest",
+        "file"
+      ],
+      "symbols": [
+        "Digest::SHA2.digest",
+        "Digest::SHA2.hexdigest",
+        "Digest::SHA2.base64digest",
+        "Digest::SHA2.file"
+      ],
+      "asset_type": "algorithm",
+      "self": {
+        "table": "hash",
+        "fields": [
+          "family",
+          "primitive",
+          "parameter"
+        ]
+      }
+    },
+    {
+      "id": "ZCB-RB-0002",
+      "note": "Digest::SHA2.new(bitlen): SHA-2 with bitlen 256 (default), 384 or 512.",
+      "symbols": [
+        "Digest::SHA2.new"
+      ],
+      "asset_type": "algorithm",
+      "family": "SHA-2",
+      "primitive": "hash",
+      "args": [
+        {
+          "pos": 0,
+          "table": "sha2_bits",
+          "fields": [
+            "parameter"
+          ],
+          "default": "256"
+        }
+      ]
+    },
+    {
+      "id": "ZCB-RB-0003",
+      "note": "OpenSSL::Digest subclasses (OpenSSL::Digest::MD5, SHA1, SHA256, ...): constructor and class-level digest methods.",
+      "receivers": [
+        "OpenSSL::Digest::MD4",
+        "OpenSSL::Digest::MD5",
+        "OpenSSL::Digest::SHA1",
+        "OpenSSL::Digest::SHA224",
+        "OpenSSL::Digest::SHA256",
+        "OpenSSL::Digest::SHA384",
+        "OpenSSL::Digest::SHA512",
+        "OpenSSL::Digest::RIPEMD160"
+      ],
+      "methods": [
+        "new",
+        "digest",
+        "hexdigest",
+        "base64digest"
+      ],
+      "asset_type": "algorithm",
+      "self": {
+        "table": "hash",
+        "fields": [
+          "family",
+          "primitive",
+          "parameter"
+        ]
+      }
+    },
+    {
+      "id": "ZCB-RB-0004",
+      "note": "OpenSSL::Digest.new(name) and OpenSSL::Digest.digest/hexdigest/base64digest(name, data): the digest named by the first argument. A non-literal name is not reported.",
+      "symbols": [
+        "OpenSSL::Digest.new",
+        "OpenSSL::Digest.digest",
+        "OpenSSL::Digest.hexdigest",
+        "OpenSSL::Digest.base64digest"
+      ],
+      "asset_type": "algorithm",
+      "args": [
+        {
+          "pos": 0,
+          "table": "hash",
+          "fields": [
+            "family",
+            "primitive",
+            "parameter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-RB-0005",
+      "note": "OpenSSL::HMAC.digest/hexdigest/base64digest(digest, key, data) and OpenSSL::HMAC.new(key, digest): HMAC with the digest (a name, a digest class or OpenSSL::Digest.new(name)) as its parameter. The digest object is not reported again.",
+      "symbols": {
+        "OpenSSL::HMAC.digest": 0,
+        "OpenSSL::HMAC.hexdigest": 0,
+        "OpenSSL::HMAC.base64digest": 0,
+        "OpenSSL::HMAC.new": 1
+      },
+      "asset_type": "algorithm",
+      "family": "HMAC",
+      "primitive": "mac",
+      "args": [
+        {
+          "pos": 0,
+          "table": "hash",
+          "fields": {
+            "parameter": "display"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-RB-0006",
+      "note": "OpenSSL::Cipher.new(name) (and the legacy OpenSSL::Cipher::Cipher.new): family, key size and mode from the OpenSSL cipher name ('des-ede3' is ECB, 'aes256' is CBC). A non-literal or unknown name is not reported.",
+      "symbols": [
+        "OpenSSL::Cipher.new",
+        "OpenSSL::Cipher::Cipher.new"
+      ],
+      "asset_type": "algorithm",
+      "args": [
+        {
+          "pos": 0,
+          "table": "openssl_cipher",
+          "fields": [
+            "family",
+            "primitive",
+            "parameter",
+            "mode"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-RB-0007",
+      "note": "OpenSSL::Cipher::AES/AES128/AES192/AES256/DES/BF/CAST5/RC2/RC4 classes: the gem joins the class name and the arguments with '-' (AES.new(256, :GCM) is 'aes-256-gcm'; AES128.new defaults to CBC; DES.new(:EDE3) is 'des-ede3', ECB) and resolves it like OpenSSL::Cipher.new. Non-literal arguments leave the size or mode unknown.",
+      "on": "compose",
+      "table": "openssl_cipher",
+      "asset_type": "algorithm",
+      "classes": {
+        "OpenSSL::Cipher::AES.new": {
+          "prefix": "aes",
+          "fallback": {
+            "family": "AES",
+            "primitive": "block-cipher",
+            "parameter": "",
+            "mode": ""
+          }
+        },
+        "OpenSSL::Cipher::AES128.new": {
+          "prefix": "aes-128",
+          "defaults": [
+            "cbc"
+          ],
+          "fallback": {
+            "family": "AES",
+            "primitive": "block-cipher",
+            "parameter": "128",
+            "mode": ""
+          }
+        },
+        "OpenSSL::Cipher::AES192.new": {
+          "prefix": "aes-192",
+          "defaults": [
+            "cbc"
+          ],
+          "fallback": {
+            "family": "AES",
+            "primitive": "block-cipher",
+            "parameter": "192",
+            "mode": ""
+          }
+        },
+        "OpenSSL::Cipher::AES256.new": {
+          "prefix": "aes-256",
+          "defaults": [
+            "cbc"
+          ],
+          "fallback": {
+            "family": "AES",
+            "primitive": "block-cipher",
+            "parameter": "256",
+            "mode": ""
+          }
+        },
+        "OpenSSL::Cipher::DES.new": {
+          "prefix": "des",
+          "fallback": {
+            "family": "DES",
+            "primitive": "block-cipher",
+            "parameter": "",
+            "mode": ""
+          }
+        },
+        "OpenSSL::Cipher::BF.new": {
+          "prefix": "bf",
+          "fallback": {
+            "family": "Blowfish",
+            "primitive": "block-cipher",
+            "parameter": "",
+            "mode": ""
+          }
+        },
+        "OpenSSL::Cipher::CAST5.new": {
+          "prefix": "cast5",
+          "fallback": {
+            "family": "CAST5",
+            "primitive": "block-cipher",
+            "parameter": "",
+            "mode": ""
+          }
+        },
+        "OpenSSL::Cipher::RC2.new": {
+          "prefix": "rc2",
+          "fallback": {
+            "family": "RC2",
+            "primitive": "block-cipher",
+            "parameter": "",
+            "mode": ""
+          }
+        },
+        "OpenSSL::Cipher::RC4.new": {
+          "prefix": "rc4",
+          "fallback": {
+            "family": "RC4",
+            "primitive": "stream-cipher",
+            "parameter": "",
+            "mode": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "ZCB-RB-0008",
+      "note": "OpenSSL::PKey::RSA.new(bits) / .generate(bits): RSA with the modulus size from an integer literal (a PEM or other argument leaves it unknown).",
+      "symbols": [
+        "OpenSSL::PKey::RSA.new",
+        "OpenSSL::PKey::RSA.generate"
+      ],
+      "asset_type": "algorithm",
+      "family": "RSA",
+      "primitive": "pke",
+      "args": [
+        {
+          "pos": 0,
+          "fields": {
+            "parameter": "value"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-RB-0009",
+      "note": "OpenSSL::PKey::DSA.new(bits) / .generate(bits): DSA with the size from an integer literal.",
+      "symbols": [
+        "OpenSSL::PKey::DSA.new",
+        "OpenSSL::PKey::DSA.generate"
+      ],
+      "asset_type": "algorithm",
+      "family": "DSA",
+      "primitive": "signature",
+      "args": [
+        {
+          "pos": 0,
+          "fields": {
+            "parameter": "value"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-RB-0010",
+      "note": "OpenSSL::PKey::DH.new(bits) / .generate(bits): DH with the prime size from an integer literal.",
+      "symbols": [
+        "OpenSSL::PKey::DH.new",
+        "OpenSSL::PKey::DH.generate"
+      ],
+      "asset_type": "algorithm",
+      "family": "DH",
+      "primitive": "key-agree",
+      "args": [
+        {
+          "pos": 0,
+          "fields": {
+            "parameter": "value"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-RB-0011",
+      "note": "OpenSSL::PKey::EC.generate(curve), EC.new(curve) and EC::Group.new(curve): reported as ECDSA (same classification as ECDH) with the named curve.",
+      "symbols": [
+        "OpenSSL::PKey::EC.generate",
+        "OpenSSL::PKey::EC.new",
+        "OpenSSL::PKey::EC::Group.new"
+      ],
+      "asset_type": "algorithm",
+      "family": "ECDSA",
+      "primitive": "signature",
+      "args": [
+        {
+          "pos": 0,
+          "table": "ec_curve",
+          "fields": [
+            "parameter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-RB-0012",
+      "note": "OpenSSL::PKey.generate_key / generate_parameters(type, options): the key type ('RSA', 'EC', 'ED25519', 'X25519', ...) with rsa_keygen_bits, ec_paramgen_curve, dsa_paramgen_bits or dh_paramgen_prime_len from the options hash.",
+      "symbols": [
+        "OpenSSL::PKey.generate_key",
+        "OpenSSL::PKey.generate_parameters"
+      ],
+      "asset_type": "algorithm",
+      "args": [
+        {
+          "pos": 0,
+          "table": "pkey_type",
+          "fields": [
+            "family",
+            "primitive",
+            "parameter"
+          ]
+        },
+        {
+          "pos": 1,
+          "prop": "rsa_keygen_bits",
+          "fields": {
+            "parameter": "value"
+          },
+          "when_family": [
+            "RSA"
+          ]
+        },
+        {
+          "pos": 1,
+          "prop": "ec_paramgen_curve",
+          "table": "ec_curve",
+          "fields": [
+            "parameter"
+          ],
+          "when_family": [
+            "ECDSA"
+          ]
+        },
+        {
+          "pos": 1,
+          "prop": "dsa_paramgen_bits",
+          "fields": {
+            "parameter": "value"
+          },
+          "when_family": [
+            "DSA"
+          ]
+        },
+        {
+          "pos": 1,
+          "prop": "dh_paramgen_prime_len",
+          "fields": {
+            "parameter": "value"
+          },
+          "when_family": [
+            "DH"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-RB-0013",
+      "note": "OpenSSL::PKCS5.pbkdf2_hmac(pass, salt, iter, keylen, digest): PBKDF2 with the HMAC digest.",
+      "symbols": [
+        "OpenSSL::PKCS5.pbkdf2_hmac"
+      ],
+      "asset_type": "algorithm",
+      "family": "PBKDF2",
+      "primitive": "kdf",
+      "args": [
+        {
+          "pos": 4,
+          "table": "hash",
+          "fields": {
+            "parameter": "display"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-RB-0014",
+      "note": "OpenSSL::PKCS5.pbkdf2_hmac_sha1: PBKDF2 with HMAC-SHA-1.",
+      "symbols": [
+        "OpenSSL::PKCS5.pbkdf2_hmac_sha1"
+      ],
+      "asset_type": "algorithm",
+      "family": "PBKDF2",
+      "primitive": "kdf",
+      "parameter": "SHA-1"
+    },
+    {
+      "id": "ZCB-RB-0015",
+      "note": "OpenSSL::KDF.pbkdf2_hmac(pass, salt:, iterations:, length:, hash:): PBKDF2 with the hash keyword.",
+      "symbols": [
+        "OpenSSL::KDF.pbkdf2_hmac"
+      ],
+      "asset_type": "algorithm",
+      "family": "PBKDF2",
+      "primitive": "kdf",
+      "args": [
+        {
+          "prop": "hash",
+          "table": "hash",
+          "fields": {
+            "parameter": "display"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-RB-0016",
+      "note": "OpenSSL::KDF.hkdf(ikm, salt:, info:, length:, hash:): HKDF with the hash keyword.",
+      "symbols": [
+        "OpenSSL::KDF.hkdf"
+      ],
+      "asset_type": "algorithm",
+      "family": "HKDF",
+      "primitive": "kdf",
+      "args": [
+        {
+          "prop": "hash",
+          "table": "hash",
+          "fields": {
+            "parameter": "display"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-RB-0017",
+      "note": "OpenSSL::KDF.scrypt.",
+      "symbols": [
+        "OpenSSL::KDF.scrypt"
+      ],
+      "asset_type": "algorithm",
+      "family": "scrypt",
+      "primitive": "kdf"
+    },
+    {
+      "id": "ZCB-RB-0018",
+      "note": "CSPRNG inventory: SecureRandom (OS-backed), OpenSSL::Random and RbNaCl::Random.",
+      "receivers": [
+        "SecureRandom"
+      ],
+      "methods": [
+        "random_bytes",
+        "bytes",
+        "hex",
+        "base64",
+        "urlsafe_base64",
+        "uuid",
+        "uuid_v4",
+        "uuid_v7",
+        "random_number",
+        "rand",
+        "alphanumeric",
+        "gen_random"
+      ],
+      "symbols": [
+        "OpenSSL::Random.random_bytes",
+        "OpenSSL::Random.pseudo_bytes",
+        "RbNaCl::Random.random_bytes"
+      ],
+      "asset_type": "algorithm",
+      "family": "CSPRNG",
+      "primitive": "drbg"
+    },
+    {
+      "id": "ZCB-RB-0019",
+      "note": "bcrypt-ruby: BCrypt::Password.create/new, BCrypt::Engine.hash_secret/generate_salt.",
+      "symbols": [
+        "BCrypt::Password.create",
+        "BCrypt::Password.new",
+        "BCrypt::Engine.hash_secret",
+        "BCrypt::Engine.generate_salt"
+      ],
+      "asset_type": "algorithm",
+      "family": "bcrypt",
+      "primitive": "kdf"
+    },
+    {
+      "id": "ZCB-RB-0020",
+      "note": "Rails has_secure_password (ActiveModel::SecurePassword hashes with bcrypt).",
+      "symbols": [
+        "has_secure_password"
+      ],
+      "asset_type": "algorithm",
+      "family": "bcrypt",
+      "primitive": "kdf"
+    },
+    {
+      "id": "ZCB-RB-0021",
+      "note": "RbNaCl SecretBox / SimpleBox.from_secret_key: XSalsa20-Poly1305, 256-bit key.",
+      "symbols": [
+        "RbNaCl::SecretBox.new",
+        "RbNaCl::SecretBoxes::XSalsa20Poly1305.new",
+        "RbNaCl::SimpleBox.from_secret_key"
+      ],
+      "asset_type": "algorithm",
+      "family": "XSalsa20-Poly1305",
+      "primitive": "ae",
+      "parameter": "256"
+    },
+    {
+      "id": "ZCB-RB-0022",
+      "note": "X25519 key agreement: RbNaCl Box, SimpleBox.from_keypair, PrivateKey/PublicKey, sealed boxes (the box cipher XSalsa20-Poly1305 is not reported separately), and the x25519 gem.",
+      "symbols": [
+        "RbNaCl::Box.new",
+        "RbNaCl::Boxes::Curve25519XSalsa20Poly1305.new",
+        "RbNaCl::SimpleBox.from_keypair",
+        "RbNaCl::PrivateKey.generate",
+        "RbNaCl::PrivateKey.new",
+        "RbNaCl::PublicKey.new",
+        "RbNaCl::Boxes::Sealed.from_public_key",
+        "RbNaCl::Boxes::Sealed.from_private_key",
+        "X25519::Scalar.generate",
+        "X25519::Scalar.new",
+        "X25519.diffie_hellman"
+      ],
+      "asset_type": "algorithm",
+      "family": "X25519",
+      "primitive": "key-agree"
+    },
+    {
+      "id": "ZCB-RB-0023",
+      "note": "Ed25519 signatures: RbNaCl SigningKey/VerifyKey and the ed25519 gem.",
+      "symbols": [
+        "RbNaCl::SigningKey.generate",
+        "RbNaCl::SigningKey.new",
+        "RbNaCl::VerifyKey.new",
+        "RbNaCl::Signatures::Ed25519::SigningKey.generate",
+        "RbNaCl::Signatures::Ed25519::SigningKey.new",
+        "RbNaCl::Signatures::Ed25519::VerifyKey.new",
+        "Ed25519::SigningKey.generate",
+        "Ed25519::SigningKey.new",
+        "Ed25519::VerifyKey.new"
+      ],
+      "asset_type": "algorithm",
+      "family": "EdDSA",
+      "primitive": "signature",
+      "parameter": "Ed25519"
+    },
+    {
+      "id": "ZCB-RB-0024",
+      "note": "RbNaCl AEADs: ChaCha20Poly1305IETF, ChaCha20Poly1305Legacy and XChaCha20Poly1305IETF (no XChaCha family in the vocabulary; reported as ChaCha20-Poly1305, same classification).",
+      "symbols": [
+        "RbNaCl::AEAD::ChaCha20Poly1305IETF.new",
+        "RbNaCl::AEAD::ChaCha20Poly1305Legacy.new",
+        "RbNaCl::AEAD::XChaCha20Poly1305IETF.new"
+      ],
+      "asset_type": "algorithm",
+      "family": "ChaCha20-Poly1305",
+      "primitive": "ae",
+      "parameter": "256"
+    },
+    {
+      "id": "ZCB-RB-0025",
+      "note": "scrypt password hashing: RbNaCl::PasswordHash.scrypt and the scrypt gem.",
+      "symbols": [
+        "RbNaCl::PasswordHash.scrypt",
+        "SCrypt::Password.create",
+        "SCrypt::Engine.hash_secret"
+      ],
+      "asset_type": "algorithm",
+      "family": "scrypt",
+      "primitive": "kdf"
+    },
+    {
+      "id": "ZCB-RB-0026",
+      "note": "Argon2 password hashing: RbNaCl::PasswordHash.argon2* and the argon2 gem.",
+      "symbols": [
+        "RbNaCl::PasswordHash.argon2",
+        "RbNaCl::PasswordHash.argon2i",
+        "RbNaCl::PasswordHash.argon2d",
+        "RbNaCl::PasswordHash.argon2id",
+        "RbNaCl::PasswordHash.argon2_str",
+        "Argon2::Password.create",
+        "Argon2::Password.new",
+        "Argon2::Password.verify_password"
+      ],
+      "asset_type": "algorithm",
+      "family": "Argon2",
+      "primitive": "kdf"
+    },
+    {
+      "id": "ZCB-RB-0027",
+      "note": "RbNaCl::Hash.sha256/sha512/blake2b digests.",
+      "symbols": [
+        "RbNaCl::Hash.sha256",
+        "RbNaCl::Hash.sha512",
+        "RbNaCl::Hash.blake2b"
+      ],
+      "asset_type": "algorithm",
+      "self": {
+        "table": "hash",
+        "fields": [
+          "family",
+          "primitive",
+          "parameter"
+        ]
+      }
+    },
+    {
+      "id": "ZCB-RB-0028",
+      "note": "RbNaCl HMAC classes (HMAC::SHA256, SHA512, SHA512256).",
+      "receivers": [
+        "RbNaCl::HMAC::SHA256",
+        "RbNaCl::HMAC::SHA512",
+        "RbNaCl::HMAC::SHA512256"
+      ],
+      "methods": [
+        "new",
+        "auth",
+        "verify"
+      ],
+      "asset_type": "algorithm",
+      "family": "HMAC",
+      "primitive": "mac",
+      "self": {
+        "table": "hash",
+        "fields": {
+          "parameter": "display"
+        }
+      }
+    },
+    {
+      "id": "ZCB-RB-0029",
+      "note": "ruby-jwt JWT.encode(payload, key, algorithm = 'HS256'): the signing algorithm ('none' is JWT-none).",
+      "symbols": [
+        "JWT.encode"
+      ],
+      "asset_type": "algorithm",
+      "args": [
+        {
+          "pos": 2,
+          "table": "jwt_alg",
+          "fields": [
+            "family",
+            "primitive",
+            "parameter"
+          ],
+          "default": "hs256"
+        }
+      ]
+    },
+    {
+      "id": "ZCB-RB-0030",
+      "note": "ruby-jwt JWT.decode(token, key, verify, algorithm: / algorithms: [...]) (keywords or an options hash): each accepted algorithm, including 'none'. Without either option nothing is reported.",
+      "symbols": [
+        "JWT.decode"
+      ],
+      "asset_type": "algorithm",
+      "args": [
+        {
+          "pos": 3,
+          "prop": "algorithm",
+          "table": "jwt_alg",
+          "fields": [
+            "family",
+            "primitive",
+            "parameter"
+          ]
+        },
+        {
+          "pos": 3,
+          "prop": "algorithms",
+          "table": "jwt_alg",
+          "fields": [
+            "family",
+            "primitive",
+            "parameter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-RB-0031",
+      "note": "Assignments pinning an SSL/TLS version on any receiver (OpenSSL::SSL::SSLContext, Net::HTTP): ssl_version=, min_version=, max_version= with a version symbol, string or OpenSSL::SSL::*_VERSION constant. Only in files that use OpenSSL or an HTTP client (gate 'tls').",
+      "on": "assign",
+      "gate": "tls",
+      "asset_type": "protocol",
+      "primitive": "other",
+      "targets": {
+        "*.ssl_version": "ssl_version=",
+        "*.min_version": "min_version=",
+        "*.max_version": "max_version="
+      },
+      "value": {
+        "table": "tls_version",
+        "fields": [
+          "family",
+          "parameter"
+        ]
+      }
+    },
+    {
+      "id": "ZCB-RB-0032",
+      "note": "Hash keys pinning an SSL/TLS version (Net::HTTP.start(..., ssl_version: :TLSv1), ctx.set_params(min_version: ...), client ssl options). Gate 'tls'.",
+      "on": "key",
+      "gate": "tls",
+      "asset_type": "protocol",
+      "primitive": "other",
+      "keys": {
+        "ssl_version": "ssl_version",
+        "min_version": "min_version",
+        "max_version": "max_version"
+      },
+      "value": {
+        "table": "tls_version",
+        "fields": [
+          "family",
+          "parameter"
+        ]
+      }
+    },
+    {
+      "id": "ZCB-RB-0033",
+      "note": "OpenSSL::SSL::SSLContext.new(version): a context pinned to one SSL/TLS version.",
+      "symbols": [
+        "OpenSSL::SSL::SSLContext.new"
+      ],
+      "asset_type": "protocol",
+      "primitive": "other",
+      "args": [
+        {
+          "pos": 0,
+          "table": "tls_version",
+          "fields": [
+            "family",
+            "parameter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ZCB-RB-0034",
+      "note": "ActiveSupport::MessageEncryptor.new(secret, cipher: name): the OpenSSL cipher; without cipher: Rails uses aes-256-gcm (5.2+) or aes-256-cbc, so AES-256 with the mode unknown.",
+      "symbols": [
+        "ActiveSupport::MessageEncryptor.new"
+      ],
+      "asset_type": "algorithm",
+      "args": [
+        {
+          "prop": "cipher",
+          "table": "openssl_cipher",
+          "fields": [
+            "family",
+            "primitive",
+            "parameter",
+            "mode"
+          ],
+          "default": {
+            "family": "AES",
+            "primitive": "block-cipher",
+            "parameter": "256",
+            "mode": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-RB-0035",
+      "note": "ActiveSupport::MessageVerifier.new(secret, digest: name): HMAC with the digest, 'SHA1' by default.",
+      "symbols": [
+        "ActiveSupport::MessageVerifier.new"
+      ],
+      "asset_type": "algorithm",
+      "family": "HMAC",
+      "primitive": "mac",
+      "args": [
+        {
+          "prop": "digest",
+          "table": "hash",
+          "fields": {
+            "parameter": "display"
+          },
+          "default": "sha1"
+        }
+      ]
+    },
+    {
+      "id": "ZCB-RB-0036",
+      "note": "ActiveSupport::KeyGenerator.new(secret, hash_digest_class: klass): PBKDF2 with the digest. Without it the digest depends on the Rails version and configuration (SHA-1 before 7.0), so it is left unknown.",
+      "symbols": [
+        "ActiveSupport::KeyGenerator.new"
+      ],
+      "asset_type": "algorithm",
+      "family": "PBKDF2",
+      "primitive": "kdf",
+      "args": [
+        {
+          "prop": "hash_digest_class",
+          "table": "hash",
+          "fields": {
+            "parameter": "display"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-RB-0037",
+      "note": "Rails ActiveSupport digest class (cache keys, ETags, ActiveSupport::Digest): config.active_support.hash_digest_class = klass.",
+      "on": "assign",
+      "asset_type": "algorithm",
+      "targets": {
+        "active_support.hash_digest_class": "active_support.hash_digest_class=",
+        "ActiveSupport::Digest.hash_digest_class": "ActiveSupport::Digest.hash_digest_class="
+      },
+      "value": {
+        "table": "hash",
+        "fields": [
+          "family",
+          "primitive",
+          "parameter"
+        ]
+      }
+    },
+    {
+      "id": "ZCB-RB-0038",
+      "note": "Rails key derivation digest (PBKDF2): config.active_support.key_generator_hash_digest_class, ActiveSupport::KeyGenerator.hash_digest_class and Active Record encryption's hash_digest_class.",
+      "on": "assign",
+      "asset_type": "algorithm",
+      "family": "PBKDF2",
+      "primitive": "kdf",
+      "targets": {
+        "active_support.key_generator_hash_digest_class": "active_support.key_generator_hash_digest_class=",
+        "ActiveSupport::KeyGenerator.hash_digest_class": "ActiveSupport::KeyGenerator.hash_digest_class=",
+        "encryption.hash_digest_class": "active_record.encryption.hash_digest_class="
+      },
+      "value": {
+        "table": "hash",
+        "fields": {
+          "parameter": "display"
+        }
+      }
+    }
+  ]
+}

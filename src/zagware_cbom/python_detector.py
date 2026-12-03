@@ -11,6 +11,11 @@ regular files up to ``MAX_FILE_BYTES`` are read, unparsable files are
 skipped, and a detection carries no source text beyond its ``evidence``
 symbol (always one of the rule symbols) and table-derived or small-integer
 parameters.
+
+An MD5 or SHA-1 hash call additionally carries ``"context": "non-security"``
+when it passes ``usedforsecurity=False`` or its value provably flows only into
+cache / ETag / checksum / dedupe names (a documented heuristic, see
+``_Flow``); otherwise the key is absent.
 """
 from __future__ import annotations
 
@@ -534,8 +539,240 @@ def _entry(node: ast.expr, table: _Table | None, scope: _Scope) -> dict | None:
     return None
 
 
+# --------------------------------------------------------------------------
+# Non-security context heuristic (docs/specs/cbom.md §7 Phase 4)
+# --------------------------------------------------------------------------
+
+_CONTEXT_FAMILIES = frozenset({"MD5", "SHA-1"})
+_SINK_WORDS = frozenset({"cache", "etag", "checksum", "dedup", "dedupe"})
+# A name that also says any of these is never a non-security sink.
+_VETO_WORDS = frozenset({"password", "passwd", "pwd", "secret", "token", "signature", "sig",
+                         "auth", "salt", "hmac", "nonce", "credential"})
+_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
+_DIGEST_METHODS = frozenset({"digest", "hexdigest"})
+_HEADER_SETTERS = frozenset({"set", "add", "setdefault", "set_header", "add_header"})
+_CONTAINER_METHODS = frozenset({"get", "set", "add", "setdefault", "pop", "discard"})
+_SCOPE_NODES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef, ast.Module)
+_MAX_FLOW_DEPTH = 8
+_REJECT, _NEUTRAL, _SINK = 0, 1, 2
+
+
+def _word(word: str) -> str:
+    word = word.lower()
+    if word.endswith("s") and word[:-1] in _SINK_WORDS:
+        return word[:-1]
+    return word
+
+
+def _matches(name: object) -> bool:
+    """True when an identifier or literal key names a cache/ETag/checksum/
+    dedupe value: one of its words (split on non-alphanumerics and camelCase;
+    two adjacent words may join, so ``ETag`` is ``etag``; a plural ``s`` is
+    ignored) is a sink word and none is a veto word."""
+    if type(name) is not str or len(name) > _MAX_STR_LITERAL:
+        return False
+    words = _WORD.findall(name)
+    candidates = {_word(w) for w in words}
+    candidates.update(_word(a + b) for a, b in zip(words, words[1:]))
+    return not candidates.isdisjoint(_SINK_WORDS) and candidates.isdisjoint(_VETO_WORDS)
+
+
+def _named(node: ast.expr) -> bool:
+    """A Name or Attribute whose (last) name is a sink name."""
+    kind = type(node)
+    if kind is ast.Name:
+        return _matches(node.id)  # type: ignore[attr-defined]
+    return kind is ast.Attribute and _matches(node.attr)  # type: ignore[attr-defined]
+
+
+class _Flow:
+    """Decides whether an MD5/SHA-1 call is non-security. Heuristic, and
+    deliberately conservative: anything not listed here means "no context".
+
+    * ``usedforsecurity=False`` as a literal keyword: non-security. Any other
+      ``usedforsecurity`` value: never non-security.
+    * Otherwise the call's value (through ``.digest()``/``.hexdigest()`` and
+      f-string interpolation) must reach at least one sink and nothing else.
+      Sinks: assignment to an attribute named like a sink (``self.etag =``);
+      to a subscript with a sink-named literal key (``headers['ETag'] =``) or
+      a sink-named container (``cache[k] =``); a sink-named keyword argument
+      (``etag=``); a dict-literal value under a sink-named literal key; the
+      value argument of ``x.set/add/setdefault/set_header/add_header('<sink
+      key>', value)`` (header setters such as ``set('ETag', v)``); ``return``
+      from a sink-named function (``def cache_key(...)``); use as the key of
+      a sink-named container (``dedupe_seen[d]``) or as a positional argument
+      of its ``get/set/add/setdefault/pop/discard`` method
+      (``cache.get(d)``, ``seen_checksums.add(d)``).
+    * Assignment to a plain name follows the name: it must be bound exactly
+      once in its scope (no global/nonlocal, parameter, import, def, del or
+      rebinding) and every read of it must itself flow only into sinks; a
+      hasher variable may also be fed by ``h.update(...)`` statements. A
+      sink-named variable is a sink itself (unused is fine); any other
+      variable needs at least one read reaching a sink."""
+
+    __slots__ = ("tree", "parents", "names")
+
+    def __init__(self, tree: ast.Module) -> None:
+        self.tree = tree
+        self.parents: dict[ast.AST, ast.AST] | None = None
+        self.names: dict[ast.AST, dict[str, list]] = {}
+
+    def non_security(self, call: ast.Call) -> bool:
+        for keyword in call.keywords:
+            if keyword.arg == "usedforsecurity":
+                value = keyword.value
+                return type(value) is ast.Constant and value.value is False  # type: ignore[attr-defined]
+        if self.parents is None:
+            self.parents = {child: node for node in ast.walk(self.tree)
+                            for child in ast.iter_child_nodes(node)}
+        return self._value(call, 0) == _SINK
+
+    def _scope(self, node: ast.AST) -> ast.AST | None:
+        parents = self.parents
+        current = parents.get(node)  # type: ignore[union-attr]
+        while current is not None and not isinstance(current, _SCOPE_NODES):
+            current = parents.get(current)  # type: ignore[union-attr]
+        return current
+
+    def _value(self, node: ast.AST, depth: int) -> int:
+        parents = self.parents
+        while True:
+            parent = parents.get(node)  # type: ignore[union-attr]
+            kind = type(parent)
+            if kind is ast.Attribute:
+                grand = parents.get(parent)  # type: ignore[union-attr]
+                if type(grand) is not ast.Call or grand.func is not parent:  # type: ignore[union-attr]
+                    return _REJECT
+                attr = parent.attr  # type: ignore[union-attr]
+                if attr in _DIGEST_METHODS and not grand.args and not grand.keywords:  # type: ignore[union-attr]
+                    node = grand
+                    continue
+                if (attr == "update" and type(node) is ast.Name
+                        and type(parents.get(grand)) is ast.Expr):  # type: ignore[union-attr]
+                    return _NEUTRAL
+                return _REJECT
+            if kind is ast.FormattedValue:
+                grand = parents.get(parent)  # type: ignore[union-attr]
+                if parent.value is node and type(grand) is ast.JoinedStr:  # type: ignore[union-attr]
+                    node = grand
+                    continue
+                return _REJECT
+            break
+        if kind is ast.Assign:
+            if parent.value is not node:  # type: ignore[union-attr]
+                return _REJECT
+            return min(self._target(t, depth) for t in parent.targets)  # type: ignore[union-attr]
+        if kind is ast.AnnAssign:
+            if parent.value is not node:  # type: ignore[union-attr]
+                return _REJECT
+            return self._target(parent.target, depth)  # type: ignore[union-attr]
+        if kind is ast.keyword:
+            return _SINK if _matches(parent.arg) else _REJECT  # type: ignore[union-attr]
+        if kind is ast.Return:
+            scope = self._scope(parent)  # type: ignore[arg-type]
+            if type(scope) in _FUNCS and _matches(scope.name):  # type: ignore[union-attr]
+                return _SINK
+            return _REJECT
+        if kind is ast.Dict:
+            for key, value in zip(parent.keys, parent.values):  # type: ignore[union-attr]
+                if value is node:
+                    return _SINK if type(key) is ast.Constant and _matches(key.value) else _REJECT
+            return _REJECT
+        if kind is ast.Subscript:
+            if parent.slice is node and _named(parent.value):  # type: ignore[union-attr]
+                return _SINK
+            return _REJECT
+        if kind is ast.Call:
+            func, args = parent.func, parent.args  # type: ignore[union-attr]
+            if type(func) is not ast.Attribute or node not in args:
+                return _REJECT
+            if func.attr in _CONTAINER_METHODS and _named(func.value):
+                return _SINK
+            if (func.attr in _HEADER_SETTERS and len(args) == 2 and args[1] is node
+                    and not parent.keywords  # type: ignore[union-attr]
+                    and type(args[0]) is ast.Constant and _matches(args[0].value)):
+                return _SINK
+        return _REJECT
+
+    def _target(self, target: ast.expr, depth: int) -> int:
+        kind = type(target)
+        if kind is ast.Name:
+            return self._name(target, depth)  # type: ignore[arg-type]
+        if kind is ast.Attribute:
+            return _SINK if _matches(target.attr) else _REJECT  # type: ignore[attr-defined]
+        if kind is ast.Subscript:
+            key = target.slice  # type: ignore[attr-defined]
+            if type(key) is ast.Constant and _matches(key.value):
+                return _SINK
+            if _named(target.value):  # type: ignore[attr-defined]
+                return _SINK
+        return _REJECT
+
+    def _name(self, target: ast.Name, depth: int) -> int:
+        if depth >= _MAX_FLOW_DEPTH:
+            return _REJECT
+        scope = self._scope(target)
+        if scope is None:
+            return _REJECT
+        index = self.names.get(scope)
+        if index is None:
+            index = self.names[scope] = _name_index(scope)
+        stores, uses, bad = index.get(target.id, (0, (), True))
+        if bad or stores != 1:
+            return _REJECT
+        sink = _matches(target.id)
+        for use in uses:
+            result = self._value(use, depth + 1)
+            if result == _REJECT:
+                return _REJECT
+            sink = sink or result == _SINK
+        return _SINK if sink else _NEUTRAL
+
+
+def _name_index(scope: ast.AST) -> dict[str, list]:
+    """name -> [stores, loads, bad] over ``scope``'s whole subtree (nested
+    scopes included, which only ever makes the heuristic more conservative);
+    ``bad`` marks names also bound or declared some other way."""
+    index: dict[str, list] = {}
+
+    def info(name: str) -> list:
+        entry = index.get(name)
+        if entry is None:
+            entry = index[name] = [0, [], False]
+        return entry
+
+    for node in ast.walk(scope):
+        kind = type(node)
+        if kind is ast.Name:
+            entry = info(node.id)  # type: ignore[attr-defined]
+            ctx = type(node.ctx)  # type: ignore[attr-defined]
+            if ctx is ast.Load:
+                entry[1].append(node)
+            elif ctx is ast.Store:
+                entry[0] += 1
+            else:
+                entry[2] = True
+        elif kind is ast.Global or kind is ast.Nonlocal:
+            for name in node.names:  # type: ignore[attr-defined]
+                info(name)[2] = True
+        elif kind is ast.arg:
+            info(node.arg)[2] = True  # type: ignore[attr-defined]
+        elif kind in _FUNCS or kind is ast.ClassDef:
+            if node is not scope:
+                info(node.name)[2] = True  # type: ignore[attr-defined]
+        elif kind is ast.alias:
+            info(node.asname or node.name.partition(".")[0])[2] = True  # type: ignore[attr-defined]
+        elif kind is ast.ExceptHandler or kind is ast.MatchAs or kind is ast.MatchStar:
+            if node.name:  # type: ignore[attr-defined]
+                info(node.name)[2] = True  # type: ignore[attr-defined]
+        elif kind is ast.MatchMapping:
+            if node.rest:  # type: ignore[attr-defined]
+                info(node.rest)[2] = True  # type: ignore[attr-defined]
+    return index
+
+
 def _apply(rule: _Rule, node: ast.expr, canonical: str, evidence: str, scope: _Scope,
-           consumed: set[int], out: list[dict], file_path: str) -> None:
+           consumed: set[int], out: list[dict], file_path: str, flow: _Flow) -> None:
     base = dict(rule.base)
     if rule.self_table is not None:
         entry = rule.self_table.by_symbol(canonical)
@@ -571,12 +808,16 @@ def _apply(rule: _Rule, node: ast.expr, canonical: str, evidence: str, scope: _S
         if not v["family"]:
             continue
         emitted = True
-        out.append({
+        detection = {
             "asset_type": v["asset_type"], "primitive": v["primitive"], "family": v["family"],
             "parameter": v["parameter"], "mode": v["mode"], "oid": v["oid"],
             "file_path": file_path, "line": line, "rule_id": rule.id,
             "evidence": evidence, "detector": DETECTOR,
-        })
+        }
+        if (v["primitive"] == "hash" and v["family"] in _CONTEXT_FAMILIES
+                and type(node) is ast.Call and flow.non_security(node)):  # type: ignore[arg-type]
+            detection["context"] = "non-security"
+        out.append(detection)
     if emitted:
         consumed.update(used)
 
@@ -585,6 +826,7 @@ def detect_source(tree: ast.Module, file_path: str) -> list[dict]:
     """Detections for one parsed module (unsorted, may contain duplicates)."""
     out: list[dict] = []
     consumed: set[int] = set()
+    flow = _Flow(tree)
     for node, scope, is_call in _collect(tree):
         if id(node) in consumed:
             continue
@@ -597,7 +839,7 @@ def detect_source(tree: ast.Module, file_path: str) -> list[dict]:
         canonical = _canonical(qualname)
         rule = (_CALL_RULES if is_call else _REF_RULES).get(canonical)
         if rule is not None:
-            _apply(rule, node, canonical, qualname, scope, consumed, out, file_path)
+            _apply(rule, node, canonical, qualname, scope, consumed, out, file_path, flow)
     return out
 
 

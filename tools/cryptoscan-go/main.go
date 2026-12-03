@@ -48,6 +48,9 @@ type Detection struct {
 	Evidence     string `json:"evidence"`
 	Detector     string `json:"detector"`
 	MaterialType string `json:"material_type,omitempty"`
+	// Context is "non-security" for an MD5/SHA-1 hash whose value only feeds
+	// cache/ETag/checksum/dedupe sinks (heuristic, context.go); else absent.
+	Context string `json:"context,omitempty"`
 }
 
 type stats struct {

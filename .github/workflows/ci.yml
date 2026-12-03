@@ -111,7 +111,7 @@ jobs:
           docker run --rm --entrypoint python3 zagware-scanner:ci-test -c "import py_compile; py_compile.compile('/usr/local/bin/zagware-scan', doraise=True); print('✓ scanner.py compiles in container')"
           # scanner.py imports the in-process CBOM detectors lazily, so a missing
           # package would only surface on a CBOM-enabled scan; prove it here.
-          docker run --rm --entrypoint python3 zagware-scanner:ci-test -c "import zagware_cbom.python_detector, zagware_cbom.jvm_detector, zagware_cbom.js_detector; print('✓ zagware_cbom detectors import in container')"
+          docker run --rm --entrypoint python3 zagware-scanner:ci-test -c "import zagware_cbom.python_detector, zagware_cbom.jvm_detector, zagware_cbom.js_detector, zagware_cbom.csharp_detector, zagware_cbom.rust_detector, zagware_cbom.c_detector, zagware_cbom.php_detector, zagware_cbom.ruby_detector, zagware_cbom.iac_detector, zagware_cbom.deps_detector; print('✓ zagware_cbom detectors import in container')"
 
       - name: Verify binaries exist
         run: |

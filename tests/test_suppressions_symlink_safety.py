@@ -32,13 +32,13 @@ def _make_repo(tmp_path, name="repo"):
 class TestSafeReadSuppressionsFile:
     def test_returns_none_when_file_does_not_exist(self, tmp_path):
         repo = _make_repo(tmp_path)
-        assert scanner._safe_read_suppressions_file(str(repo)) is None
+        assert scanner._safe_read_repo_file(str(repo), scanner._SUPPRESSIONS_PATH) is None
 
     def test_reads_a_normal_regular_file(self, tmp_path):
         repo = _make_repo(tmp_path)
         (repo / ".zagware").mkdir()
         (repo / ".zagware" / "suppressions.yaml").write_text("- id: abc123\n  reason: \"fine\"\n")
-        text = scanner._safe_read_suppressions_file(str(repo))
+        text = scanner._safe_read_repo_file(str(repo), scanner._SUPPRESSIONS_PATH)
         assert text is not None
         assert "abc123" in text
 
@@ -52,7 +52,7 @@ class TestSafeReadSuppressionsFile:
 
         os.symlink(secret, repo / ".zagware" / "suppressions.yaml")
 
-        assert scanner._safe_read_suppressions_file(str(repo)) is None
+        assert scanner._safe_read_repo_file(str(repo), scanner._SUPPRESSIONS_PATH) is None
 
     def test_refuses_symlink_to_file_inside_repo_too(self, tmp_path):
         """Even an in-bounds symlink is rejected — the rule is "no symlinks
@@ -64,7 +64,7 @@ class TestSafeReadSuppressionsFile:
         decoy.write_text("- id: abc123\n  reason: \"x\"\n")
         os.symlink(decoy, repo / ".zagware" / "suppressions.yaml")
 
-        assert scanner._safe_read_suppressions_file(str(repo)) is None
+        assert scanner._safe_read_repo_file(str(repo), scanner._SUPPRESSIONS_PATH) is None
 
     def test_refuses_when_zagware_directory_itself_is_a_symlink(self, tmp_path):
         """A symlinked .zagware/ (not just the leaf file) escaping the repo
@@ -77,16 +77,16 @@ class TestSafeReadSuppressionsFile:
 
         os.symlink(outside, repo / ".zagware", target_is_directory=True)
 
-        assert scanner._safe_read_suppressions_file(str(repo)) is None
+        assert scanner._safe_read_repo_file(str(repo), scanner._SUPPRESSIONS_PATH) is None
 
     def test_refuses_file_larger_than_size_cap(self, tmp_path, reload_scanner):
         mod = reload_scanner()
         repo = _make_repo(tmp_path)
         (repo / ".zagware").mkdir()
-        big = "a" * (mod._MAX_SUPPRESSIONS_FILE_SIZE + 100)
+        big = "a" * (mod._MAX_REPO_CONFIG_FILE_SIZE + 100)
         (repo / ".zagware" / "suppressions.yaml").write_text(big)
 
-        assert mod._safe_read_suppressions_file(str(repo)) is None
+        assert mod._safe_read_repo_file(str(repo), mod._SUPPRESSIONS_PATH) is None
 
     def test_load_suppressions_returns_empty_set_for_symlinked_file(self, tmp_path):
         """End-to-end through the real consumer: load_suppressions() must not

@@ -40,6 +40,7 @@ from abc import ABC, abstractmethod
 from datetime import datetime, timezone
 from pathlib import Path
 import hashlib
+import functools
 import importlib
 
 
@@ -93,7 +94,12 @@ import importlib
 # 3.8.0 adds Java/Kotlin (JCA, BouncyCastle, java.security policy files) and
 # JavaScript/TypeScript (Node crypto, WebCrypto, JWT and crypto libraries)
 # detectors to the same package, on a shared tokenizer. Still opt-in.
-__version__ = "3.8.0"
+#
+# 3.9.0 adds C#/.NET, Rust, C/C++, PHP and Ruby detectors, crypto settings in
+# Terraform/CloudFormation, crypto libraries from the SCA SBOM, the pqc-strict
+# and cnsa2 policies, per-repo .zagware/cbom-policy.yaml overrides, and a
+# context heuristic for non-security MD5/SHA-1. Still opt-in.
+__version__ = "3.9.0"
 
 # Boolean-shaped env vars previously used five different, mutually incompatible
 # parsing conventions (.lower()=="true", .lower()!="false", bare truthiness, and
@@ -262,7 +268,14 @@ _CBOM_TIMEOUT = _env_int("ZAGWARE_CBOM_TIMEOUT", 300)
 _CBOM_FAIL_ON = os.environ.get("ZAGWARE_CBOM_FAIL_ON", "").strip().lower() or "none"
 _CBOM_POLICY  = os.environ.get("ZAGWARE_CBOM_POLICY", "").strip().lower() or "default"
 _CBOM_FAIL_ON_VALUES = ("none", "broken", "vulnerable")
-_CBOM_POLICIES = ("default",)  # pqc-strict / cnsa2 arrive in Phase 4
+_CBOM_POLICIES = ("default", "pqc-strict", "cnsa2")
+# Severity of quantum-vulnerable / quantum-weakened assets per policy (§5).
+# Broken stays HIGH and deprecated MEDIUM under every policy.
+_CBOM_QUANTUM_SEVERITY = {
+    "default":    {"vulnerable": "LOW",    "weakened": "INFO"},
+    "pqc-strict": {"vulnerable": "MEDIUM", "weakened": "LOW"},
+    "cnsa2":      {"vulnerable": "HIGH",   "weakened": "MEDIUM"},
+}
 
 def _severities_below() -> list[str]:
     """Return severities to pass to --exclude-severities based on ZAGWARE_MIN_SEVERITY.
@@ -2498,14 +2511,17 @@ def _classify(family: str, parameter: str = "", mode: str = "") -> tuple[str, st
 
 
 def _cbom_severity(classical: str, quantum: str) -> str | None:
-    """Default policy (docs/specs/cbom.md §5). None = inventory only, not a finding."""
+    """Severity under ZAGWARE_CBOM_POLICY (docs/specs/cbom.md §5). None =
+    inventory only, not a finding. An unknown policy never reaches here:
+    _cbom_config_error stops the run first."""
     if classical == "broken":
         return "HIGH"
     if classical == "deprecated":
         return "MEDIUM"
-    if quantum == "vulnerable":
-        return "LOW"
-    if quantum == "weakened" or "unknown" in (classical, quantum):
+    quantum_severity = _CBOM_QUANTUM_SEVERITY.get(_CBOM_POLICY, _CBOM_QUANTUM_SEVERITY["default"])
+    if quantum in quantum_severity:
+        return quantum_severity[quantum]
+    if "unknown" in (classical, quantum):
         return "INFO"
     return None
 
@@ -3059,6 +3075,11 @@ def _cbom_from_detection(d) -> dict | None:
     primitive = d.get("primitive") if d.get("primitive") in _CBOM_PRIMITIVES else "other"
     material = d.get("material_type") if d.get("material_type") in ("private-key", "public-key") else None
     fields = {"material_type": material} if asset_type == "related-crypto-material" and material else {}
+    # Phase 4 context heuristic (Python/Go detectors): an MD5/SHA-1 digest whose
+    # result only feeds cache keys, ETags, checksums or dedupe. Severity is
+    # lowered in run_cbom_scan, after every occurrence in the file is merged.
+    if d.get("context") == "non-security" and family in _CBOM_CONTEXT_FAMILIES and primitive == "hash":
+        fields["context"] = "non-security"
     return _cbom_finding(
         asset_type=asset_type, primitive=primitive, family=family,
         parameter=_cbom_text(d.get("parameter"), 64), file_path=path, line=line,
@@ -3068,38 +3089,86 @@ def _cbom_from_detection(d) -> dict | None:
     )
 
 
-def _run_package_detector(name: str, path: str) -> list[dict]:
+def _cbom_library_from_detection(d) -> dict | None:
+    """A crypto library found in the SBOM -> an inventory-only `library`
+    asset. Names come from our curated table, but versions and paths come
+    from the scanned tree's manifests, so they are bounded and path-checked
+    like everything else."""
+    if not isinstance(d, dict):
+        return None
+    path = _cbom_rel_path(str(d.get("file_path") or "").lstrip("/"))
+    name = _cbom_text(d.get("name"), 100)
+    ecosystem = _cbom_text(d.get("ecosystem"), 16)
+    if path is None or not name or not ecosystem:
+        return None
+    provides = [p for p in d.get("provides") or [] if isinstance(p, str) and p in _CBOM_ALGO_CLASS]
+    return {
+        "similarity_id":    _cbom_sim_id("library", name, "", path, ecosystem),
+        "asset_type":       "library",
+        "asset_name":       name,
+        "primitive":        "other",
+        "algorithm_family": "",
+        "parameter":        "",
+        "mode":             "",
+        "oid":              "",
+        "file_path":        path,
+        "line":             None,
+        "detector":         _cbom_text(d.get("detector"), 32),
+        "rule_id":          _cbom_text(d.get("rule_id"), 32),
+        "classical_status": "not-applicable",
+        "quantum_status":   "not-applicable",
+        "severity":         None,
+        "evidence":         f"{ecosystem} dependency",
+        "library": {
+            "ecosystem": ecosystem,
+            "version":   _cbom_text(d.get("version"), 64),
+            "purl":      _cbom_text(d.get("purl"), 200),
+            "provides":  provides[:16],
+            "note":      _cbom_text(d.get("note"), 200),
+        },
+    }
+
+
+def _run_package_detector(name: str, path: str, tmp_dir: str, label: str) -> list[dict]:
     """An in-process source detector from the zagware_cbom package
     (zagware_cbom.<name>_detector: stdlib only, never executes scanned code).
 
     Imported lazily, so a scanner.py copied without its package fails the CBOM
     scan, which is visible, instead of every scan. Per-file parse errors are
     the detector's to skip. Anything else it raises propagates."""
-    try:
-        detector = importlib.import_module(f"zagware_cbom.{name}_detector")
-    except ImportError as exc:
-        raise ScanFailure(
-            f"CBOM: the zagware_cbom package is not importable ({exc}) — the image ships it at "
-            "/usr/local/lib/zagware (PYTHONPATH). This is NOT 'no findings'.") from exc
+    detector = _import_cbom_module(f"{name}_detector")
     literals, globs = _cbom_exclusions()
     detections = detector.scan(path, lambda rel: _cbom_excluded(rel, literals, globs))
     _CBOM_TOOL_VERSIONS[f"zagware-cbom-{name}"] = f"{__version__}+rules.{detector.RULES_VERSION}"
     return [f for f in map(_cbom_from_detection, detections) if f]
 
 
-def _run_python_detector(path: str, tmp_dir: str, label: str) -> list[dict]:
-    """Python source (stdlib ast)."""
-    return _run_package_detector("python", path)
+def _import_cbom_module(module: str):
+    try:
+        return importlib.import_module(f"zagware_cbom.{module}")
+    except ImportError as exc:
+        raise ScanFailure(
+            f"CBOM: the zagware_cbom package is not importable ({exc}) — the image ships it at "
+            "/usr/local/lib/zagware (PYTHONPATH). This is NOT 'no findings'.") from exc
 
 
-def _run_jvm_detector(path: str, tmp_dir: str, label: str) -> list[dict]:
-    """Java/Kotlin source (JCA, BouncyCastle) and java.security policy files."""
-    return _run_package_detector("jvm", path)
-
-
-def _run_js_detector(path: str, tmp_dir: str, label: str) -> list[dict]:
-    """JavaScript/TypeScript source (Node crypto, WebCrypto, JWT and crypto libraries)."""
-    return _run_package_detector("js", path)
+def _run_deps_detector(path: str, tmp_dir: str, label: str) -> list[dict]:
+    """Crypto libraries among the dependencies, from the SBOM the SCA engine's
+    Syft run left in *tmp_dir* (sbom_<label>.json). SCA runs before CBOM. No
+    SBOM (SCA disabled, or no manifests) contributes nothing. An SBOM that is
+    there but unreadable is a ScanFailure, never "no findings"."""
+    sbom = Path(tmp_dir) / f"sbom_{label}.json"
+    if not sbom.is_file():
+        log.debug("CBOM: no SBOM for %s (SCA off or no manifests) — no dependency inventory", label)
+        return []
+    deps = _import_cbom_module("deps_detector")
+    try:
+        detections = deps.scan_sbom(str(sbom))
+    except ValueError as exc:
+        raise ScanFailure(f"CBOM: could not read the SBOM for {label} ({exc}) — "
+                          "this is NOT 'no findings'.") from exc
+    _CBOM_TOOL_VERSIONS["zagware-cbom-deps"] = f"{__version__}+rules.{deps.RULES_VERSION}"
+    return [f for f in map(_cbom_library_from_detection, detections) if f]
 
 
 def _run_go_detector(path: str, tmp_dir: str, label: str) -> list[dict]:
@@ -3141,18 +3210,96 @@ def _run_go_detector(path: str, tmp_dir: str, label: str) -> list[dict]:
     return [f for f in map(_cbom_from_detection, detections) if f]
 
 
-# Detector registry: later phases append (name, fn(path, tmp_dir, label)).
+# In-process detectors from src/zagware_cbom: zagware_cbom.<name>_detector.
+_CBOM_PACKAGE_DETECTORS = ("python", "jvm", "js", "csharp", "rust", "c", "php", "ruby", "iac")
+
+# Detector registry: (name, fn(path, tmp_dir, label)). The dependency inventory
+# reads the SBOM SCA wrote, so it runs last.
 _CBOM_DETECTORS = [
-    ("theia", _run_theia), ("python", _run_python_detector), ("go", _run_go_detector),
-    ("jvm", _run_jvm_detector), ("js", _run_js_detector),
+    ("theia", _run_theia), ("go", _run_go_detector),
+    *((name, functools.partial(_run_package_detector, name)) for name in _CBOM_PACKAGE_DETECTORS),
+    ("deps", _run_deps_detector),
 ]
 
+# Families the context heuristic may downgrade (docs/specs/cbom.md Phase 4, item 8).
+_CBOM_CONTEXT_FAMILIES = ("MD5", "SHA-1")
+# The family names a repo policy may override, by normalised key ("sha1" -> "SHA-1").
+_CBOM_FAMILY_BY_KEY = {_cbom_key(f): f for f in _CBOM_ALGO_CLASS}
+_CBOM_POLICY_FILE = ".zagware/cbom-policy.yaml"
+_CBOM_POLICY_SEVERITIES = ("HIGH", "MEDIUM", "LOW", "INFO")
 
-def run_cbom_scan(path: str, tmp_dir: str, label: str, owned_clone: bool = True) -> list[dict] | None:
+
+def _parse_cbom_policy(text: str) -> dict[str, str | None]:
+    """`.zagware/cbom-policy.yaml` -> {family: severity or None}.
+
+    The accepted YAML is deliberately tiny, so no YAML library is needed:
+
+        overrides:
+          MD5: INFO      # HIGH, MEDIUM, LOW, INFO, or none (inventory only)
+
+    Anything else is a configuration error (ScanFailure), never ignored: a
+    typo must not silently leave the policy that the repo asked for off."""
+    overrides: dict[str, str | None] = {}
+    in_overrides = False
+    for n, raw in enumerate(text.splitlines(), 1):
+        line = raw.split("#", 1)[0].rstrip()
+        if not line.strip():
+            continue
+        key, sep, value = line.strip().partition(":")
+        key, value = key.strip().strip("'\""), value.strip().strip("'\"")
+        where = f"{_CBOM_POLICY_FILE} line {n}"
+        if not sep:
+            raise ScanFailure(f"CBOM: {where}: expected `key: value`")
+        if not line[0].isspace():
+            if key != "overrides" or value:
+                raise ScanFailure(f"CBOM: {where}: only `overrides:` is allowed at the top level")
+            in_overrides = True
+            continue
+        if not in_overrides:
+            raise ScanFailure(f"CBOM: {where}: indented entry outside `overrides:`")
+        family = _CBOM_FAMILY_BY_KEY.get(_cbom_key(key))
+        if family is None:
+            raise ScanFailure(f"CBOM: {where}: unknown algorithm family {key[:40]!r}")
+        severity = value.upper()
+        if severity == "NONE":
+            overrides[family] = None
+        elif severity in _CBOM_POLICY_SEVERITIES:
+            overrides[family] = severity
+        else:
+            raise ScanFailure(f"CBOM: {where}: severity must be one of "
+                              f"{', '.join(_CBOM_POLICY_SEVERITIES)} or none")
+    return overrides
+
+
+def load_cbom_policy(scan_dir: str) -> dict[str, str | None]:
+    """Per-repo severity overrides from .zagware/cbom-policy.yaml in *scan_dir*
+    (the PR tree in CI, so base and head are judged by the same policy).
+    Read with the suppressions file's symlink and size guards. No file -> {}."""
+    text = _safe_read_repo_file(scan_dir, _CBOM_POLICY_FILE)
+    return _parse_cbom_policy(text) if text else {}
+
+
+def _apply_cbom_policy(findings: list[dict], policy: dict[str, str | None]) -> None:
+    """Final severities, in order: the context heuristic lowers a
+    non-security MD5/SHA-1 to INFO; then a repo override, being explicit,
+    wins over both the profile and the heuristic."""
+    for f in findings:
+        if f.get("context") == "non-security" and f["severity"]:
+            f["severity"] = "INFO"
+        family = f["algorithm_family"]
+        if family in policy:
+            f["severity"] = policy[family]
+            f["policy_override"] = policy[family] or "none"
+
+
+def run_cbom_scan(path: str, tmp_dir: str, label: str, owned_clone: bool = True,
+                  policy: dict[str, str | None] | None = None) -> list[dict] | None:
     """Inventory the cryptography in *path* with every registered detector.
 
     *owned_clone* is True for the scanner's own CI clones, which it may modify
     (see _cbom_prepare_tree). It is False for a user's working tree in local mode.
+    *policy* is the repo's .zagware/cbom-policy.yaml (load_cbom_policy), applied
+    after the merge (_apply_cbom_policy).
 
     Returns:
         None  — CBOM disabled (ZAGWARE_CBOM_ENABLED unset/false).
@@ -3181,9 +3328,13 @@ def run_cbom_scan(path: str, tmp_dir: str, label: str, owned_clone: bool = True)
             prev = merged.get(f["similarity_id"])
             if prev is None:
                 merged[f["similarity_id"]] = f
-            elif f["line"] is not None and (prev["line"] is None or f["line"] < prev["line"]):
+                continue
+            if f["line"] is not None and (prev["line"] is None or f["line"] < prev["line"]):
                 prev["line"] = f["line"]  # one finding per (asset, file); first occurrence wins
+            if prev.get("context") != f.get("context"):
+                prev.pop("context", None)  # one security-relevant use makes the asset security-relevant
     findings = list(merged.values())
+    _apply_cbom_policy(findings, policy or {})
     log.info("CBOM %s: %d asset(s), %d finding(s)", label, len(findings),
              sum(1 for f in findings if f["severity"]))
     return findings
@@ -3288,14 +3439,33 @@ def build_cbom_document(findings: list[dict], meta: dict) -> dict:
             ref = f"crypto/related-crypto-material/{_cbom_slug(kind)}/{_cbom_slug(name)}"
             comp = _component(ref, name, {"assetType": "related-crypto-material",
                                           "relatedCryptoMaterialProperties": rcm})
+        elif at == "library":
+            # A dependency that implements cryptography (SBOM-derived, low
+            # confidence): a plain CycloneDX library component, not a
+            # cryptographic-asset, so it never claims an algorithm it may not use.
+            lib = f.get("library") or {}
+            ref = f"pkg/{_cbom_slug(lib.get('ecosystem', ''))}/{_cbom_slug(name)}"
+            if ref not in comps:
+                comps[ref] = {"type": "library", "bom-ref": ref, "name": name}
+                if lib.get("version"):
+                    comps[ref]["version"] = lib["version"]
+                if lib.get("purl"):
+                    comps[ref]["purl"] = lib["purl"]
+            comp = comps[ref]
+            props = [{"name": "zagware:cbom:crypto-library", "value": "true"}]
+            if lib.get("provides"):
+                props.append({"name": "zagware:cbom:provides", "value": ", ".join(lib["provides"])})
+            if lib.get("note"):
+                props.append({"name": "zagware:cbom:note", "value": lib["note"]})
         else:
             ref = _algorithm(name, f.get("primitive") or "other", family, parameter, f.get("oid", ""),
                              f.get("mode", ""))
             comp = comps[ref]
-        props = [{"name": "zagware:classical-status", "value": f["classical_status"]},
-                 {"name": "zagware:quantum-status", "value": f["quantum_status"]}]
-        if f.get("severity"):
-            props.append({"name": "zagware:severity", "value": f["severity"]})
+        if at != "library":
+            props = [{"name": "zagware:classical-status", "value": f["classical_status"]},
+                     {"name": "zagware:quantum-status", "value": f["quantum_status"]}]
+            if f.get("severity"):
+                props.append({"name": "zagware:severity", "value": f["severity"]})
         comp.setdefault("properties", props)
         occurrence: dict = {"location": f["file_path"]}
         if isinstance(f.get("line"), int):
@@ -3479,7 +3649,7 @@ def apply_suppression_commands(
     base = Path(pr_dir).resolve()
     supp_path = base / _SUPPRESSIONS_PATH
 
-    # Same symlink + containment guard as _safe_read_suppressions_file, applied
+    # Same symlink + containment guard as _safe_read_repo_file, applied
     # before any write: without it a hostile PR's symlinked suppressions.yaml
     # turns an authorized suppress command into a root-level arbitrary write
     # inside the container. Checked BEFORE mkdir too, since an intermediate
@@ -3511,7 +3681,7 @@ def apply_suppression_commands(
 
     # Build YAML entries
     yaml_lines: list[str] = []
-    current_text = _safe_read_suppressions_file(pr_dir) or (
+    current_text = _safe_read_repo_file(pr_dir, _SUPPRESSIONS_PATH) or (
         "# Zagware Scanner — Suppressions\n# Auto-managed by /zagware suppress commands\n\n"
     )
 
@@ -3639,38 +3809,39 @@ _SUPPRESSIONS_PATH = _safe_relative_path(
     os.environ.get("ZAGWARE_SUPPRESSIONS_FILE", ""),
     ".zagware/suppressions.yaml")
 
-_MAX_SUPPRESSIONS_FILE_SIZE = 1024 * 1024  # 1 MiB — bounds the read regardless of
-                                            # what a hostile symlink target points at
+_MAX_REPO_CONFIG_FILE_SIZE = 1024 * 1024  # 1 MiB — bounds the read regardless of
+                                          # what a hostile symlink target points at
 
 
-def _safe_read_suppressions_file(scan_dir: str) -> str | None:
-    """Read .zagware/suppressions.yaml from *scan_dir*, refusing to follow a
-    symlink and refusing to read a path that resolves outside *scan_dir*.
-    Returns None if the file doesn't exist or fails either check — callers
-    treat None the same as "no suppressions file".
+def _safe_read_repo_file(scan_dir: str, rel_path: str) -> str | None:
+    """Read a repo-controlled config file (*rel_path*, e.g.
+    .zagware/suppressions.yaml) from *scan_dir*, refusing to follow a symlink
+    and refusing to read a path that resolves outside *scan_dir*. Returns None
+    if the file doesn't exist or fails either check — callers treat None the
+    same as "no file".
 
-    Git checks out symlinks verbatim, so a hostile PR can commit
-    .zagware/suppressions.yaml (or the .zagware directory itself) as a
-    symlink to an arbitrary path. Without this guard, a PR-only attacker with
-    no other privilege could make the scanner read any file the process can
-    reach — its content gets parsed as key:value pairs and the "reason"
-    fields get uploaded to the platform (collect_suppression_records) —
-    or hang the scan by pointing it at /dev/zero. See SEC-04.
+    Git checks out symlinks verbatim, so a hostile PR can commit the file (or
+    the .zagware directory itself) as a symlink to an arbitrary path. Without
+    this guard, a PR-only attacker with no other privilege could make the
+    scanner read any file the process can reach — suppressions content gets
+    parsed as key:value pairs and the "reason" fields get uploaded to the
+    platform (collect_suppression_records) — or hang the scan by pointing it
+    at /dev/zero. See SEC-04.
     """
     base = Path(scan_dir).resolve()
-    supp_file = base / _SUPPRESSIONS_PATH
+    target = base / rel_path
 
-    if supp_file.is_symlink():
-        log.warning("Refusing to read %s — it is a symlink, not a regular file", _SUPPRESSIONS_PATH)
+    if target.is_symlink():
+        log.warning("Refusing to read %s — it is a symlink, not a regular file", rel_path)
         return None
 
     try:
-        resolved = supp_file.resolve()
+        resolved = target.resolve()
     except OSError as exc:
-        log.warning("Could not resolve %s: %s", _SUPPRESSIONS_PATH, exc)
+        log.warning("Could not resolve %s: %s", rel_path, exc)
         return None
     if not resolved.is_relative_to(base):
-        log.warning("Refusing to read %s — it resolves outside the scanned repository", _SUPPRESSIONS_PATH)
+        log.warning("Refusing to read %s — it resolves outside the scanned repository", rel_path)
         return None
     if not resolved.exists():
         return None
@@ -3681,17 +3852,17 @@ def _safe_read_suppressions_file(scan_dir: str) -> str | None:
     try:
         fd = os.open(str(resolved), os.O_RDONLY | os.O_NOFOLLOW)
     except OSError as exc:
-        log.warning("Refusing to read %s: %s", _SUPPRESSIONS_PATH, exc)
+        log.warning("Refusing to read %s: %s", rel_path, exc)
         return None
     try:
         with os.fdopen(fd, "r", encoding="utf-8") as f:
-            data = f.read(_MAX_SUPPRESSIONS_FILE_SIZE + 1)
+            data = f.read(_MAX_REPO_CONFIG_FILE_SIZE + 1)
     except OSError as exc:
-        log.warning("Could not read %s: %s", _SUPPRESSIONS_PATH, exc)
+        log.warning("Could not read %s: %s", rel_path, exc)
         return None
-    if len(data) > _MAX_SUPPRESSIONS_FILE_SIZE:
+    if len(data) > _MAX_REPO_CONFIG_FILE_SIZE:
         log.warning("%s exceeds %d bytes — refusing to parse (truncated or hostile file?)",
-                     _SUPPRESSIONS_PATH, _MAX_SUPPRESSIONS_FILE_SIZE)
+                     rel_path, _MAX_REPO_CONFIG_FILE_SIZE)
         return None
     return data
 
@@ -3757,7 +3928,7 @@ def _parse_suppressions_file(scan_dir: str) -> dict[str, dict]:
     file and are therefore UNVERIFIED claims, not evidence — see SEC-10 and
     collect_suppression_records(), which surfaces them as `claimed_by`.
     """
-    text = _safe_read_suppressions_file(scan_dir)
+    text = _safe_read_repo_file(scan_dir, _SUPPRESSIONS_PATH)
     if text is None:
         return {}
 
@@ -4199,6 +4370,7 @@ _CBOM_README_URL = "https://github.com/zagware/zagware-scanner#cryptography-inve
 def render_cbom_section(
     base_cbom: list[dict] | None, head_cbom: list[dict] | None, novel_cbom: list[dict],
     collapsible: bool = True, suppressed: set[str] | None = None,
+    policy: dict[str, str | None] | None = None,
 ) -> str:
     """Return the CBOM block to append to the PR comment (QUAL-08 outcomes).
 
@@ -4210,7 +4382,9 @@ def render_cbom_section(
     then quantum-vulnerable/weakened/resistant). "New" counts head assets absent
     from base and not suppressed. Inventory-only assets (acceptable and
     quantum-resistant) appear only as a count (D5); the full list is the
-    cbom-head.cdx.json artifact.
+    cbom-head.cdx.json artifact. So do crypto libraries from the SBOM. A
+    non-default ZAGWARE_CBOM_POLICY or a repo .zagware/cbom-policy.yaml is
+    stated under the heading, so a reviewer sees why a severity differs.
     """
     if not _CBOM_ENABLED:
         return ""
@@ -4229,6 +4403,14 @@ def render_cbom_section(
     )
     L = [
         "", "---", "## 🔐 Zagware CBOM — Cryptography Inventory", "",
+    ]
+    if _CBOM_POLICY != "default" or policy:
+        parts = [f"Policy: `{_CBOM_POLICY}`"]
+        if policy:
+            parts.append(f"repo overrides (`{_CBOM_POLICY_FILE}`): " + ", ".join(
+                f"`{fam}` → {sev or 'none'}" for fam, sev in sorted(policy.items())))
+        L += ["> ⚖️ " + " · ".join(parts), ""]
+    L += [
         "| | Base | This PR | New |",
         "|---|:---:|:---:|:---:|",
     ]
@@ -4236,10 +4418,15 @@ def render_cbom_section(
         counts = [sum(1 for f in fs if f.get(field) == value) for fs in (base_list, head_list, new_assets)]
         L.append(f"| {label} | {counts[0]} | {counts[1]} | **{counts[2]}** |")
     L.append("")
-    inventory_only = sum(1 for f in head_list if not f.get("severity"))
+    libraries = sum(1 for f in head_list if f["asset_type"] == "library")
+    inventory_only = sum(1 for f in head_list if not f.get("severity")
+                         and f["asset_type"] != "library" and "policy_override" not in f)
     if inventory_only:
         L += [f"> ℹ️ {inventory_only} inventory-only asset(s) in this PR (classically acceptable and "
               "quantum-resistant) are not listed — see `cbom-head.cdx.json`.", ""]
+    if libraries:
+        L += [f"> 📚 {libraries} cryptography librar{'y' if libraries == 1 else 'ies'} among this PR's "
+              "dependencies (from the SBOM) — see `cbom-head.cdx.json`.", ""]
     if not novel_cbom:
         L += ["✅ **No new risky cryptography introduced by this PR.**", ""]
     else:
@@ -4268,6 +4455,10 @@ def render_cbom_section(
                 asset += f" ({subject})"
             classical, quantum = f.get("classical_status", "unknown"), f.get("quantum_status", "unknown")
             status = classical if quantum == "not-applicable" else f"{classical} · quantum {quantum}"
+            if f.get("context") == "non-security":
+                status += " · likely non-security use (heuristic)"
+            if "policy_override" in f:
+                status += " · repo policy"
             sev = f["severity"]
             L.append(f"| {_SEVERITY_EMOJI.get(sev, '❓')} {sev} | `{_cell(asset)}` | {_cell(f.get('asset_type', ''), 30)}"
                      f" | `{_cell(f.get('file_path', ''))}` | {_cell(f.get('line') or '—', 12)} | {_cell(status, 60)} |")
@@ -4831,12 +5022,16 @@ def _cbom_gate(novel_cbom: list[dict]) -> list[dict]:
 
     *novel_cbom* is already filtered by suppressions and ZAGWARE_MIN_SEVERITY,
     so a quantum-vulnerable (LOW) finding below the severity floor never gates,
-    the same as IaC.
+    the same as IaC. A repo policy that sets a family to `none` removes its
+    assets from *novel_cbom* altogether. An MD5/SHA-1 the context heuristic
+    judged non-security (an ETag, a cache key) stays visible at INFO but never
+    gates.
     """
+    gated = [f for f in novel_cbom if f.get("context") != "non-security"]
     if _CBOM_FAIL_ON == "broken":
-        return [f for f in novel_cbom if f.get("classical_status") == "broken"]
+        return [f for f in gated if f.get("classical_status") == "broken"]
     if _CBOM_FAIL_ON == "vulnerable":
-        return [f for f in novel_cbom
+        return [f for f in gated
                 if f.get("classical_status") == "broken" or f.get("quantum_status") == "vulnerable"]
     return []
 
@@ -5069,8 +5264,12 @@ def main() -> int:
         # clones (see _cbom_prepare_tree), which must not change what the
         # other engines saw.
         t0 = time.perf_counter()
+        cbom_policy: dict[str, str | None] = {}
         try:
-            base_cbom = run_cbom_scan(base_dir, tmp, "base")
+            # The PR's policy judges both branches, so a policy change never
+            # shows up as a diff of its own.
+            cbom_policy = load_cbom_policy(pr_dir) if _CBOM_ENABLED else {}
+            base_cbom = run_cbom_scan(base_dir, tmp, "base", policy=cbom_policy)
         except ScanFailure as exc:
             log.error("CBOM scan failed for base branch: %s", exc)
             track_scan_failed(platform.name(), platform.repo(), "cbom_scan")
@@ -5079,7 +5278,7 @@ def main() -> int:
 
         t0 = time.perf_counter()
         try:
-            head_cbom = run_cbom_scan(pr_dir, tmp, "pr")
+            head_cbom = run_cbom_scan(pr_dir, tmp, "pr", policy=cbom_policy)
         except ScanFailure as exc:
             log.error("CBOM scan failed for PR branch: %s", exc)
             track_scan_failed(platform.name(), platform.repo(), "cbom_scan")
@@ -5217,7 +5416,7 @@ def main() -> int:
         comment += render_cbom_section(
             base_cbom, head_cbom, novel_cbom,
             collapsible=platform.supports_html_details(),
-            suppressed=suppressed_ids,
+            suppressed=suppressed_ids, policy=cbom_policy,
         )
         if platform.supports_interactive_suppression():
             comment += render_suppression_hints(
@@ -5470,7 +5669,8 @@ def run_local() -> int:
         if _CBOM_ENABLED:
             t0 = time.perf_counter()
             try:
-                cbom_assets = run_cbom_scan(scan_path, tmp, "local", owned_clone=False) or []
+                cbom_assets = run_cbom_scan(scan_path, tmp, "local", owned_clone=False,
+                                            policy=load_cbom_policy(scan_path)) or []
                 engines["cbom"] = "ok"
                 if (Path(scan_path) / ".cbomkitignore").is_file():
                     engines["cbom"] = "ok (scope narrowed by .cbomkitignore in the scan root)"

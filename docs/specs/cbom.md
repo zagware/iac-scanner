@@ -487,6 +487,31 @@ Ordered by expected customer value. Each item is independently shippable.
 8. **Context heuristics:** downgrade MD5/SHA-1 to INFO when the call result flows only into
    names matching cache/etag/checksum/dedupe (Python/Go AST only). Document it as a heuristic.
 
+**Implementation (v3.9.0: all eight items in one release).**
+
+- **Languages (items 1, 3–5):** five more in-process detectors in `src/zagware_cbom`, each with its
+  own lexer (`lex_csharp.py`, `lex_rust.py`, `lex_c.py`, `lex_php.py`, `lex_ruby.py`) producing
+  `clike.Token` lists so the shared structure helpers apply, rules in `rules/<lang>.json`, and the
+  Phase 2 detection contract unchanged. C has no imports, so its rules are gated on the file
+  including the library's header.
+- **IaC (item 2):** `iac_detector.py` reads Terraform (a small HCL lexer, `lex_hcl.py`) and
+  CloudFormation (JSON, and a conservative indentation reader for YAML; no YAML library). Only
+  literal attribute values count; `${…}`, `!Ref` and `!Sub` never do. Policy names (ELB, CloudFront,
+  OpenSearch) map to their minimum TLS version through tables in `rules/iac.json`.
+- **Dependencies (item 6):** `deps_detector.py` reads the Syft SBOM the SCA engine already wrote
+  (`sbom_<label>.json` in the run's temp dir; SCA runs first). Matches against `rules/libraries.json`
+  become `library` assets: inventory only (no status, no severity), CycloneDX `library`
+  components with a purl. No SBOM (SCA off, or no manifests) means no library inventory.
+- **Policy (item 7):** `default`, `pqc-strict`, `cnsa2`. `.zagware/cbom-policy.yaml` is read from
+  the PR tree (as suppressions are) with the same hardened reader, and applied to both branches.
+  It accepts only `overrides: {family: severity|none}`. Anything else is a configuration error,
+  because silently dropping a policy is worse than failing. Overrides change severity, never
+  status, so `ZAGWARE_CBOM_FAIL_ON` (status-based) is unaffected except by `none`.
+- **Context (item 8):** the Python and Go detectors add `"context": "non-security"` to an
+  MD5/SHA-1 digest call; the key is absent otherwise. The scanner keeps it only if every
+  occurrence in the file carries it, lowers severity to INFO, excludes it from the gate, and lets a
+  repo override win. The exact rules are in `docs/cbom/classification.md`.
+
 ### Phase 5: platform (separate repo, noted for completeness)
 
 `/api/v1/cbom/upload` ingest; org-wide crypto inventory; a quantum-readiness score per repo

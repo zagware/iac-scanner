@@ -16,5 +16,11 @@ Inputs for the CBOM engine tests (spec: `docs/specs/cbom-spike.md`).
 - `python-app/`: Python source-level crypto (Phase 2 detector input).
 - `go-app/`: Go source-level crypto, including `crypto/mlkem` as a quantum-resistant positive
   (Phase 2 detector input).
+- `jvm-app/`, `js-app/`: Java/Kotlin and JavaScript/TypeScript source (Phase 3).
+- `csharp-app/`, `rust-app/`, `c-app/`, `php-app/`, `ruby-app/`: source for the Phase 4 language
+  detectors. Each has a `README.md` listing the detections its test pins.
+- `iac-app/`: Terraform, CloudFormation (YAML and JSON) and ARM templates (Phase 4 IaC detector).
+- `sbom/syft-sample.json`: real Syft JSON output for a `requirements.txt`, `package-lock.json` and
+  `go.mod` (Phase 4 dependency inventory).
 
 None of this is real key material for any system.

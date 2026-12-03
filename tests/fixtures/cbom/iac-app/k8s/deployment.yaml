@@ -1,0 +1,15 @@
+# Not CloudFormation: a Kubernetes manifest that happens to mention AWS::KMS::Key.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: signer
+spec:
+  template:
+    spec:
+      containers:
+        - name: signer
+          env:
+            - name: KEY_TYPE
+              value: AWS::KMS::Key
+            - name: KeySpec
+              value: RSA_2048

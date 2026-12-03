@@ -1,0 +1,174 @@
+{
+ "artifacts": [
+  {
+   "id": "09a081e179b12e06",
+   "name": "@noble/curves",
+   "version": "1.4.0",
+   "type": "npm",
+   "foundBy": "javascript-lock-cataloger",
+   "locations": [
+    {
+     "path": "/web/package-lock.json",
+     "accessPath": "/web/package-lock.json",
+     "annotations": {
+      "evidence": "primary"
+     }
+    }
+   ],
+   "language": "javascript",
+   "purl": "pkg:npm/%40noble/curves@1.4.0",
+   "metadataType": "javascript-npm-package-lock-entry"
+  },
+  {
+   "id": "c5b7f597ee811719",
+   "name": "crypto-js",
+   "version": "4.2.0",
+   "type": "npm",
+   "foundBy": "javascript-lock-cataloger",
+   "locations": [
+    {
+     "path": "/web/package-lock.json",
+     "accessPath": "/web/package-lock.json",
+     "annotations": {
+      "evidence": "primary"
+     }
+    }
+   ],
+   "language": "javascript",
+   "purl": "pkg:npm/crypto-js@4.2.0",
+   "metadataType": "javascript-npm-package-lock-entry"
+  },
+  {
+   "id": "bfc4ff9925502689",
+   "name": "cryptography",
+   "version": "42.0.5",
+   "type": "python",
+   "foundBy": "python-package-cataloger",
+   "locations": [
+    {
+     "path": "/requirements.txt",
+     "accessPath": "/requirements.txt",
+     "annotations": {
+      "evidence": "primary"
+     }
+    }
+   ],
+   "language": "python",
+   "purl": "pkg:pypi/cryptography@42.0.5",
+   "metadataType": "python-pip-requirements-entry"
+  },
+  {
+   "id": "88c025eb5a037484",
+   "name": "github.com/golang-jwt/jwt/v5",
+   "version": "v5.2.1",
+   "type": "go-module",
+   "foundBy": "go-module-file-cataloger",
+   "locations": [
+    {
+     "path": "/go.mod",
+     "accessPath": "/go.mod",
+     "annotations": {
+      "evidence": "primary"
+     }
+    }
+   ],
+   "language": "go",
+   "purl": "pkg:golang/github.com/golang-jwt/jwt/v5@v5.2.1",
+   "metadataType": "go-module-entry"
+  },
+  {
+   "id": "390f0ab9ffd720b7",
+   "name": "golang.org/x/crypto",
+   "version": "v0.31.0",
+   "type": "go-module",
+   "foundBy": "go-module-file-cataloger",
+   "locations": [
+    {
+     "path": "/go.mod",
+     "accessPath": "/go.mod",
+     "annotations": {
+      "evidence": "primary"
+     }
+    }
+   ],
+   "language": "go",
+   "purl": "pkg:golang/golang.org/x/crypto@v0.31.0",
+   "metadataType": "go-module-entry"
+  },
+  {
+   "id": "97e417ee999fbde8",
+   "name": "pycrypto",
+   "version": "2.6.1",
+   "type": "python",
+   "foundBy": "python-package-cataloger",
+   "locations": [
+    {
+     "path": "/requirements.txt",
+     "accessPath": "/requirements.txt",
+     "annotations": {
+      "evidence": "primary"
+     }
+    }
+   ],
+   "language": "python",
+   "purl": "pkg:pypi/pycrypto@2.6.1",
+   "metadataType": "python-pip-requirements-entry"
+  },
+  {
+   "id": "21ce5e236ab6b5c2",
+   "name": "requests",
+   "version": "2.31.0",
+   "type": "python",
+   "foundBy": "python-package-cataloger",
+   "locations": [
+    {
+     "path": "/requirements.txt",
+     "accessPath": "/requirements.txt",
+     "annotations": {
+      "evidence": "primary"
+     }
+    }
+   ],
+   "language": "python",
+   "purl": "pkg:pypi/requests@2.31.0",
+   "metadataType": "python-pip-requirements-entry"
+  },
+  {
+   "id": "58abe3fb1df8fa09",
+   "name": "w",
+   "version": "1.0.0",
+   "type": "npm",
+   "foundBy": "javascript-lock-cataloger",
+   "locations": [
+    {
+     "path": "/web/package-lock.json",
+     "accessPath": "/web/package-lock.json",
+     "annotations": {
+      "evidence": "primary"
+     }
+    }
+   ],
+   "language": "javascript",
+   "purl": "pkg:npm/w@1.0.0",
+   "metadataType": "javascript-npm-package-lock-entry"
+  }
+ ],
+ "source": {
+  "id": "56c9e1c4b5360a5b089004396ed37fe3a20f7c4f5954072098039789ba3ab68a",
+  "name": "/src",
+  "version": "",
+  "type": "directory",
+  "metadata": {
+   "path": "/src"
+  }
+ },
+ "distro": {},
+ "descriptor": {
+  "name": "syft",
+  "version": "1.56.0"
+ },
+ "schema": {
+  "version": "16.1.12",
+  "url": "https://raw.githubusercontent.com/anchore/syft/main/schema/json/schema-16.1.12.json"
+ }
+}

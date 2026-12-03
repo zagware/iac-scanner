@@ -1,0 +1,8 @@
+<html>
+<body>
+<p>Example call: md5($password) and openssl_encrypt($d, 'des-ecb', $k)</p>
+<p>Gravatar: <?= md5(strtolower($email)) ?></p>
+<script>var h = sha1(x);</script>
+<?php /* sha1($x) */ echo sodium_crypto_generichash($email); ?>
+</body>
+</html>

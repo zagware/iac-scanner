@@ -1,0 +1,28 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Resources": {
+    "Key": {
+      "Type": "AWS::KMS::Key",
+      "Properties": {
+        "KeySpec": "ML_DSA_65",
+        "KeyUsage": "SIGN_VERIFY"
+      }
+    },
+    "Search": {
+      "Type": "AWS::OpenSearchService::Domain",
+      "Properties": {
+        "DomainEndpointOptions": {
+          "EnforceHTTPS": true,
+          "TLSSecurityPolicy": {"Fn::If": ["Strict", "Policy-Min-TLS-1-2-2019-07", "Policy-Min-TLS-1-0-2019-07"]}
+        }
+      }
+    },
+    "Api": {
+      "Type": "AWS::ApiGateway::DomainName",
+      "Properties": {
+        "DomainName": "api.example.com",
+        "SecurityPolicy": "TLS_1_2"
+      }
+    }
+  }
+}

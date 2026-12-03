@@ -1,0 +1,2401 @@
+{
+ "schema": 1,
+ "about": "Zagware CBOM PHP detector rules (docs/specs/cbom.md section 7, Phase 4). Matching is tokenizer-level (zagware_cbom.lex_php): only code inside <?php / <?= ... ?> is read. A rule fires on a call ('symbols') or on an array key ('on': 'key', 'keys' maps a string or constant key to its evidence; the value after => is argument 0). Symbol forms: 'md5' a global function (matched case-insensitively, also as \\\\md5, through 'use function' aliases, and not when the calling namespace declares a function of that name in the same file); 'Vendor\\\\Class::method' a static call and 'new Vendor\\\\Class' an instantiation, with the class resolved through 'use' imports and the current namespace (case-insensitive). 'symbols' may be a map symbol -> argument offsets where the rule's argument positions start (as in rules/js.json). Each arg: 'pos', optional PHP 8 named-argument 'name', 'key' (read that key of an array literal), 'table' (string keys normalised to lower-case alphanumerics, 'symbols' are PHP constant names or rule symbols, 'patterns' as in rules/js.json, 'prefixes' are regexes matched at the start of the raw leading literal when the arg sets 'prefix'), 'fields' (list, or map field -> table field; 'value' is an integer literal), 'default' (used when the argument or key is absent, or null), and 'when_family'. 'self' looks the matched symbol up in a table. 'when_arg' / 'unless_arg' require / forbid an argument (absolute 'pos', optional 'name') equal to one of 'is' (a constant name or string literal). Values are literals, constants, OR-ed constants, arrays of them, same-file constants (const / define / self::X) declared once, or a $variable assigned exactly once in the file to a literal; anything else leaves the field empty, and an unreadable algorithm name reports nothing. Families, primitives and asset types are validated against zagware_cbom.common at load time.",
+ "attribution": "API coverage from the PHP manual (hash, openssl, sodium, password, mcrypt, stream and curl extensions) and the php-jwt, lcobucci/jwt, phpseclib 3 and defuse/php-encryption documentation; the digest, cipher, curve, TLS-version and JWS tables follow rules/js.json. No rule code or mapping tables were copied from other projects.",
+ "tables": {
+  "hash": {
+   "note": "Digest algorithms. Strings are matched after lower-casing and dropping non-alphanumerics (\"SHA-256\" == \"sha256\", 'sha512/256' == 'sha512256', 'sha3-256' == 'sha3256'), so PHP hash() names, OpenSSL names ('RSA-SHA256', 'sha256WithRSAEncryption') and phpseclib names ('sha1-96') share one key. Symbols are PHP OPENSSL_ALGO_* constants. whirlpool, tiger, crc32b, fnv, xxh, murmur, ripemd128/256/320, haval, snefru, gost and adler32 have no family in the vocabulary and are not reported.",
+   "entries": {
+    "md2": {
+     "family": "MD2",
+     "primitive": "hash",
+     "parameter": "",
+     "display": "MD2"
+    },
+    "md4": {
+     "family": "MD4",
+     "primitive": "hash",
+     "parameter": "",
+     "display": "MD4"
+    },
+    "md5": {
+     "family": "MD5",
+     "primitive": "hash",
+     "parameter": "",
+     "display": "MD5"
+    },
+    "sha1": {
+     "family": "SHA-1",
+     "primitive": "hash",
+     "parameter": "",
+     "display": "SHA-1"
+    },
+    "sha224": {
+     "family": "SHA-2",
+     "primitive": "hash",
+     "parameter": "224",
+     "display": "SHA-224"
+    },
+    "sha256": {
+     "family": "SHA-2",
+     "primitive": "hash",
+     "parameter": "256",
+     "display": "SHA-256"
+    },
+    "sha384": {
+     "family": "SHA-2",
+     "primitive": "hash",
+     "parameter": "384",
+     "display": "SHA-384"
+    },
+    "sha512": {
+     "family": "SHA-2",
+     "primitive": "hash",
+     "parameter": "512",
+     "display": "SHA-512"
+    },
+    "sha512224": {
+     "family": "SHA-2",
+     "primitive": "hash",
+     "parameter": "224",
+     "display": "SHA-512/224"
+    },
+    "sha512256": {
+     "family": "SHA-2",
+     "primitive": "hash",
+     "parameter": "256",
+     "display": "SHA-512/256"
+    },
+    "sha3224": {
+     "family": "SHA-3",
+     "primitive": "hash",
+     "parameter": "224",
+     "display": "SHA3-224"
+    },
+    "sha3256": {
+     "family": "SHA-3",
+     "primitive": "hash",
+     "parameter": "256",
+     "display": "SHA3-256"
+    },
+    "sha3384": {
+     "family": "SHA-3",
+     "primitive": "hash",
+     "parameter": "384",
+     "display": "SHA3-384"
+    },
+    "sha3512": {
+     "family": "SHA-3",
+     "primitive": "hash",
+     "parameter": "512",
+     "display": "SHA3-512"
+    },
+    "shake128": {
+     "family": "SHA-3",
+     "primitive": "hash",
+     "parameter": "",
+     "display": "SHAKE128"
+    },
+    "shake256": {
+     "family": "SHA-3",
+     "primitive": "hash",
+     "parameter": "",
+     "display": "SHAKE256"
+    },
+    "blake2b": {
+     "family": "BLAKE2",
+     "primitive": "hash",
+     "parameter": "512",
+     "display": "BLAKE2b-512"
+    },
+    "blake2s": {
+     "family": "BLAKE2",
+     "primitive": "hash",
+     "parameter": "256",
+     "display": "BLAKE2s-256"
+    },
+    "ripemd160": {
+     "family": "RIPEMD-160",
+     "primitive": "hash",
+     "parameter": "",
+     "display": "RIPEMD-160"
+    }
+   },
+   "strings": {
+    "sha": "sha1",
+    "ripemd": "ripemd160",
+    "rmd160": "ripemd160",
+    "blake2b512": "blake2b",
+    "blake2s256": "blake2s",
+    "rsamd4": "md4",
+    "rsamd5": "md5",
+    "rsasha1": "sha1",
+    "rsasha224": "sha224",
+    "rsasha256": "sha256",
+    "rsasha384": "sha384",
+    "rsasha512": "sha512",
+    "rsasha512224": "sha512224",
+    "rsasha512256": "sha512256",
+    "rsasha3224": "sha3224",
+    "rsasha3256": "sha3256",
+    "rsasha3384": "sha3384",
+    "rsasha3512": "sha3512",
+    "rsaripemd160": "ripemd160",
+    "md4withrsaencryption": "md4",
+    "md5withrsaencryption": "md5",
+    "sha1withrsaencryption": "sha1",
+    "sha224withrsaencryption": "sha224",
+    "sha256withrsaencryption": "sha256",
+    "sha384withrsaencryption": "sha384",
+    "sha512withrsaencryption": "sha512",
+    "sha512224withrsaencryption": "sha512224",
+    "sha512256withrsaencryption": "sha512256",
+    "rsasha12": "sha1",
+    "ripemd160withrsa": "ripemd160",
+    "dsasha1": "sha1",
+    "dsawithsha1": "sha1",
+    "dsasha224": "sha224",
+    "dsawithsha224": "sha224",
+    "dsasha256": "sha256",
+    "dsawithsha256": "sha256",
+    "ecdsawithsha1": "sha1",
+    "ecdsawithsha224": "sha224",
+    "ecdsawithsha256": "sha256",
+    "ecdsawithsha384": "sha384",
+    "ecdsawithsha512": "sha512",
+    "ssl3md5": "md5",
+    "ssl3sha1": "sha1",
+    "md596": "md5",
+    "sha196": "sha1",
+    "sha25696": "sha256",
+    "sha51296": "sha512"
+   },
+   "symbols": {
+    "OPENSSL_ALGO_MD2": "md2",
+    "OPENSSL_ALGO_MD4": "md4",
+    "OPENSSL_ALGO_MD5": "md5",
+    "OPENSSL_ALGO_SHA1": "sha1",
+    "OPENSSL_ALGO_DSS1": "sha1",
+    "OPENSSL_ALGO_SHA224": "sha224",
+    "OPENSSL_ALGO_SHA256": "sha256",
+    "OPENSSL_ALGO_SHA384": "sha384",
+    "OPENSSL_ALGO_SHA512": "sha512",
+    "OPENSSL_ALGO_RMD160": "ripemd160"
+   }
+  },
+  "openssl_mode": {
+   "note": "OpenSSL cipher-name mode suffixes. AEAD modes make the primitive 'ae'; wrap / wrap-pad are RFC 3394 / RFC 5649 key wrap.",
+   "entries": {
+    "ecb": {
+     "mode": "ecb",
+     "primitive": "block-cipher"
+    },
+    "cbc": {
+     "mode": "cbc",
+     "primitive": "block-cipher"
+    },
+    "cfb": {
+     "mode": "cfb",
+     "primitive": "block-cipher"
+    },
+    "cfb1": {
+     "mode": "cfb",
+     "primitive": "block-cipher"
+    },
+    "cfb8": {
+     "mode": "cfb",
+     "primitive": "block-cipher"
+    },
+    "ofb": {
+     "mode": "ofb",
+     "primitive": "block-cipher"
+    },
+    "ctr": {
+     "mode": "ctr",
+     "primitive": "block-cipher"
+    },
+    "xts": {
+     "mode": "xts",
+     "primitive": "block-cipher"
+    },
+    "gcm": {
+     "mode": "gcm",
+     "primitive": "ae"
+    },
+    "ccm": {
+     "mode": "ccm",
+     "primitive": "ae"
+    },
+    "ocb": {
+     "mode": "ocb",
+     "primitive": "ae"
+    },
+    "siv": {
+     "mode": "siv",
+     "primitive": "ae"
+    },
+    "wrap": {
+     "mode": "kw",
+     "primitive": "block-cipher"
+    },
+    "wrappad": {
+     "mode": "kwp",
+     "primitive": "block-cipher"
+    }
+   }
+  },
+  "openssl_legacy_cipher": {
+   "note": "OpenSSL names of 64-bit-block ciphers and their default mode when the name has no mode suffix ('des' is des-cbc, 'des-ede3' is ECB, 'des3' is des-ede3-cbc). IDEA and SEED have no family in the vocabulary and are not reported.",
+   "entries": {
+    "desede3": {
+     "family": "3DES",
+     "primitive": "block-cipher",
+     "parameter": "",
+     "mode": "ecb"
+    },
+    "desede": {
+     "family": "3DES",
+     "primitive": "block-cipher",
+     "parameter": "",
+     "mode": "ecb"
+    },
+    "des3": {
+     "family": "3DES",
+     "primitive": "block-cipher",
+     "parameter": "",
+     "mode": "cbc"
+    },
+    "desx": {
+     "family": "DES",
+     "primitive": "block-cipher",
+     "parameter": "",
+     "mode": "cbc"
+    },
+    "des": {
+     "family": "DES",
+     "primitive": "block-cipher",
+     "parameter": "",
+     "mode": "cbc"
+    },
+    "blowfish": {
+     "family": "Blowfish",
+     "primitive": "block-cipher",
+     "parameter": "",
+     "mode": "cbc"
+    },
+    "bf": {
+     "family": "Blowfish",
+     "primitive": "block-cipher",
+     "parameter": "",
+     "mode": "cbc"
+    },
+    "cast5": {
+     "family": "CAST5",
+     "primitive": "block-cipher",
+     "parameter": "",
+     "mode": "cbc"
+    },
+    "cast": {
+     "family": "CAST5",
+     "primitive": "block-cipher",
+     "parameter": "",
+     "mode": "cbc"
+    },
+    "rc240": {
+     "family": "RC2",
+     "primitive": "block-cipher",
+     "parameter": "",
+     "mode": "cbc"
+    },
+    "rc264": {
+     "family": "RC2",
+     "primitive": "block-cipher",
+     "parameter": "",
+     "mode": "cbc"
+    },
+    "rc2": {
+     "family": "RC2",
+     "primitive": "block-cipher",
+     "parameter": "",
+     "mode": "cbc"
+    }
+   }
+  },
+  "openssl_cipher": {
+   "note": "OpenSSL cipher names accepted by openssl_encrypt / openssl_decrypt / openssl_seal (normalised: 'aes-128-ecb' == 'aes128ecb', 'id-aes128-GCM' == 'idaes128gcm'). Explicit entries first, then the patterns (as in rules/js.json): each pattern's regex is matched against the normalised name; a group either copies its text into a field or looks it up in another table (with an optional default key when the group did not match). 'aes256' with no mode is CBC, as in OpenSSL. Symbols are the OPENSSL_CIPHER_* constants (openssl_pkcs7_encrypt, openssl_cms_encrypt, 'encrypt_key_cipher'). ARIA, Camellia, SM4 and SEED have no family in the vocabulary.",
+   "entries": {
+    "rc4": {
+     "family": "RC4",
+     "primitive": "stream-cipher",
+     "parameter": "",
+     "mode": ""
+    },
+    "rc440": {
+     "family": "RC4",
+     "primitive": "stream-cipher",
+     "parameter": "",
+     "mode": ""
+    },
+    "rc4hmacmd5": {
+     "family": "RC4",
+     "primitive": "stream-cipher",
+     "parameter": "",
+     "mode": ""
+    },
+    "chacha20": {
+     "family": "ChaCha20",
+     "primitive": "stream-cipher",
+     "parameter": "256",
+     "mode": ""
+    },
+    "chacha20poly1305": {
+     "family": "ChaCha20-Poly1305",
+     "primitive": "ae",
+     "parameter": "256",
+     "mode": ""
+    },
+    "descbc": {
+     "family": "DES",
+     "primitive": "block-cipher",
+     "parameter": "",
+     "mode": "cbc"
+    },
+    "desede3cbc": {
+     "family": "3DES",
+     "primitive": "block-cipher",
+     "parameter": "",
+     "mode": "cbc"
+    },
+    "aes128cbc": {
+     "family": "AES",
+     "primitive": "block-cipher",
+     "parameter": "128",
+     "mode": "cbc"
+    },
+    "aes192cbc": {
+     "family": "AES",
+     "primitive": "block-cipher",
+     "parameter": "192",
+     "mode": "cbc"
+    },
+    "aes256cbc": {
+     "family": "AES",
+     "primitive": "block-cipher",
+     "parameter": "256",
+     "mode": "cbc"
+    },
+    "rc2cbc": {
+     "family": "RC2",
+     "primitive": "block-cipher",
+     "parameter": "",
+     "mode": "cbc"
+    }
+   },
+   "patterns": [
+    {
+     "regex": "(?:id)?aes(128|192|256)(ecb|cbc|cfb1|cfb8|cfb|ofb|ctr|gcm|ccm|ocb|xts|siv|wrappad|wrap)?(?:hmacsha1|hmacsha256)?",
+     "base": {
+      "family": "AES",
+      "primitive": "block-cipher",
+      "parameter": "",
+      "mode": ""
+     },
+     "groups": [
+      {
+       "field": "parameter"
+      },
+      {
+       "table": "openssl_mode",
+       "default": "cbc"
+      }
+     ]
+    },
+    {
+     "regex": "(desede3|desede|desx|des3|des|blowfish|bf|cast5|cast|rc240|rc264|rc2)(cbc|ecb|cfb1|cfb8|cfb|ofb)?",
+     "base": {
+      "family": "DES",
+      "primitive": "block-cipher",
+      "parameter": "",
+      "mode": ""
+     },
+     "groups": [
+      {
+       "table": "openssl_legacy_cipher"
+      },
+      {
+       "table": "openssl_mode"
+      }
+     ]
+    }
+   ],
+   "symbols": {
+    "OPENSSL_CIPHER_RC2_40": "rc2cbc",
+    "OPENSSL_CIPHER_RC2_64": "rc2cbc",
+    "OPENSSL_CIPHER_RC2_128": "rc2cbc",
+    "OPENSSL_CIPHER_DES": "descbc",
+    "OPENSSL_CIPHER_3DES": "desede3cbc",
+    "OPENSSL_CIPHER_AES_128_CBC": "aes128cbc",
+    "OPENSSL_CIPHER_AES_192_CBC": "aes192cbc",
+    "OPENSSL_CIPHER_AES_256_CBC": "aes256cbc"
+   }
+  },
+  "ec_curve": {
+   "note": "Named elliptic curves (Node/OpenSSL names, WebCrypto and JWK 'crv' names). Ed/Curve25519/448 select their own parameter strings; the family always comes from the algorithm.",
+   "entries": {
+    "p192": {
+     "family": "ECDSA",
+     "primitive": "signature",
+     "parameter": "P-192"
+    },
+    "p224": {
+     "family": "ECDSA",
+     "primitive": "signature",
+     "parameter": "P-224"
+    },
+    "p256": {
+     "family": "ECDSA",
+     "primitive": "signature",
+     "parameter": "P-256"
+    },
+    "p384": {
+     "family": "ECDSA",
+     "primitive": "signature",
+     "parameter": "P-384"
+    },
+    "p521": {
+     "family": "ECDSA",
+     "primitive": "signature",
+     "parameter": "P-521"
+    },
+    "secp256k1": {
+     "family": "ECDSA",
+     "primitive": "signature",
+     "parameter": "secp256k1"
+    },
+    "brainpoolp256r1": {
+     "family": "ECDSA",
+     "primitive": "signature",
+     "parameter": "brainpoolP256r1"
+    },
+    "brainpoolp384r1": {
+     "family": "ECDSA",
+     "primitive": "signature",
+     "parameter": "brainpoolP384r1"
+    },
+    "brainpoolp512r1": {
+     "family": "ECDSA",
+     "primitive": "signature",
+     "parameter": "brainpoolP512r1"
+    },
+    "ed25519": {
+     "family": "EdDSA",
+     "primitive": "signature",
+     "parameter": "Ed25519"
+    },
+    "ed448": {
+     "family": "EdDSA",
+     "primitive": "signature",
+     "parameter": "Ed448"
+    },
+    "curve25519": {
+     "family": "X25519",
+     "primitive": "key-agree",
+     "parameter": ""
+    },
+    "curve448": {
+     "family": "X448",
+     "primitive": "key-agree",
+     "parameter": ""
+    }
+   },
+   "strings": {
+    "secp192r1": "p192",
+    "nistp192": "p192",
+    "prime192v1": "p192",
+    "secp224r1": "p224",
+    "nistp224": "p224",
+    "secp256r1": "p256",
+    "nistp256": "p256",
+    "prime256v1": "p256",
+    "secp384r1": "p384",
+    "nistp384": "p384",
+    "secp521r1": "p521",
+    "nistp521": "p521",
+    "x25519": "curve25519",
+    "x448": "curve448",
+    "p256k": "secp256k1"
+   }
+  },
+  "sign_key": {
+   "note": "Public-key family named by a Node signature algorithm string ('RSA-SHA256', 'sha1WithRSAEncryption', 'DSA-SHA1', 'ecdsa-with-SHA256'). A bare digest name ('sha256') names no key family.",
+   "entries": {
+    "rsa": {
+     "family": "RSA",
+     "primitive": "signature",
+     "parameter": ""
+    },
+    "dsa": {
+     "family": "DSA",
+     "primitive": "signature",
+     "parameter": ""
+    },
+    "ecdsa": {
+     "family": "ECDSA",
+     "primitive": "signature",
+     "parameter": ""
+    }
+   },
+   "strings": {
+    "rsamd4": "rsa",
+    "rsamd5": "rsa",
+    "rsasha1": "rsa",
+    "rsasha224": "rsa",
+    "rsasha256": "rsa",
+    "rsasha384": "rsa",
+    "rsasha512": "rsa",
+    "rsasha512224": "rsa",
+    "rsasha512256": "rsa",
+    "rsasha3224": "rsa",
+    "rsasha3256": "rsa",
+    "rsasha3384": "rsa",
+    "rsasha3512": "rsa",
+    "rsaripemd160": "rsa",
+    "md4withrsaencryption": "rsa",
+    "md5withrsaencryption": "rsa",
+    "sha1withrsaencryption": "rsa",
+    "sha224withrsaencryption": "rsa",
+    "sha256withrsaencryption": "rsa",
+    "sha384withrsaencryption": "rsa",
+    "sha512withrsaencryption": "rsa",
+    "sha512224withrsaencryption": "rsa",
+    "sha512256withrsaencryption": "rsa",
+    "rsasha12": "rsa",
+    "ripemd160withrsa": "rsa",
+    "dsasha1": "dsa",
+    "dsawithsha1": "dsa",
+    "dsasha224": "dsa",
+    "dsawithsha224": "dsa",
+    "dsasha256": "dsa",
+    "dsawithsha256": "dsa",
+    "ecdsawithsha1": "ecdsa",
+    "ecdsawithsha224": "ecdsa",
+    "ecdsawithsha256": "ecdsa",
+    "ecdsawithsha384": "ecdsa",
+    "ecdsawithsha512": "ecdsa"
+   }
+  },
+  "tls_version": {
+   "note": "Pinned SSL/TLS protocol versions. Symbols: STREAM_CRYPTO_METHOD_* (crypto_method, stream_socket_enable_crypto), STREAM_CRYPTO_PROTO_* (min/max_proto_version) and CURL_SSLVERSION_* (CURLOPT_SSLVERSION; curl's TLSv1_x values are minimums, CURL_SSLVERSION_TLSv1 is TLS 1.0 or later, and MAX_* values cap the version). Prefixes are stream transport schemes ('tlsv1.0://host:443'). Negotiating values (STREAM_CRYPTO_METHOD_TLS_*, ANY_*, SSLv23_*, CURL_SSLVERSION_DEFAULT, 'ssl://', 'tls://') pin nothing and are not listed.",
+   "entries": {
+    "ssl2": {
+     "family": "SSL",
+     "primitive": "other",
+     "parameter": "2"
+    },
+    "ssl3": {
+     "family": "SSL",
+     "primitive": "other",
+     "parameter": "3"
+    },
+    "tls10": {
+     "family": "TLS",
+     "primitive": "other",
+     "parameter": "1.0"
+    },
+    "tls11": {
+     "family": "TLS",
+     "primitive": "other",
+     "parameter": "1.1"
+    },
+    "tls12": {
+     "family": "TLS",
+     "primitive": "other",
+     "parameter": "1.2"
+    },
+    "tls13": {
+     "family": "TLS",
+     "primitive": "other",
+     "parameter": "1.3"
+    }
+   },
+   "strings": {
+    "tlsv1": "tls10",
+    "tlsv10": "tls10",
+    "tlsv11": "tls11",
+    "tlsv12": "tls12",
+    "tlsv13": "tls13"
+   },
+   "symbols": {
+    "STREAM_CRYPTO_METHOD_SSLv2_CLIENT": "ssl2",
+    "STREAM_CRYPTO_METHOD_SSLv3_CLIENT": "ssl3",
+    "STREAM_CRYPTO_METHOD_TLSv1_0_CLIENT": "tls10",
+    "STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT": "tls11",
+    "STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT": "tls12",
+    "STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT": "tls13",
+    "STREAM_CRYPTO_METHOD_SSLv2_SERVER": "ssl2",
+    "STREAM_CRYPTO_METHOD_SSLv3_SERVER": "ssl3",
+    "STREAM_CRYPTO_METHOD_TLSv1_0_SERVER": "tls10",
+    "STREAM_CRYPTO_METHOD_TLSv1_1_SERVER": "tls11",
+    "STREAM_CRYPTO_METHOD_TLSv1_2_SERVER": "tls12",
+    "STREAM_CRYPTO_METHOD_TLSv1_3_SERVER": "tls13",
+    "STREAM_CRYPTO_PROTO_SSLv3": "ssl3",
+    "STREAM_CRYPTO_PROTO_TLSv1_0": "tls10",
+    "STREAM_CRYPTO_PROTO_TLSv1_1": "tls11",
+    "STREAM_CRYPTO_PROTO_TLSv1_2": "tls12",
+    "STREAM_CRYPTO_PROTO_TLSv1_3": "tls13",
+    "CURL_SSLVERSION_SSLv2": "ssl2",
+    "CURL_SSLVERSION_SSLv3": "ssl3",
+    "CURL_SSLVERSION_TLSv1": "tls10",
+    "CURL_SSLVERSION_TLSv1_0": "tls10",
+    "CURL_SSLVERSION_MAX_TLSv1_0": "tls10",
+    "CURL_SSLVERSION_TLSv1_1": "tls11",
+    "CURL_SSLVERSION_MAX_TLSv1_1": "tls11",
+    "CURL_SSLVERSION_TLSv1_2": "tls12",
+    "CURL_SSLVERSION_MAX_TLSv1_2": "tls12",
+    "CURL_SSLVERSION_TLSv1_3": "tls13",
+    "CURL_SSLVERSION_MAX_TLSv1_3": "tls13"
+   },
+   "prefixes": [
+    {
+     "regex": "(?i)sslv2://",
+     "entry": "ssl2"
+    },
+    {
+     "regex": "(?i)sslv3://",
+     "entry": "ssl3"
+    },
+    {
+     "regex": "(?i)tlsv1\\.0://",
+     "entry": "tls10"
+    },
+    {
+     "regex": "(?i)tlsv1\\.1://",
+     "entry": "tls11"
+    },
+    {
+     "regex": "(?i)tlsv1\\.2://",
+     "entry": "tls12"
+    },
+    {
+     "regex": "(?i)tlsv1\\.3://",
+     "entry": "tls13"
+    }
+   ]
+  },
+  "jwt_alg": {
+   "note": "JWS 'alg' names (RFC 7518, RFC 8037). RS*/PS* carry no key size, so the RSA parameter is unknown. ES512 is P-521.",
+   "entries": {
+    "hs256": {
+     "family": "HMAC",
+     "primitive": "mac",
+     "parameter": "SHA-256"
+    },
+    "rs256": {
+     "family": "RSA",
+     "primitive": "signature",
+     "parameter": ""
+    },
+    "ps256": {
+     "family": "RSA",
+     "primitive": "signature",
+     "parameter": ""
+    },
+    "hs384": {
+     "family": "HMAC",
+     "primitive": "mac",
+     "parameter": "SHA-384"
+    },
+    "rs384": {
+     "family": "RSA",
+     "primitive": "signature",
+     "parameter": ""
+    },
+    "ps384": {
+     "family": "RSA",
+     "primitive": "signature",
+     "parameter": ""
+    },
+    "hs512": {
+     "family": "HMAC",
+     "primitive": "mac",
+     "parameter": "SHA-512"
+    },
+    "rs512": {
+     "family": "RSA",
+     "primitive": "signature",
+     "parameter": ""
+    },
+    "ps512": {
+     "family": "RSA",
+     "primitive": "signature",
+     "parameter": ""
+    },
+    "es256": {
+     "family": "ECDSA",
+     "primitive": "signature",
+     "parameter": "P-256"
+    },
+    "es256k": {
+     "family": "ECDSA",
+     "primitive": "signature",
+     "parameter": "secp256k1"
+    },
+    "es384": {
+     "family": "ECDSA",
+     "primitive": "signature",
+     "parameter": "P-384"
+    },
+    "es512": {
+     "family": "ECDSA",
+     "primitive": "signature",
+     "parameter": "P-521"
+    },
+    "eddsa": {
+     "family": "EdDSA",
+     "primitive": "signature",
+     "parameter": ""
+    },
+    "ed25519": {
+     "family": "EdDSA",
+     "primitive": "signature",
+     "parameter": "Ed25519"
+    },
+    "ed448": {
+     "family": "EdDSA",
+     "primitive": "signature",
+     "parameter": "Ed448"
+    },
+    "none": {
+     "family": "JWT-none",
+     "primitive": "other",
+     "parameter": ""
+    }
+   }
+  },
+  "openssl_keytype": {
+   "note": "openssl_pkey_new 'private_key_type' constants (X25519/X448/ED25519/ED448 are PHP 8.4+). An EC key is reported as ECDSA (same classification as ECDH).",
+   "entries": {
+    "rsa": {
+     "family": "RSA",
+     "primitive": "pke",
+     "parameter": ""
+    },
+    "dsa": {
+     "family": "DSA",
+     "primitive": "signature",
+     "parameter": ""
+    },
+    "dh": {
+     "family": "DH",
+     "primitive": "key-agree",
+     "parameter": ""
+    },
+    "ec": {
+     "family": "ECDSA",
+     "primitive": "signature",
+     "parameter": ""
+    },
+    "x25519": {
+     "family": "X25519",
+     "primitive": "key-agree",
+     "parameter": ""
+    },
+    "x448": {
+     "family": "X448",
+     "primitive": "key-agree",
+     "parameter": ""
+    },
+    "ed25519": {
+     "family": "EdDSA",
+     "primitive": "signature",
+     "parameter": "Ed25519"
+    },
+    "ed448": {
+     "family": "EdDSA",
+     "primitive": "signature",
+     "parameter": "Ed448"
+    }
+   },
+   "symbols": {
+    "OPENSSL_KEYTYPE_RSA": "rsa",
+    "OPENSSL_KEYTYPE_DSA": "dsa",
+    "OPENSSL_KEYTYPE_DH": "dh",
+    "OPENSSL_KEYTYPE_EC": "ec",
+    "OPENSSL_KEYTYPE_X25519": "x25519",
+    "OPENSSL_KEYTYPE_X448": "x448",
+    "OPENSSL_KEYTYPE_ED25519": "ed25519",
+    "OPENSSL_KEYTYPE_ED448": "ed448"
+   }
+  },
+  "password_algo": {
+   "note": "password_hash / password_needs_rehash algorithms. PASSWORD_DEFAULT (and null) is bcrypt in every PHP release so far. Strings are the PHP 7.4+ constant values; 1/2/3 are the pre-7.4 integer ids.",
+   "entries": {
+    "bcrypt": {
+     "family": "bcrypt",
+     "primitive": "kdf",
+     "parameter": ""
+    },
+    "argon2": {
+     "family": "Argon2",
+     "primitive": "kdf",
+     "parameter": ""
+    }
+   },
+   "strings": {
+    "2y": "bcrypt",
+    "1": "bcrypt",
+    "argon2i": "argon2",
+    "argon2id": "argon2",
+    "2": "argon2",
+    "3": "argon2"
+   },
+   "symbols": {
+    "PASSWORD_DEFAULT": "bcrypt",
+    "PASSWORD_BCRYPT": "bcrypt",
+    "PASSWORD_ARGON2I": "argon2",
+    "PASSWORD_ARGON2ID": "argon2",
+    "null": "bcrypt"
+   }
+  },
+  "crypt_salt": {
+   "note": "crypt() salt prefixes (matched, case-sensitively, against the leading literal of the salt, so '$2y$10$' . $salt counts): $1$ MD5-crypt, $2a/b/x/y$ bcrypt, $5$ / $6$ SHA-256 / SHA-512-crypt, '_' extended DES, two salt characters standard DES.",
+   "entries": {
+    "md5": {
+     "family": "MD5",
+     "primitive": "hash",
+     "parameter": ""
+    },
+    "bcrypt": {
+     "family": "bcrypt",
+     "primitive": "kdf",
+     "parameter": ""
+    },
+    "sha256": {
+     "family": "SHA-2",
+     "primitive": "hash",
+     "parameter": "256"
+    },
+    "sha512": {
+     "family": "SHA-2",
+     "primitive": "hash",
+     "parameter": "512"
+    },
+    "des": {
+     "family": "DES",
+     "primitive": "block-cipher",
+     "parameter": ""
+    }
+   },
+   "prefixes": [
+    {
+     "regex": "\\$1\\$",
+     "entry": "md5"
+    },
+    {
+     "regex": "\\$2[abxy]\\$",
+     "entry": "bcrypt"
+    },
+    {
+     "regex": "\\$5\\$",
+     "entry": "sha256"
+    },
+    {
+     "regex": "\\$6\\$",
+     "entry": "sha512"
+    },
+    {
+     "regex": "_",
+     "entry": "des"
+    },
+    {
+     "regex": "[./0-9A-Za-z]{2}",
+     "entry": "des"
+    }
+   ]
+  },
+  "mcrypt_cipher": {
+   "note": "ext/mcrypt (removed in PHP 7.2) cipher constants and their string values. RIJNDAEL_128 is AES (key size from the key, unknown); RIJNDAEL_192/256 (non-AES block sizes), Serpent, GOST, LOKI97, SAFER, XTEA, WAKE and Enigma have no family in the vocabulary.",
+   "entries": {
+    "rijndael128": {
+     "family": "AES",
+     "primitive": "block-cipher",
+     "parameter": ""
+    },
+    "des": {
+     "family": "DES",
+     "primitive": "block-cipher",
+     "parameter": ""
+    },
+    "tripledes": {
+     "family": "3DES",
+     "primitive": "block-cipher",
+     "parameter": ""
+    },
+    "blowfish": {
+     "family": "Blowfish",
+     "primitive": "block-cipher",
+     "parameter": ""
+    },
+    "twofish": {
+     "family": "Twofish",
+     "primitive": "block-cipher",
+     "parameter": ""
+    },
+    "cast128": {
+     "family": "CAST5",
+     "primitive": "block-cipher",
+     "parameter": ""
+    },
+    "rc2": {
+     "family": "RC2",
+     "primitive": "block-cipher",
+     "parameter": ""
+    },
+    "arcfour": {
+     "family": "RC4",
+     "primitive": "stream-cipher",
+     "parameter": ""
+    }
+   },
+   "strings": {
+    "blowfishcompat": "blowfish"
+   },
+   "symbols": {
+    "MCRYPT_RIJNDAEL_128": "rijndael128",
+    "MCRYPT_DES": "des",
+    "MCRYPT_3DES": "tripledes",
+    "MCRYPT_TRIPLEDES": "tripledes",
+    "MCRYPT_BLOWFISH": "blowfish",
+    "MCRYPT_BLOWFISH_COMPAT": "blowfish",
+    "MCRYPT_TWOFISH": "twofish",
+    "MCRYPT_CAST_128": "cast128",
+    "MCRYPT_RC2": "rc2",
+    "MCRYPT_ARCFOUR": "arcfour",
+    "MCRYPT_RC4": "arcfour"
+   }
+  },
+  "mcrypt_mode": {
+   "note": "ext/mcrypt mode constants and string values (nofb/ncfb are the n-bit OFB/CFB variants); the mcrypt_ecb/cbc/cfb/ofb function symbols name their own mode.",
+   "entries": {
+    "ecb": {
+     "mode": "ecb"
+    },
+    "cbc": {
+     "mode": "cbc"
+    },
+    "cfb": {
+     "mode": "cfb"
+    },
+    "ofb": {
+     "mode": "ofb"
+    },
+    "ctr": {
+     "mode": "ctr"
+    }
+   },
+   "strings": {
+    "ncfb": "cfb",
+    "nofb": "ofb"
+   },
+   "symbols": {
+    "MCRYPT_MODE_ECB": "ecb",
+    "MCRYPT_MODE_CBC": "cbc",
+    "MCRYPT_MODE_CFB": "cfb",
+    "MCRYPT_MODE_OFB": "ofb",
+    "MCRYPT_MODE_NOFB": "ofb",
+    "mcrypt_ecb": "ecb",
+    "mcrypt_cbc": "cbc",
+    "mcrypt_cfb": "cfb",
+    "mcrypt_ofb": "ofb"
+   }
+  },
+  "phpseclib_cipher": {
+   "note": "phpseclib3 symmetric cipher classes. Rijndael has a 128-bit block by default, i.e. AES. Key sizes come from setKey() and are not read.",
+   "entries": {
+    "aes": {
+     "family": "AES",
+     "primitive": "block-cipher",
+     "parameter": ""
+    },
+    "des": {
+     "family": "DES",
+     "primitive": "block-cipher",
+     "parameter": ""
+    },
+    "tripledes": {
+     "family": "3DES",
+     "primitive": "block-cipher",
+     "parameter": ""
+    },
+    "blowfish": {
+     "family": "Blowfish",
+     "primitive": "block-cipher",
+     "parameter": ""
+    },
+    "twofish": {
+     "family": "Twofish",
+     "primitive": "block-cipher",
+     "parameter": ""
+    },
+    "rc2": {
+     "family": "RC2",
+     "primitive": "block-cipher",
+     "parameter": ""
+    },
+    "rc4": {
+     "family": "RC4",
+     "primitive": "stream-cipher",
+     "parameter": ""
+    },
+    "chacha20": {
+     "family": "ChaCha20",
+     "primitive": "stream-cipher",
+     "parameter": "256"
+    },
+    "salsa20": {
+     "family": "Salsa20",
+     "primitive": "stream-cipher",
+     "parameter": "256"
+    }
+   },
+   "symbols": {
+    "new phpseclib3\\Crypt\\AES": "aes",
+    "new phpseclib3\\Crypt\\Rijndael": "aes",
+    "new phpseclib3\\Crypt\\DES": "des",
+    "new phpseclib3\\Crypt\\TripleDES": "tripledes",
+    "new phpseclib3\\Crypt\\Blowfish": "blowfish",
+    "new phpseclib3\\Crypt\\Twofish": "twofish",
+    "new phpseclib3\\Crypt\\RC2": "rc2",
+    "new phpseclib3\\Crypt\\RC4": "rc4",
+    "new phpseclib3\\Crypt\\ChaCha20": "chacha20",
+    "new phpseclib3\\Crypt\\Salsa20": "salsa20"
+   }
+  },
+  "phpseclib_mode": {
+   "note": "phpseclib3 constructor mode strings. TripleDES '3cbc' is inner CBC, 'cbc3' outer CBC; 'stream' is a stream cipher's own mode.",
+   "entries": {
+    "ecb": {
+     "mode": "ecb",
+     "primitive": "block-cipher"
+    },
+    "cbc": {
+     "mode": "cbc",
+     "primitive": "block-cipher"
+    },
+    "ctr": {
+     "mode": "ctr",
+     "primitive": "block-cipher"
+    },
+    "cfb": {
+     "mode": "cfb",
+     "primitive": "block-cipher"
+    },
+    "ofb": {
+     "mode": "ofb",
+     "primitive": "block-cipher"
+    },
+    "gcm": {
+     "mode": "gcm",
+     "primitive": "ae"
+    }
+   },
+   "strings": {
+    "cfb8": "cfb",
+    "ofb8": "ofb",
+    "3cbc": "cbc",
+    "cbc3": "cbc"
+   }
+  },
+  "generichash_len": {
+   "note": "sodium_crypto_generichash output length in bytes -> BLAKE2b digest bits (default SODIUM_CRYPTO_GENERICHASH_BYTES = 32).",
+   "entries": {
+    "16": {
+     "parameter": "128"
+    },
+    "32": {
+     "parameter": "256"
+    },
+    "48": {
+     "parameter": "384"
+    },
+    "64": {
+     "parameter": "512"
+    }
+   },
+   "symbols": {
+    "SODIUM_CRYPTO_GENERICHASH_BYTES_MIN": "16",
+    "SODIUM_CRYPTO_GENERICHASH_BYTES": "32",
+    "SODIUM_CRYPTO_GENERICHASH_BYTES_MAX": "64"
+   }
+  },
+  "lcobucci_signer": {
+   "note": "lcobucci/jwt signer classes. ECDSA Sha512 is P-521. Signer\\None (and Configuration::forUnsecuredSigner) sign nothing: JWT-none.",
+   "entries": {
+    "hs256": {
+     "family": "HMAC",
+     "primitive": "mac",
+     "parameter": "SHA-256"
+    },
+    "hs384": {
+     "family": "HMAC",
+     "primitive": "mac",
+     "parameter": "SHA-384"
+    },
+    "hs512": {
+     "family": "HMAC",
+     "primitive": "mac",
+     "parameter": "SHA-512"
+    },
+    "rsa": {
+     "family": "RSA",
+     "primitive": "signature",
+     "parameter": ""
+    },
+    "es256": {
+     "family": "ECDSA",
+     "primitive": "signature",
+     "parameter": "P-256"
+    },
+    "es384": {
+     "family": "ECDSA",
+     "primitive": "signature",
+     "parameter": "P-384"
+    },
+    "es512": {
+     "family": "ECDSA",
+     "primitive": "signature",
+     "parameter": "P-521"
+    },
+    "eddsa": {
+     "family": "EdDSA",
+     "primitive": "signature",
+     "parameter": "Ed25519"
+    },
+    "none": {
+     "family": "JWT-none",
+     "primitive": "other",
+     "parameter": ""
+    }
+   },
+   "symbols": {
+    "new Lcobucci\\JWT\\Signer\\Hmac\\Sha256": "hs256",
+    "new Lcobucci\\JWT\\Signer\\Hmac\\Sha384": "hs384",
+    "new Lcobucci\\JWT\\Signer\\Hmac\\Sha512": "hs512",
+    "new Lcobucci\\JWT\\Signer\\Rsa\\Sha256": "rsa",
+    "new Lcobucci\\JWT\\Signer\\Rsa\\Sha384": "rsa",
+    "new Lcobucci\\JWT\\Signer\\Rsa\\Sha512": "rsa",
+    "new Lcobucci\\JWT\\Signer\\Ecdsa\\Sha256": "es256",
+    "Lcobucci\\JWT\\Signer\\Ecdsa\\Sha256::create": "es256",
+    "new Lcobucci\\JWT\\Signer\\Ecdsa\\Sha384": "es384",
+    "Lcobucci\\JWT\\Signer\\Ecdsa\\Sha384::create": "es384",
+    "new Lcobucci\\JWT\\Signer\\Ecdsa\\Sha512": "es512",
+    "Lcobucci\\JWT\\Signer\\Ecdsa\\Sha512::create": "es512",
+    "new Lcobucci\\JWT\\Signer\\Eddsa": "eddsa",
+    "new Lcobucci\\JWT\\Signer\\None": "none",
+    "Lcobucci\\JWT\\Configuration::forUnsecuredSigner": "none"
+   }
+  },
+  "phpseclib_pk": {
+   "note": "phpseclib3 public-key classes whose key size is a plain integer argument.",
+   "entries": {
+    "dsa": {
+     "family": "DSA",
+     "primitive": "signature"
+    },
+    "dh": {
+     "family": "DH",
+     "primitive": "key-agree"
+    }
+   },
+   "symbols": {
+    "phpseclib3\\Crypt\\DSA::createKey": "dsa",
+    "phpseclib3\\Crypt\\DH::createParameters": "dh"
+   }
+  }
+ },
+ "rules": [
+  {
+   "id": "ZCB-PHP-0001",
+   "note": "md5() / md5_file().",
+   "symbols": [
+    "md5",
+    "md5_file"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "hash",
+   "family": "MD5"
+  },
+  {
+   "id": "ZCB-PHP-0002",
+   "note": "sha1() / sha1_file().",
+   "symbols": [
+    "sha1",
+    "sha1_file"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "hash",
+   "family": "SHA-1"
+  },
+  {
+   "id": "ZCB-PHP-0003",
+   "note": "hash / hash_file / hash_init(algo, ...): the hash() algorithm name. hash_init with HASH_HMAC is ZCB-PHP-0005.",
+   "symbols": [
+    "hash",
+    "hash_file",
+    "hash_init"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "hash",
+   "unless_arg": [
+    {
+     "pos": 1,
+     "name": "flags",
+     "is": [
+      "HASH_HMAC"
+     ]
+    }
+   ],
+   "args": [
+    {
+     "pos": 0,
+     "name": "algo",
+     "table": "hash",
+     "fields": [
+      "family",
+      "parameter"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0004",
+   "note": "hash_hmac / hash_hmac_file(algo, ...): HMAC with the named digest.",
+   "symbols": [
+    "hash_hmac",
+    "hash_hmac_file"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "mac",
+   "family": "HMAC",
+   "args": [
+    {
+     "pos": 0,
+     "name": "algo",
+     "table": "hash",
+     "fields": {
+      "parameter": "display"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0005",
+   "note": "hash_init(algo, HASH_HMAC, key): incremental HMAC with the named digest.",
+   "symbols": [
+    "hash_init"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "mac",
+   "family": "HMAC",
+   "when_arg": [
+    {
+     "pos": 1,
+     "name": "flags",
+     "is": [
+      "HASH_HMAC"
+     ]
+    }
+   ],
+   "args": [
+    {
+     "pos": 0,
+     "name": "algo",
+     "table": "hash",
+     "fields": {
+      "parameter": "display"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0006",
+   "note": "hash_pbkdf2(algo, ...): PBKDF2 with the named HMAC digest.",
+   "symbols": [
+    "hash_pbkdf2"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "kdf",
+   "family": "PBKDF2",
+   "args": [
+    {
+     "pos": 0,
+     "name": "algo",
+     "table": "hash",
+     "fields": {
+      "parameter": "display"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0007",
+   "note": "hash_hkdf(algo, ...): HKDF with the named digest.",
+   "symbols": [
+    "hash_hkdf"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "kdf",
+   "family": "HKDF",
+   "args": [
+    {
+     "pos": 0,
+     "name": "algo",
+     "table": "hash",
+     "fields": {
+      "parameter": "display"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0008",
+   "note": "openssl_encrypt / openssl_decrypt(data, cipher_algo, ...): OpenSSL cipher name -> family, key size and mode.",
+   "symbols": [
+    "openssl_encrypt",
+    "openssl_decrypt"
+   ],
+   "asset_type": "algorithm",
+   "args": [
+    {
+     "pos": 1,
+     "name": "cipher_algo",
+     "table": "openssl_cipher",
+     "fields": [
+      "family",
+      "primitive",
+      "parameter",
+      "mode"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0009",
+   "note": "openssl_seal / openssl_open(..., cipher_algo): the envelope cipher (required since PHP 8.0; without it PHP 7 used RC4).",
+   "symbols": [
+    "openssl_seal",
+    "openssl_open"
+   ],
+   "asset_type": "algorithm",
+   "args": [
+    {
+     "pos": 4,
+     "name": "cipher_algo",
+     "table": "openssl_cipher",
+     "fields": [
+      "family",
+      "primitive",
+      "parameter",
+      "mode"
+     ],
+     "default": "rc4"
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0010",
+   "note": "openssl_pkcs7_encrypt (cipher at 5) / openssl_cms_encrypt (cipher at 6): OPENSSL_CIPHER_* constant. The default changed (RC2-40 before PHP 8.1, AES-128-CBC after), so without the argument nothing is reported.",
+   "symbols": {
+    "openssl_pkcs7_encrypt": [
+     5
+    ],
+    "openssl_cms_encrypt": [
+     6
+    ]
+   },
+   "asset_type": "algorithm",
+   "args": [
+    {
+     "pos": 0,
+     "name": "cipher_algo",
+     "table": "openssl_cipher",
+     "fields": [
+      "family",
+      "primitive",
+      "parameter",
+      "mode"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0011",
+   "note": "openssl_pkey_new(options): 'private_key_type' (default OPENSSL_KEYTYPE_RSA), 'private_key_bits' (RSA/DSA/DH; its default comes from default_bits in the runtime openssl.cnf, so it is left unknown) and 'curve_name' (EC). A non-literal options array is not reported.",
+   "symbols": [
+    "openssl_pkey_new"
+   ],
+   "asset_type": "algorithm",
+   "args": [
+    {
+     "pos": 0,
+     "name": "options",
+     "key": "private_key_type",
+     "table": "openssl_keytype",
+     "fields": [
+      "family",
+      "primitive",
+      "parameter"
+     ],
+     "default": "OPENSSL_KEYTYPE_RSA"
+    },
+    {
+     "pos": 0,
+     "name": "options",
+     "key": "private_key_bits",
+     "fields": {
+      "parameter": "value"
+     },
+     "when_family": [
+      "RSA",
+      "DSA",
+      "DH"
+     ]
+    },
+    {
+     "pos": 0,
+     "name": "options",
+     "key": "curve_name",
+     "table": "ec_curve",
+     "fields": [
+      "parameter"
+     ],
+     "when_family": [
+      "ECDSA"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0012",
+   "note": "openssl_sign / openssl_verify(data, signature, key, algorithm): the digest, an OPENSSL_ALGO_* constant or a digest name; PHP's default is OPENSSL_ALGO_SHA1.",
+   "symbols": [
+    "openssl_sign",
+    "openssl_verify"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "hash",
+   "args": [
+    {
+     "pos": 3,
+     "name": "algorithm",
+     "table": "hash",
+     "fields": [
+      "family",
+      "parameter"
+     ],
+     "default": "OPENSSL_ALGO_SHA1"
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0013",
+   "note": "openssl_sign / openssl_verify: the key family when the algorithm string carries one ('sha256WithRSAEncryption', 'RSA-SHA1', 'ecdsa-with-SHA256').",
+   "symbols": [
+    "openssl_sign",
+    "openssl_verify"
+   ],
+   "asset_type": "algorithm",
+   "args": [
+    {
+     "pos": 3,
+     "name": "algorithm",
+     "table": "sign_key",
+     "fields": [
+      "family",
+      "primitive",
+      "parameter"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0014",
+   "note": "openssl_digest(data, digest_algo): the digest.",
+   "symbols": [
+    "openssl_digest"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "hash",
+   "args": [
+    {
+     "pos": 1,
+     "name": "digest_algo",
+     "table": "hash",
+     "fields": [
+      "family",
+      "parameter"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0015",
+   "note": "openssl_pbkdf2(password, salt, key_length, iterations, digest_algo = 'sha1'): PBKDF2 with the named digest.",
+   "symbols": [
+    "openssl_pbkdf2"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "kdf",
+   "family": "PBKDF2",
+   "args": [
+    {
+     "pos": 4,
+     "name": "digest_algo",
+     "table": "hash",
+     "fields": {
+      "parameter": "display"
+     },
+     "default": "sha1"
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0016",
+   "note": "openssl_public_encrypt / private_decrypt / private_encrypt / public_decrypt: raw RSA (the only key type they accept).",
+   "symbols": [
+    "openssl_public_encrypt",
+    "openssl_private_decrypt",
+    "openssl_private_encrypt",
+    "openssl_public_decrypt"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "pke",
+   "family": "RSA"
+  },
+  {
+   "id": "ZCB-PHP-0017",
+   "note": "OpenSSL config arrays (openssl_csr_new, openssl_csr_sign, openssl_pkey_new, openssl_pkey_export): 'digest_alg' => digest name.",
+   "on": "key",
+   "keys": {
+    "digest_alg": "openssl.digest_alg"
+   },
+   "asset_type": "algorithm",
+   "primitive": "hash",
+   "args": [
+    {
+     "pos": 0,
+     "table": "hash",
+     "fields": [
+      "family",
+      "parameter"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0018",
+   "note": "OpenSSL config arrays: 'encrypt_key_cipher' => OPENSSL_CIPHER_* (the cipher protecting an exported private key).",
+   "on": "key",
+   "keys": {
+    "encrypt_key_cipher": "openssl.encrypt_key_cipher"
+   },
+   "asset_type": "algorithm",
+   "args": [
+    {
+     "pos": 0,
+     "table": "openssl_cipher",
+     "fields": [
+      "family",
+      "primitive",
+      "parameter",
+      "mode"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0019",
+   "note": "CSPRNG: random_bytes, random_int, openssl_random_pseudo_bytes, phpseclib3 Random::string, new Random\\Engine\\Secure (inventory).",
+   "symbols": [
+    "random_bytes",
+    "random_int",
+    "openssl_random_pseudo_bytes",
+    "phpseclib3\\Crypt\\Random::string",
+    "new Random\\Engine\\Secure"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "drbg",
+   "family": "CSPRNG"
+  },
+  {
+   "id": "ZCB-PHP-0020",
+   "note": "password_hash / password_needs_rehash(..., algo): PASSWORD_BCRYPT / PASSWORD_DEFAULT / null -> bcrypt, PASSWORD_ARGON2I / ARGON2ID -> Argon2.",
+   "symbols": [
+    "password_hash",
+    "password_needs_rehash"
+   ],
+   "asset_type": "algorithm",
+   "args": [
+    {
+     "pos": 1,
+     "name": "algo",
+     "table": "password_algo",
+     "fields": [
+      "family",
+      "primitive"
+     ],
+     "default": "PASSWORD_DEFAULT"
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0021",
+   "note": "crypt(string, salt): the scheme named by the salt prefix ($1$ MD5, $2y$ bcrypt, $5$/$6$ SHA-2, otherwise DES). Read from the leading literal of a concatenation.",
+   "symbols": [
+    "crypt"
+   ],
+   "asset_type": "algorithm",
+   "args": [
+    {
+     "pos": 1,
+     "name": "salt",
+     "table": "crypt_salt",
+     "prefix": true,
+     "fields": [
+      "family",
+      "primitive",
+      "parameter"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0022",
+   "note": "mcrypt_encrypt / mcrypt_decrypt(cipher, key, data, mode, iv): cipher and mode (ext/mcrypt, removed in PHP 7.2).",
+   "symbols": [
+    "mcrypt_encrypt",
+    "mcrypt_decrypt"
+   ],
+   "asset_type": "algorithm",
+   "args": [
+    {
+     "pos": 0,
+     "table": "mcrypt_cipher",
+     "fields": [
+      "family",
+      "primitive",
+      "parameter"
+     ]
+    },
+    {
+     "pos": 3,
+     "table": "mcrypt_mode",
+     "fields": [
+      "mode"
+     ],
+     "when_family": [
+      "AES",
+      "DES",
+      "3DES",
+      "Blowfish",
+      "Twofish",
+      "CAST5",
+      "RC2"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0023",
+   "note": "mcrypt_module_open(cipher, cipher_dir, mode, mode_dir): cipher and mode.",
+   "symbols": [
+    "mcrypt_module_open"
+   ],
+   "asset_type": "algorithm",
+   "args": [
+    {
+     "pos": 0,
+     "table": "mcrypt_cipher",
+     "fields": [
+      "family",
+      "primitive",
+      "parameter"
+     ]
+    },
+    {
+     "pos": 2,
+     "table": "mcrypt_mode",
+     "fields": [
+      "mode"
+     ],
+     "when_family": [
+      "AES",
+      "DES",
+      "3DES",
+      "Blowfish",
+      "Twofish",
+      "CAST5",
+      "RC2"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0024",
+   "note": "mcrypt_ecb / mcrypt_cbc / mcrypt_cfb / mcrypt_ofb(cipher, ...): the mode is the function's.",
+   "symbols": [
+    "mcrypt_ecb",
+    "mcrypt_cbc",
+    "mcrypt_cfb",
+    "mcrypt_ofb"
+   ],
+   "asset_type": "algorithm",
+   "self": {
+    "table": "mcrypt_mode",
+    "fields": [
+     "mode"
+    ]
+   },
+   "args": [
+    {
+     "pos": 0,
+     "table": "mcrypt_cipher",
+     "fields": [
+      "family",
+      "primitive",
+      "parameter"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0025",
+   "note": "libsodium secretbox: XSalsa20-Poly1305, 256-bit key.",
+   "symbols": [
+    "sodium_crypto_secretbox",
+    "sodium_crypto_secretbox_open",
+    "sodium_crypto_secretbox_keygen"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "ae",
+   "family": "XSalsa20-Poly1305",
+   "parameter": "256"
+  },
+  {
+   "id": "ZCB-PHP-0026",
+   "note": "libsodium box / sealed box / kx / scalarmult: X25519 key agreement (the box cipher is not reported separately).",
+   "symbols": [
+    "sodium_crypto_box",
+    "sodium_crypto_box_open",
+    "sodium_crypto_box_keypair",
+    "sodium_crypto_box_seed_keypair",
+    "sodium_crypto_box_keypair_from_secretkey_and_publickey",
+    "sodium_crypto_box_publickey",
+    "sodium_crypto_box_publickey_from_secretkey",
+    "sodium_crypto_box_secretkey",
+    "sodium_crypto_box_seal",
+    "sodium_crypto_box_seal_open",
+    "sodium_crypto_kx_keypair",
+    "sodium_crypto_kx_seed_keypair",
+    "sodium_crypto_kx_client_session_keys",
+    "sodium_crypto_kx_server_session_keys",
+    "sodium_crypto_kx_publickey",
+    "sodium_crypto_kx_secretkey",
+    "sodium_crypto_scalarmult",
+    "sodium_crypto_scalarmult_base"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "key-agree",
+   "family": "X25519"
+  },
+  {
+   "id": "ZCB-PHP-0027",
+   "note": "libsodium sign: Ed25519.",
+   "symbols": [
+    "sodium_crypto_sign",
+    "sodium_crypto_sign_open",
+    "sodium_crypto_sign_detached",
+    "sodium_crypto_sign_verify_detached",
+    "sodium_crypto_sign_keypair",
+    "sodium_crypto_sign_seed_keypair",
+    "sodium_crypto_sign_keypair_from_secretkey_and_publickey",
+    "sodium_crypto_sign_publickey",
+    "sodium_crypto_sign_publickey_from_secretkey",
+    "sodium_crypto_sign_secretkey"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "signature",
+   "family": "EdDSA",
+   "parameter": "Ed25519"
+  },
+  {
+   "id": "ZCB-PHP-0028",
+   "note": "libsodium AES-256-GCM AEAD.",
+   "symbols": [
+    "sodium_crypto_aead_aes256gcm_encrypt",
+    "sodium_crypto_aead_aes256gcm_decrypt",
+    "sodium_crypto_aead_aes256gcm_keygen"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "ae",
+   "family": "AES",
+   "parameter": "256",
+   "mode": "gcm"
+  },
+  {
+   "id": "ZCB-PHP-0029",
+   "note": "libsodium ChaCha20-Poly1305 AEADs (original, IETF, XChaCha20 IETF) and secretstream (XChaCha20-Poly1305); XChaCha has no family of its own and is reported as ChaCha20-Poly1305 (same classification).",
+   "symbols": [
+    "sodium_crypto_aead_chacha20poly1305_encrypt",
+    "sodium_crypto_aead_chacha20poly1305_decrypt",
+    "sodium_crypto_aead_chacha20poly1305_keygen",
+    "sodium_crypto_aead_chacha20poly1305_ietf_encrypt",
+    "sodium_crypto_aead_chacha20poly1305_ietf_decrypt",
+    "sodium_crypto_aead_chacha20poly1305_ietf_keygen",
+    "sodium_crypto_aead_xchacha20poly1305_ietf_encrypt",
+    "sodium_crypto_aead_xchacha20poly1305_ietf_decrypt",
+    "sodium_crypto_aead_xchacha20poly1305_ietf_keygen",
+    "sodium_crypto_secretstream_xchacha20poly1305_init_push",
+    "sodium_crypto_secretstream_xchacha20poly1305_init_pull",
+    "sodium_crypto_secretstream_xchacha20poly1305_keygen"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "ae",
+   "family": "ChaCha20-Poly1305",
+   "parameter": "256"
+  },
+  {
+   "id": "ZCB-PHP-0030",
+   "note": "libsodium stream ciphers: crypto_stream (XSalsa20, reported as Salsa20) and crypto_stream_xchacha20 (as ChaCha20).",
+   "symbols": [
+    "sodium_crypto_stream",
+    "sodium_crypto_stream_xor",
+    "sodium_crypto_stream_keygen"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "stream-cipher",
+   "family": "Salsa20",
+   "parameter": "256"
+  },
+  {
+   "id": "ZCB-PHP-0031",
+   "note": "libsodium crypto_stream_xchacha20: XChaCha20 stream cipher, reported as ChaCha20.",
+   "symbols": [
+    "sodium_crypto_stream_xchacha20",
+    "sodium_crypto_stream_xchacha20_xor",
+    "sodium_crypto_stream_xchacha20_xor_ic",
+    "sodium_crypto_stream_xchacha20_keygen"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "stream-cipher",
+   "family": "ChaCha20",
+   "parameter": "256"
+  },
+  {
+   "id": "ZCB-PHP-0032",
+   "note": "libsodium crypto_auth: HMAC-SHA-512/256.",
+   "symbols": [
+    "sodium_crypto_auth",
+    "sodium_crypto_auth_verify",
+    "sodium_crypto_auth_keygen"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "mac",
+   "family": "HMAC",
+   "parameter": "SHA-512/256"
+  },
+  {
+   "id": "ZCB-PHP-0033",
+   "note": "libsodium generichash (BLAKE2b): output length in bytes (generichash at 2, generichash_init at 1), default 32 -> 256.",
+   "symbols": {
+    "sodium_crypto_generichash": [
+     2
+    ],
+    "sodium_crypto_generichash_init": [
+     1
+    ]
+   },
+   "asset_type": "algorithm",
+   "primitive": "hash",
+   "family": "BLAKE2",
+   "args": [
+    {
+     "pos": 0,
+     "name": "length",
+     "table": "generichash_len",
+     "fields": [
+      "parameter"
+     ],
+     "default": "32"
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0034",
+   "note": "libsodium pwhash (Argon2id by default, Argon2i via SODIUM_CRYPTO_PWHASH_ALG_ARGON2I13).",
+   "symbols": [
+    "sodium_crypto_pwhash",
+    "sodium_crypto_pwhash_str",
+    "sodium_crypto_pwhash_str_verify",
+    "sodium_crypto_pwhash_str_needs_rehash"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "kdf",
+   "family": "Argon2"
+  },
+  {
+   "id": "ZCB-PHP-0035",
+   "note": "libsodium pwhash_scryptsalsa208sha256: scrypt.",
+   "symbols": [
+    "sodium_crypto_pwhash_scryptsalsa208sha256",
+    "sodium_crypto_pwhash_scryptsalsa208sha256_str",
+    "sodium_crypto_pwhash_scryptsalsa208sha256_str_verify"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "kdf",
+   "family": "scrypt"
+  },
+  {
+   "id": "ZCB-PHP-0036",
+   "note": "Stream context arrays: 'crypto_method' => STREAM_CRYPTO_METHOD_* (one detection per OR-ed version).",
+   "on": "key",
+   "keys": {
+    "crypto_method": "ssl.crypto_method"
+   },
+   "asset_type": "protocol",
+   "primitive": "other",
+   "args": [
+    {
+     "pos": 0,
+     "table": "tls_version",
+     "fields": [
+      "family",
+      "parameter"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0037",
+   "note": "Stream context arrays: 'min_proto_version' / 'max_proto_version' => STREAM_CRYPTO_PROTO_*.",
+   "on": "key",
+   "keys": {
+    "min_proto_version": "ssl.min_proto_version",
+    "max_proto_version": "ssl.max_proto_version"
+   },
+   "asset_type": "protocol",
+   "primitive": "other",
+   "args": [
+    {
+     "pos": 0,
+     "table": "tls_version",
+     "fields": [
+      "family",
+      "parameter"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0038",
+   "note": "stream_socket_enable_crypto(stream, enable, crypto_method): STREAM_CRYPTO_METHOD_* (one detection per OR-ed version).",
+   "symbols": [
+    "stream_socket_enable_crypto"
+   ],
+   "asset_type": "protocol",
+   "primitive": "other",
+   "args": [
+    {
+     "pos": 2,
+     "name": "crypto_method",
+     "table": "tls_version",
+     "fields": [
+      "family",
+      "parameter"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0039",
+   "note": "stream_context_set_option(context, 'ssl', 'crypto_method', STREAM_CRYPTO_METHOD_*).",
+   "symbols": [
+    "stream_context_set_option"
+   ],
+   "asset_type": "protocol",
+   "primitive": "other",
+   "when_arg": [
+    {
+     "pos": 1,
+     "is": [
+      "ssl"
+     ]
+    },
+    {
+     "pos": 2,
+     "is": [
+      "crypto_method"
+     ]
+    }
+   ],
+   "args": [
+    {
+     "pos": 3,
+     "table": "tls_version",
+     "fields": [
+      "family",
+      "parameter"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0040",
+   "note": "Stream transports pinned to a version: stream_socket_client / stream_socket_server / fsockopen / pfsockopen('tlsv1.0://…', 'sslv3://…'). Read from the leading literal of a concatenation.",
+   "symbols": [
+    "stream_socket_client",
+    "stream_socket_server",
+    "fsockopen",
+    "pfsockopen"
+   ],
+   "asset_type": "protocol",
+   "primitive": "other",
+   "args": [
+    {
+     "pos": 0,
+     "table": "tls_version",
+     "prefix": true,
+     "fields": [
+      "family",
+      "parameter"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0041",
+   "note": "cURL: CURLOPT_SSLVERSION / CURLOPT_PROXY_SSLVERSION => CURL_SSLVERSION_* in an options array (curl_setopt_array).",
+   "on": "key",
+   "keys": {
+    "CURLOPT_SSLVERSION": "CURLOPT_SSLVERSION",
+    "CURLOPT_PROXY_SSLVERSION": "CURLOPT_PROXY_SSLVERSION"
+   },
+   "asset_type": "protocol",
+   "primitive": "other",
+   "args": [
+    {
+     "pos": 0,
+     "table": "tls_version",
+     "fields": [
+      "family",
+      "parameter"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0042",
+   "note": "cURL: curl_setopt(handle, CURLOPT_SSLVERSION | CURLOPT_PROXY_SSLVERSION, CURL_SSLVERSION_*).",
+   "symbols": [
+    "curl_setopt"
+   ],
+   "asset_type": "protocol",
+   "primitive": "other",
+   "when_arg": [
+    {
+     "pos": 1,
+     "name": "option",
+     "is": [
+      "CURLOPT_SSLVERSION",
+      "CURLOPT_PROXY_SSLVERSION"
+     ]
+    }
+   ],
+   "args": [
+    {
+     "pos": 2,
+     "name": "value",
+     "table": "tls_version",
+     "fields": [
+      "family",
+      "parameter"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0043",
+   "note": "firebase/php-jwt JWT::encode / JWT::sign(payload, key, alg): alg defaults to HS256 (php-jwt 5; required in 6).",
+   "symbols": [
+    "Firebase\\JWT\\JWT::encode",
+    "Firebase\\JWT\\JWT::sign"
+   ],
+   "asset_type": "algorithm",
+   "args": [
+    {
+     "pos": 2,
+     "name": "alg",
+     "table": "jwt_alg",
+     "fields": [
+      "family",
+      "primitive",
+      "parameter"
+     ],
+     "default": "HS256"
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0044",
+   "note": "firebase/php-jwt 5 JWT::decode(jwt, key, allowed_algs): one detection per allowed algorithm ('none' -> JWT-none).",
+   "symbols": [
+    "Firebase\\JWT\\JWT::decode"
+   ],
+   "asset_type": "algorithm",
+   "args": [
+    {
+     "pos": 2,
+     "name": "allowed_algs",
+     "table": "jwt_alg",
+     "fields": [
+      "family",
+      "primitive",
+      "parameter"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0045",
+   "note": "firebase/php-jwt 6 new Key(keyMaterial, algorithm).",
+   "symbols": [
+    "new Firebase\\JWT\\Key"
+   ],
+   "asset_type": "algorithm",
+   "args": [
+    {
+     "pos": 1,
+     "name": "algorithm",
+     "table": "jwt_alg",
+     "fields": [
+      "family",
+      "primitive",
+      "parameter"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0046",
+   "note": "lcobucci/jwt signers (new Signer\\Hmac\\Sha256, Signer\\Rsa\\*, Signer\\Ecdsa\\* (also ::create()), Signer\\Eddsa, Signer\\None) and Configuration::forUnsecuredSigner.",
+   "symbols": [
+    "Lcobucci\\JWT\\Configuration::forUnsecuredSigner",
+    "Lcobucci\\JWT\\Signer\\Ecdsa\\Sha256::create",
+    "Lcobucci\\JWT\\Signer\\Ecdsa\\Sha384::create",
+    "Lcobucci\\JWT\\Signer\\Ecdsa\\Sha512::create",
+    "new Lcobucci\\JWT\\Signer\\Ecdsa\\Sha256",
+    "new Lcobucci\\JWT\\Signer\\Ecdsa\\Sha384",
+    "new Lcobucci\\JWT\\Signer\\Ecdsa\\Sha512",
+    "new Lcobucci\\JWT\\Signer\\Eddsa",
+    "new Lcobucci\\JWT\\Signer\\Hmac\\Sha256",
+    "new Lcobucci\\JWT\\Signer\\Hmac\\Sha384",
+    "new Lcobucci\\JWT\\Signer\\Hmac\\Sha512",
+    "new Lcobucci\\JWT\\Signer\\None",
+    "new Lcobucci\\JWT\\Signer\\Rsa\\Sha256",
+    "new Lcobucci\\JWT\\Signer\\Rsa\\Sha384",
+    "new Lcobucci\\JWT\\Signer\\Rsa\\Sha512"
+   ],
+   "asset_type": "algorithm",
+   "self": {
+    "table": "lcobucci_signer",
+    "fields": [
+     "family",
+     "primitive",
+     "parameter"
+    ]
+   }
+  },
+  {
+   "id": "ZCB-PHP-0047",
+   "note": "phpseclib3 RSA::createKey(bits = 2048).",
+   "symbols": [
+    "phpseclib3\\Crypt\\RSA::createKey"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "pke",
+   "family": "RSA",
+   "args": [
+    {
+     "pos": 0,
+     "name": "bits",
+     "fields": {
+      "parameter": "value"
+     },
+     "default": 2048
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0048",
+   "note": "phpseclib3 EC::createKey(curve): ECDSA curves, Ed25519/Ed448 (EdDSA), Curve25519/448 (X25519/X448).",
+   "symbols": [
+    "phpseclib3\\Crypt\\EC::createKey"
+   ],
+   "asset_type": "algorithm",
+   "args": [
+    {
+     "pos": 0,
+     "name": "curve",
+     "table": "ec_curve",
+     "fields": [
+      "family",
+      "primitive",
+      "parameter"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0049",
+   "note": "phpseclib3 DSA::createKey(L, N) and DH::createParameters(bits): the prime size when it is an integer literal.",
+   "symbols": [
+    "phpseclib3\\Crypt\\DSA::createKey",
+    "phpseclib3\\Crypt\\DH::createParameters"
+   ],
+   "asset_type": "algorithm",
+   "self": {
+    "table": "phpseclib_pk",
+    "fields": [
+     "family",
+     "primitive"
+    ]
+   },
+   "args": [
+    {
+     "pos": 0,
+     "fields": {
+      "parameter": "value"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0050",
+   "note": "phpseclib3 symmetric ciphers: new AES / Rijndael / DES / TripleDES / Blowfish / Twofish / RC2 (mode string) and RC4 / ChaCha20 / Salsa20.",
+   "symbols": [
+    "new phpseclib3\\Crypt\\AES",
+    "new phpseclib3\\Crypt\\Blowfish",
+    "new phpseclib3\\Crypt\\ChaCha20",
+    "new phpseclib3\\Crypt\\DES",
+    "new phpseclib3\\Crypt\\RC2",
+    "new phpseclib3\\Crypt\\RC4",
+    "new phpseclib3\\Crypt\\Rijndael",
+    "new phpseclib3\\Crypt\\Salsa20",
+    "new phpseclib3\\Crypt\\TripleDES",
+    "new phpseclib3\\Crypt\\Twofish"
+   ],
+   "asset_type": "algorithm",
+   "self": {
+    "table": "phpseclib_cipher",
+    "fields": [
+     "family",
+     "primitive",
+     "parameter"
+    ]
+   },
+   "args": [
+    {
+     "pos": 0,
+     "name": "mode",
+     "table": "phpseclib_mode",
+     "fields": [
+      "mode",
+      "primitive"
+     ],
+     "when_family": [
+      "AES",
+      "DES",
+      "3DES",
+      "Blowfish",
+      "Twofish",
+      "RC2"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0051",
+   "note": "phpseclib3 new Hash(hash = 'sha256'). Truncated names ('sha1-96') report their digest.",
+   "symbols": [
+    "new phpseclib3\\Crypt\\Hash"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "hash",
+   "args": [
+    {
+     "pos": 0,
+     "name": "hash",
+     "table": "hash",
+     "fields": [
+      "family",
+      "parameter"
+     ],
+     "default": "sha256"
+    }
+   ]
+  },
+  {
+   "id": "ZCB-PHP-0052",
+   "note": "Defuse php-encryption 2 Crypto / File encryption: AES-256-CTR (with HMAC-SHA-256).",
+   "symbols": [
+    "Defuse\\Crypto\\Crypto::encrypt",
+    "Defuse\\Crypto\\Crypto::decrypt",
+    "Defuse\\Crypto\\Crypto::encryptWithPassword",
+    "Defuse\\Crypto\\Crypto::decryptWithPassword",
+    "Defuse\\Crypto\\File::encryptFile",
+    "Defuse\\Crypto\\File::decryptFile",
+    "Defuse\\Crypto\\File::encryptFileWithPassword",
+    "Defuse\\Crypto\\File::decryptFileWithPassword",
+    "Defuse\\Crypto\\File::encryptResource",
+    "Defuse\\Crypto\\File::decryptResource",
+    "Defuse\\Crypto\\File::encryptResourceWithPassword",
+    "Defuse\\Crypto\\File::decryptResourceWithPassword"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "block-cipher",
+   "family": "AES",
+   "parameter": "256",
+   "mode": "ctr"
+  },
+  {
+   "id": "ZCB-PHP-0053",
+   "note": "Defuse php-encryption password-based APIs: PBKDF2-HMAC-SHA-256.",
+   "symbols": [
+    "Defuse\\Crypto\\Crypto::encryptWithPassword",
+    "Defuse\\Crypto\\Crypto::decryptWithPassword",
+    "Defuse\\Crypto\\File::encryptFileWithPassword",
+    "Defuse\\Crypto\\File::decryptFileWithPassword",
+    "Defuse\\Crypto\\File::encryptResourceWithPassword",
+    "Defuse\\Crypto\\File::decryptResourceWithPassword",
+    "Defuse\\Crypto\\KeyProtectedByPassword::createRandomPasswordProtectedKey",
+    "Defuse\\Crypto\\KeyProtectedByPassword::loadFromAsciiSafeString"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "kdf",
+   "family": "PBKDF2",
+   "parameter": "SHA-256"
+  },
+  {
+   "id": "ZCB-PHP-0054",
+   "note": "Defuse php-encryption Crypto::legacyDecrypt: the version 1 format, AES-128-CBC.",
+   "symbols": [
+    "Defuse\\Crypto\\Crypto::legacyDecrypt"
+   ],
+   "asset_type": "algorithm",
+   "primitive": "block-cipher",
+   "family": "AES",
+   "parameter": "128",
+   "mode": "cbc"
+  }
+ ]
+}

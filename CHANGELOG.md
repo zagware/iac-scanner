@@ -10,6 +10,66 @@ Versions are published as container tags — see the
 
 ## [Unreleased]
 
+## [3.9.0] — unreleased
+
+CBOM Phase 4: five more languages, crypto settings in infrastructure as code, crypto libraries
+among the dependencies, two stricter policies, per-repository overrides, and a heuristic for MD5 or
+SHA-1 used only for ETags, cache keys and checksums. CBOM is still an opt-in beta
+(`ZAGWARE_CBOM_ENABLED`). With it unset, nothing changes.
+
+### Added
+
+- **C# and .NET (`zagware:csharp`), 30 rules:** `System.Security.Cryptography` (hashes, HMACs,
+  `Aes`/`DES`/`TripleDES`/`RC2` with `.Mode`/`.KeySize` set later on the same variable, parameter or
+  field, AEADs, RSA/DSA/EC keys, PBKDF2, HKDF, CSPRNG, .NET 10 ML-KEM/ML-DSA/SLH-DSA), `SslProtocols`
+  and `SecurityProtocolType`, JWT `SecurityAlgorithms`, algorithms created by name, and BouncyCastle
+  .NET. Types resolve through `using`, `global using` and `<Using>` items, so a project class called
+  `MD5` never matches.
+- **Rust (`zagware:rust`), 33 rules:** `ring`/`aws-lc-rs`, `rustls`, RustCrypto crates (the
+  algorithm often comes from a generic argument such as `ecb::Encryptor<Aes128>`), the `openssl`
+  and `native-tls` crates, and `jsonwebtoken`.
+- **C, C++ and Objective-C (`zagware:c`), 65 rules:** OpenSSL (EVP by function and by name, legacy
+  APIs, key generation, TLS versions, groups and weak cipher lists), libsodium, Mbed TLS, Windows
+  CNG and CryptoAPI, Apple CommonCrypto. A library's rules only apply in a file that includes its
+  header, directly or through the tree's own headers.
+- **PHP (`zagware:php`), 54 rules:** `md5()`/`hash()`, `openssl_*`, `password_hash`, `mcrypt_*`,
+  `sodium_*`, cURL and stream TLS versions, php-jwt, lcobucci/jwt and phpseclib. Only code inside
+  `<?php` counts.
+- **Ruby (`zagware:ruby`), 38 rules:** `Digest::*`, `OpenSSL::Cipher`/`Digest`/`HMAC`/`PKey`/`KDF`,
+  TLS version settings, the JWT gem, bcrypt, RbNaCl, and Rails encryptor and digest settings.
+- **Infrastructure as code (`zagware:iac`), 20 rules:** Terraform, CloudFormation (YAML and JSON,
+  without a YAML library) and ARM. AWS KMS key specs, ACM and Private CA keys, load balancer,
+  CloudFront, API Gateway and OpenSearch TLS policies (each by its minimum version; PQ policies
+  also report their hybrid groups), Azure Key Vault keys and minimum TLS settings, GCP KMS
+  algorithms and SSL policies. Documented provider defaults apply when an attribute is absent
+  (an HTTPS listener without `ssl_policy` is `ELBSecurityPolicy-2016-08`, TLS 1.0).
+- **Crypto libraries in dependencies (`zagware:deps`):** the SCA engine's Syft SBOM, joined with a
+  curated map of 130 packages across eight ecosystems, adds inventory-only `library` assets
+  (CycloneDX `library` components with a purl, and a note for unmaintained ones such as PyCrypto
+  and crypto-js). They never have a severity. Needs SCA on.
+- **Policies:** `ZAGWARE_CBOM_POLICY=pqc-strict` (quantum-vulnerable → MEDIUM, weakened → LOW) and
+  `cnsa2` (quantum-vulnerable → HIGH, weakened → MEDIUM).
+- **Per-repository overrides:** `.zagware/cbom-policy.yaml` (`overrides: {family: severity|none}`),
+  read from the PR branch with the suppressions file's symlink and size guards, applied to both
+  branches and stated in the comment. A malformed file fails the CBOM scan instead of being ignored.
+- **Non-security hashing heuristic:** in Python and Go, an MD5/SHA-1 digest whose value only feeds
+  ETags, cache keys, checksums or dedupe keys, or a `hashlib` call with `usedforsecurity=False`, is
+  reported at INFO, marked as a heuristic, and never gates. One security-relevant use in the same
+  file keeps the asset at its normal severity.
+- **CBOM documentation** in `docs/cbom/`: how a scan works (assets, identity, diffing, gating,
+  policy, failure handling, safety), per-language support with assumed defaults and known gaps, the
+  full classification table, and a catalogue of all 458 rules and the library map, generated from
+  the rules files (`tools/gen_cbom_rules_doc.py`; a test fails when it is stale).
+
+### Changed
+
+- `ZAGWARE_CBOM_FAIL_ON` ignores findings the heuristic marked non-security. It still looks at
+  status, not severity, so a policy override only stops a finding gating when it sets `none`.
+- The suppressions file's hardened reader is shared with the policy file
+  (`_safe_read_repo_file`).
+- **Image:** `+0.7 MB` (Python modules and rules only; no new binaries). promote.yml's actionable
+  Grype set is unchanged from 3.8.0.
+
 ## [3.8.0] — unreleased
 
 CBOM Phase 3: the cryptography inventory now reads **Java, Kotlin, JavaScript and TypeScript**

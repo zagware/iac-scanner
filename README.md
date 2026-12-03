@@ -19,7 +19,7 @@ Six scan engines, one container:
 | **[Grype](https://github.com/anchore/grype)** (Anchore, Apache 2.0) | Package manifests and lockfiles (npm, pip, Go, Maven, Gem…) | CVEs, GHSA advisories — with CVSS, EPSS, and KEV catalog status |
 | **[betterleaks](https://github.com/betterleaks/betterleaks)** (betterleaks, MIT) | Filesystem contents (working-tree state) | Leaked credentials — API keys, tokens, private keys, and other secret patterns |
 | **[CBOMkit-theia](https://github.com/cbomkit/cbomkit-theia)** (PQCA, Apache 2.0) — *opt-in beta* | X.509 certificates and `openssl.cnf` files | Cryptography inventory (CycloneDX CBOM) — classically broken and quantum-vulnerable crypto |
-| **Zagware CBOM detectors** (Zagware, Apache 2.0) — *opt-in beta* | Python, Go, Java/Kotlin and JavaScript/TypeScript source, `java.security` policy files, and standalone key files | The same inventory, from crypto API calls (`hashlib.md5`, `rsa.GenerateKey(…, 1024)`, `Cipher.getInstance("AES/ECB/…")`, `createCipheriv('aes-128-ecb', …)`) and PEM/OpenSSH keys |
+| **Zagware CBOM detectors** (Zagware, Apache 2.0) — *opt-in beta* | Python, Go, Java/Kotlin, JavaScript/TypeScript, C#, Rust, C/C++, PHP and Ruby source; Terraform, CloudFormation and ARM templates; `java.security` policy files; standalone key files; crypto libraries in the SBOM | The same inventory, from crypto API calls (`hashlib.md5`, `rsa.GenerateKey(…, 1024)`, `Cipher.getInstance("AES/ECB/…")`, `EVP_des_ede3_cbc()`), IaC settings (KMS key specs, TLS policies) and PEM/OpenSSH keys |
 
 ---
 
@@ -592,7 +592,7 @@ branches as a [CycloneDX 1.6 CBOM](https://cyclonedx.org/capabilities/cbom/), cl
 asset, and comments only on **risky cryptography the PR adds**, with the same diffing,
 suppressions, artifacts and platform upload as the other engines.
 
-**What is detected today.** Five detectors feed one inventory:
+**What is detected today.** These detectors feed one inventory:
 
 | Source | Detector | Becomes |
 |---|---|---|
@@ -604,6 +604,13 @@ suppressions, artifacts and platform upload as the other engines.
 | Java and Kotlin source (`*.java`, `*.kt`, `*.kts`) | `zagware:jvm`: in-process tokenizer, imports resolved | JCA `getInstance` names for `Cipher` (transformations such as `AES/ECB/PKCS5Padding`; a bare `"AES"` is the provider's ECB default), `MessageDigest`, `Mac`, `Signature` (`SHA1withRSA` → RSA and SHA-1), `KeyPairGenerator`/`KeyGenerator` with the size from `initialize(n)`/`init(n)`, `KeyAgreement`, `SecretKeyFactory` (`PBKDF2WithHmac…`, `PBEWith…`), `KEM`, `SSLContext`, `SecureRandom`; enabled-protocol lists and `jdk.tls.*` system properties; BouncyCastle lightweight classes (digests, engines and modes, signers, PQC, KDFs) in files importing `org.bouncycastle` |
 | `java.security` policy files (and `*.security`) | `zagware:jvm` | What the JDK still **permits**: SSLv3, TLS 1.0/1.1, DTLS 1.0, RC4, DES, 3DES and MD5 not listed in `jdk.tls.disabledAlgorithms`, MD2/MD5/SHA-1 not in `jdk.certpath.disabledAlgorithms`, and weak `jdk.tls.legacyAlgorithms`. A property absent from the file reports nothing (it may be a partial override) |
 | JavaScript and TypeScript (`*.js` `*.mjs` `*.cjs` `*.jsx` `*.ts` `*.tsx` `*.mts` `*.cts`; not `*.d.ts` or `*.min.js`) | `zagware:js`: in-process tokenizer, `require`/`import` bindings resolved | Node `crypto` (hashes, HMAC, `createCipheriv` OpenSSL names such as `aes-128-ecb`, `generateKeyPair(Sync)` with `modulusLength`/`namedCurve`, sign/verify, PBKDF2, scrypt, HKDF, ECDH, DH, random), TLS `minVersion`/`maxVersion`/`secureProtocol`, WebCrypto `subtle.*` algorithm objects, `jsonwebtoken` and `jose` algorithms (including `none`), `node-forge`, `crypto-js`, `bcrypt`/`bcryptjs` |
+| C# (`*.cs`) | `zagware:csharp`: in-process tokenizer, `using`/`global using`/`<Using>` resolved | `System.Security.Cryptography` (`MD5.Create()`, `Aes.Create()` with `.Mode`/`.KeySize` set later, `RSA.Create(1024)`, `ECDsa.Create(curve)`, HMACs, AEADs, `Rfc2898DeriveBytes`, HKDF, `MLKem`/`MLDsa`), `SslProtocols`/`SecurityProtocolType`, JWT `SecurityAlgorithms`, BouncyCastle .NET |
+| Rust (`*.rs`) | `zagware:rust`: in-process tokenizer, `use` trees resolved | `ring`, `rustls` versions and groups, RustCrypto crates (`md5`, `sha1`, `aes` with `ecb`/`cbc` wrappers, `rsa` sizes, `p256`, `ed25519-dalek`, `ml-kem`…), `openssl` crate, `jsonwebtoken` |
+| C, C++, Objective-C | `zagware:c`: in-process tokenizer, gated on the library's `#include` | OpenSSL EVP and legacy APIs (`EVP_md5()`, `EVP_des_ede3_cbc()`, `RSA_generate_key_ex(…, 1024, …)`, `SSL_CTX_set_min_proto_version`, groups), libsodium, Mbed TLS, Windows CNG/CryptoAPI, Apple CommonCrypto |
+| PHP (`*.php` `*.phtml` `*.inc`) | `zagware:php`: in-process tokenizer | `md5()`, `hash('sha1')`, `openssl_*` (cipher names, `openssl_pkey_new` sizes), `password_hash`, `mcrypt_*`, `sodium_*`, cURL/stream TLS versions, php-jwt, lcobucci/jwt, phpseclib |
+| Ruby (`*.rb` `*.rake` `*.gemspec`) | `zagware:ruby`: in-process tokenizer | `Digest::MD5`, `OpenSSL::Cipher.new('des-ede3')`, `OpenSSL::PKey::RSA.new(1024)`, `OpenSSL::HMAC`, PBKDF2/HKDF/scrypt, `ssl_version`/`min_version`, JWT gem, bcrypt, RbNaCl, Rails encryptors and digest settings |
+| Terraform, CloudFormation, ARM | `zagware:iac`: HCL/JSON/YAML-subset reader | KMS key specs, ACM/Private CA key algorithms, ELB/ALB/CloudFront/API Gateway/OpenSearch TLS policies (by their minimum version), Azure Key Vault keys and minimum TLS settings, GCP KMS algorithms and SSL policies |
+| Dependencies (the SCA engine's SBOM) | `zagware:deps`: curated map of 130 crypto libraries | One inventory-only `library` asset per crypto library you depend on (e.g. PyCrypto, crypto-js, Bouncy Castle), never a finding. Needs SCA on |
 
 Key sizes, curves, digests and modes are read from **literal** arguments (`key_size=1024`,
 `ec.SECP256R1()`, `AES.MODE_ECB`, `make([]byte, 16)`, `initialize(1024)`, `{ modulusLength: 1024 }`).
@@ -612,9 +619,14 @@ size); an algorithm *name* held in a variable or built with string interpolation
 The rules are data (JSON: `src/zagware_cbom/rules/*.json`, `tools/cryptoscan-go/rules.json`), and
 every rule has a test.
 
-Not yet: C#, Rust, C/C++, PHP/Ruby and IaC crypto settings. Generated bundles you commit (for
-example a `dist/` directory) are scanned like any other source; exclude them with
-`ZAGWARE_EXCLUDE_PATHS`.
+**Detailed documentation** is in [`docs/cbom/`](docs/cbom/README.md): how a scan works,
+[per-language support](docs/cbom/language-support.md) (name resolution, values read, assumed
+defaults, known gaps), the full [classification table](docs/cbom/classification.md), and the
+[rule catalogue](docs/cbom/rules.md).
+
+Not yet: Swift, Bicep, and crypto chosen by framework configuration rather than code. Generated
+bundles you commit (for example a `dist/` directory) are scanned like any other source; exclude them
+with `ZAGWARE_EXCLUDE_PATHS`.
 
 > ⚠️ **This is an inventory, not proof of absence.** Static detection cannot see cryptography chosen
 > at runtime, loaded from configuration, behind reflection, or inside native libraries. A clean
@@ -641,17 +653,38 @@ A certificate takes its quantum status from its public key, and is classically a
 worse of its key and its signature digest, so an RSA-2048 certificate signed with SHA-1 is
 **broken**.
 
-**Severity** (`ZAGWARE_CBOM_POLICY=default`, the only policy so far):
+**Severity** depends on `ZAGWARE_CBOM_POLICY`:
 
-| Condition | Severity |
-|---|---|
-| classical **broken** | HIGH |
-| classical **deprecated** | MEDIUM |
-| quantum **vulnerable** | LOW |
-| quantum **weakened**, or anything unknown | INFO |
-| acceptable and quantum-resistant | not a finding — counted in the comment, listed in `cbom-head.cdx.json` |
+| Condition | `default` | `pqc-strict` | `cnsa2` |
+|---|---|---|---|
+| classical **broken** | HIGH | HIGH | HIGH |
+| classical **deprecated** | MEDIUM | MEDIUM | MEDIUM |
+| quantum **vulnerable** (RSA, ECDSA, ECDH…) | LOW | MEDIUM | HIGH |
+| quantum **weakened** (AES-128, SHA-256…) | INFO | LOW | MEDIUM |
+| anything unknown | INFO | INFO | INFO |
+| acceptable and quantum-resistant | not a finding — counted in the comment, listed in `cbom-head.cdx.json` | same | same |
 
 `ZAGWARE_MIN_SEVERITY` applies to CBOM findings exactly as it does to IaC.
+
+**Per-repository overrides.** A `.zagware/cbom-policy.yaml` in the PR branch sets the severity of
+whole algorithm families. It applies to both branches, and the comment states it:
+
+```yaml
+overrides:
+  MD5: INFO     # HIGH, MEDIUM, LOW, INFO, or none (inventory only, never a finding)
+  RSA: MEDIUM
+```
+
+Family names are those in the [classification table](docs/cbom/classification.md#family-vocabulary).
+An unknown family or severity is a configuration error, never ignored. The file is read with the
+same symlink and size guards as `suppressions.yaml`. Overrides change severity, not status, so
+`ZAGWARE_CBOM_FAIL_ON=broken` still gates an overridden MD5 unless it is set to `none` or
+suppressed.
+
+**Non-security hashing (heuristic).** In Python and Go, an MD5 or SHA-1 digest whose result only
+feeds ETags, cache keys, checksums or dedupe keys, or a Python `hashlib` call with
+`usedforsecurity=False`, is reported at INFO and marked "likely non-security use (heuristic)". It
+never gates. One security-relevant use of the same digest in the file keeps the asset HIGH.
 
 **Gating.** While CBOM is in beta its findings **never** count toward `ZAGWARE_FAIL_ON_NEW`. Opt in
 to blocking with `ZAGWARE_CBOM_FAIL_ON`: `broken` fails the build on net-new classically broken
@@ -692,7 +725,7 @@ it is never silently misread as the opposite of what you intended.
 | `ZAGWARE_SECRETS_ENABLED` | `true` | Set `false` to skip betterleaks secrets scanning entirely. |
 | `ZAGWARE_CBOM_ENABLED` | `false` | Set `true` to run the [cryptography inventory (CBOM)](#cryptography-inventory-cbom) engine (beta). Off, it adds nothing to the comment, artifacts or exit code. |
 | `ZAGWARE_CBOM_FAIL_ON` | `none` | CBOM's own gate: `none`, `broken` (exit 1 on net-new classically broken crypto) or `vulnerable` (also on net-new quantum-vulnerable crypto). Independent of `ZAGWARE_FAIL_ON_NEW`. Any other value stops the run with a configuration error. |
-| `ZAGWARE_CBOM_POLICY` | `default` | Severity policy for CBOM findings. Only `default` exists so far; any other value stops the run with a configuration error. |
+| `ZAGWARE_CBOM_POLICY` | `default` | Severity policy for CBOM findings: `default`, `pqc-strict` (quantum-vulnerable → MEDIUM, weakened → LOW) or `cnsa2` (quantum-vulnerable → HIGH, weakened → MEDIUM). See [severity](#cryptography-inventory-cbom). Any other value stops the run with a configuration error. Per-repo family overrides go in `.zagware/cbom-policy.yaml`. |
 | `ZAGWARE_SCA_REACHABILITY` | `true` | Set `false` to skip advisory reachability enrichment (govulncheck / npm audit / osv-scanner) and upload plain Grype findings only. Disabling it removes the extra scan time and image runtimes those tools need. |
 | `ZAGWARE_ENRICH_TIMEOUT` | `150` | Per-tool wall-clock budget (seconds) for each reachability enricher. A tool that exceeds it is abandoned and its findings stay plain Grype matches — enrichment never blocks or fails the scan. |
 | `ZAGWARE_SECRETS_FAIL_ON_PUBLIC` | `true` | Exit 1 when a new secret is found in a **public** repository, regardless of `ZAGWARE_FAIL_ON_NEW`. Betterleaks has no severity to gate on, so repo visibility is the priority signal instead. |
@@ -757,7 +790,7 @@ inventory as `cbom.cdx.json`. With it off, the local output is unchanged.
 | `ZAGWARE_GRYPE_BIN` | `/usr/bin/grype` | Path to the Grype binary (dependency vulnerabilities). Override only in a self-hosted build. |
 | `ZAGWARE_SECRETS_BIN` | `/usr/local/bin/betterleaks` | Path to the betterleaks binary (secrets). Override only in a self-hosted build. |
 | `_ZAGWARE_THEIA_BIN` | `/usr/local/bin/cbomkit-theia` | Path to the CBOMkit-theia binary (CBOM). Override only in a self-hosted build. |
-| `_ZAGWARE_CRYPTOSCAN_GO_BIN` | `/usr/local/bin/zagware-cryptoscan-go` | Path to the Go-source and key-file CBOM detector. Override only in a self-hosted build. The Python, JVM and JS/TS detectors are the `zagware_cbom` package on `PYTHONPATH` (`/usr/local/lib/zagware` in the image). |
+| `_ZAGWARE_CRYPTOSCAN_GO_BIN` | `/usr/local/bin/zagware-cryptoscan-go` | Path to the Go-source and key-file CBOM detector. Override only in a self-hosted build. The other Zagware CBOM detectors are the in-process `zagware_cbom` package on `PYTHONPATH` (`/usr/local/lib/zagware` in the image). |
 
 **Exit codes:** `0` = clean, `1` = a policy gate fired (`ZAGWARE_FAIL_ON_NEW`, public-repo
 secrets, `ZAGWARE_CBOM_FAIL_ON`) or a scan failed, `2` = the scanner itself crashed. `2` is deliberately distinct so a

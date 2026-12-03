@@ -345,3 +345,125 @@ def test_output_is_deterministic_and_sorted(tmp_path):
     keys = [(d["file_path"], d["line"], d["rule_id"]) for d in first]
     assert keys == sorted(keys)
     assert [d["file_path"] for d in first[::3]] == ["a.py", "b.py", "c/z.py"]
+
+
+# --------------------------------------------------------------------------
+# Phase 4: "context": "non-security" for MD5/SHA-1 (heuristic)
+# --------------------------------------------------------------------------
+
+def _contexts(tmp_path: Path, source: str) -> dict[int, str | None]:
+    """line -> context of the single detection on that line."""
+    _write(tmp_path, "m.py", source)
+    out: dict[int, str | None] = {}
+    for d in det.scan(str(tmp_path), _never):
+        assert d["line"] not in out, d
+        out[d["line"]] = d.get("context")
+    return out
+
+
+NON_SECURITY = [
+    "import hashlib\netag = hashlib.md5(body).hexdigest()\n",
+    "import hashlib\nhashlib.sha1(x, usedforsecurity=False)\n",
+    "import hashlib\nh = hashlib.new('md5', usedforsecurity=False)\ncheck(h)\n",
+    "import hashlib\nself.etag = hashlib.sha1(b).hexdigest()\n",
+    "import hashlib\nresponse.headers['ETag'] = hashlib.md5(b).hexdigest()\n",
+    "import hashlib\nself._cache[key] = hashlib.md5(b).digest()\n",
+    "import hashlib\nResponse(body, etag=hashlib.md5(body).hexdigest())\n",
+    "import hashlib\ndef cache_key(req):\n    return hashlib.md5(req.url.encode()).hexdigest()\n",
+    "import hashlib\nclass R:\n    def getETag(self):\n        return f'\"{hashlib.md5(self.body).hexdigest()}\"'\n",
+    "import hashlib\nheaders = {'ETag': hashlib.md5(b).hexdigest()}\n",
+    "import hashlib\nresp.headers.set('Cache-Key', hashlib.sha1(b).hexdigest())\n",
+    "import hashlib\nfileChecksum: str = hashlib.md5(data).hexdigest()\n",
+    # value through an intermediate name and a fed hasher
+    "import hashlib\ndef f(chunks):\n    h = hashlib.md5()\n    for c in chunks:\n        h.update(c)\n"
+    "    d = h.hexdigest()\n    seen_dedupe_keys[d] = True\n",
+    "import hashlib\nfrom Crypto.Hash import MD5\nCHECKSUMS = MD5.new(b).hexdigest()\n",
+    "import hashlib\nk = hashlib.md5(url).hexdigest()\nhit = page_cache.get(k)\npage_cache.set(k, body)\n",
+    "import hashlib\nseen = dedupe[hashlib.sha1(b).digest()]\n",
+]
+
+
+@pytest.mark.parametrize("source", NON_SECURITY)
+def test_non_security_context(tmp_path, source):
+    contexts = _contexts(tmp_path, source)
+    assert contexts and set(contexts.values()) == {"non-security"}, contexts
+
+
+SECURITY = [
+    "import hashlib\nh = hashlib.md5(pw).hexdigest()\ncheck(h)\n",
+    "import hashlib\nhashlib.md5(b)\n",
+    "import hashlib\nx = hashlib.md5(b).hexdigest()\n",                     # unused, non-sink name
+    "import hashlib\nhashlib.md5(b, usedforsecurity=True)\n",
+    "import hashlib\netag = hashlib.md5(b, usedforsecurity=flag).hexdigest()\n",
+    # mixed flows
+    "import hashlib\netag = hashlib.md5(b).hexdigest()\nif etag == stored:\n    ok()\n",
+    "import hashlib, hmac\nd = hashlib.md5(b).digest()\ncache[k] = d\nhmac.new(d, m, 'sha256')\n",
+    "import hashlib\ndef f(b):\n    d = hashlib.sha1(b).hexdigest()\n    self.etag = d\n    return d\n",
+    "import hashlib\ndef f(b):\n    etag = hashlib.md5(b).hexdigest()\n    etag = other\n    use(etag)\n",
+    "import hashlib\ndef f(etag):\n    etag = hashlib.md5(b).hexdigest()\n",
+    "import hashlib\ndef f():\n    global etag\n    etag = hashlib.md5(b).hexdigest()\n",
+    # security-looking names veto the sink words
+    "import hashlib\ncached_password = hashlib.md5(pw).hexdigest()\n",
+    "import hashlib\nuser.password_checksum = hashlib.sha1(pw).hexdigest()\n",
+    "import hashlib\ncache_token = hashlib.md5(s).hexdigest()\n",
+    # non-matching sinks
+    "import hashlib\nself.digest = hashlib.md5(b).hexdigest()\n",
+    "import hashlib\nheaders['X-Signature'] = hashlib.md5(b).hexdigest()\n",
+    "import hashlib\nResponse(sig=hashlib.md5(b).hexdigest())\n",
+    "import hashlib\ndef verify(b):\n    return hashlib.md5(b).hexdigest()\n",
+    "import hashlib\netag = lambda b: hashlib.md5(b).hexdigest()\n",
+    "import hashlib\nheaders.set('ETag', hashlib.md5(b).hexdigest(), extra)\n",
+    "import hashlib\nput_etag(hashlib.md5(b).hexdigest())\n",
+    "import hashlib\netag = hashlib.md5(b).hexdigest()[:8]\n",
+    "import hashlib\netag, other = hashlib.md5(b).hexdigest(), 1\n",
+    "import hashlib\nhashlib.md5(b).update(etag)\n",
+    "import hashlib\nif hashlib.sha1(b).digest() in dedupe:\n    pass\n",
+    "import hashlib\nk = hashlib.md5(url).hexdigest()\npage_cache.get(k)\nstore.get(k)\n",
+]
+
+
+@pytest.mark.parametrize("source", SECURITY)
+def test_no_non_security_context(tmp_path, source):
+    contexts = _contexts(tmp_path, source)
+    assert contexts and set(contexts.values()) == {None}, contexts
+
+
+@pytest.mark.parametrize("source", [
+    "import hmac, hashlib\netag = hmac.new(k, m, hashlib.md5).hexdigest()\n",
+    "import hmac\netag = hmac.digest(k, m, 'md5')\n",
+    "import hashlib\netag = hashlib.sha256(b).hexdigest()\n",
+    "import hashlib\nchecksum = hashlib.pbkdf2_hmac('sha1', p, s, 1)\n",
+    "import hashlib\netag = hashlib.sha256(b, usedforsecurity=False).hexdigest()\n",
+])
+def test_context_only_for_md5_sha1_hash_primitive(tmp_path, source):
+    _write(tmp_path, "m.py", source)
+    found = det.scan(str(tmp_path), _never)
+    assert found and all("context" not in d for d in found), found
+
+
+def test_context_is_per_call_site(tmp_path):
+    contexts = _contexts(tmp_path, "import hashlib\n"
+                                   "etag = hashlib.md5(body).hexdigest()\n"
+                                   "token = hashlib.md5(secret).hexdigest()\n")
+    assert contexts == {2: "non-security", 3: None}
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("etag", True), ("ETag", True), ("Etag", True), ("e_tag", True), ("cacheKey", True),
+    ("CACHE_KEY", True), ("md5_checksum", True), ("CheckSum", True), ("dedupe_key", True),
+    ("dedup", True), ("checksums", True), ("Cache-Control", True),
+    ("cached", False), ("cachepassword", False), ("cache_password", False), ("digest", False),
+    ("etagSignature", False), ("x" * 200 + "_etag", False), (None, False),
+])
+def test_sink_name_matching(name, expected):
+    assert det._matches(name) is expected
+
+
+def test_flow_analysis_is_bounded(tmp_path):
+    # a long single-assignment chain stops at the depth limit (no context);
+    # a short one reaches the sink.
+    long_chain = "".join(f"v{i + 1} = v{i}\n" for i in range(20))
+    contexts = _contexts(tmp_path, f"import hashlib\nv0 = hashlib.md5(b).hexdigest()\n{long_chain}etag = v20\n")
+    assert contexts == {2: None}
+    contexts = _contexts(tmp_path, "import hashlib\nv0 = hashlib.md5(b).hexdigest()\nv1 = v0\netag = v1\n")
+    assert contexts == {2: "non-security"}
