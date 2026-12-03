@@ -19,7 +19,7 @@
 # pin can eventually become unpullable. That forces periodic re-pinning, which
 # a rolling base wants anyway. Mirror the digest into our own registry if
 # reproducible rebuilds of old tags ever become a hard requirement.
-ARG WOLFI_DIGEST=sha256:771146c2dfc880902a185f060c3db5571473c46b267edd98c3119c83068dfb61
+ARG WOLFI_DIGEST=sha256:2e22ccbdda930c47e6b315a6a41a7480c595fc0a0ddfadda0fad58b1edb86e54
 
 # Debian is still used for the download/verify stage only: it has dpkg, which
 # the Syft and Grype .deb artifacts need. Nothing from this stage's filesystem
@@ -33,7 +33,8 @@ ARG DEBIAN_DIGEST=sha256:99c0b25c46d0214d5a2091092e7908907dcaecd6a962cde0ac700ac
 # a Go patch release closes stdlib advisories that appear in our own scans:
 # 1.26.5 left five (GO-2026-5026/5972/5942/6088/6090), all fixed in 1.26.6;
 # 1.26.10 adds the crypto/x509 blocklist for the compromised eMudhra
-# intermediate keys (CVE-2026-111943), so this now tracks 1.26.10. Every
+# intermediate keys (CVE-2026-111943); 1.26.11 fixes GO-2026-6859 (net/http),
+# so this now tracks 1.26.11. Every
 # stdlib finding attributed to `kics` is ours to
 # clear here -- unlike the vendor-built binaries, where only the vendor's next
 # release can move the number.
@@ -43,8 +44,8 @@ ARG DEBIAN_DIGEST=sha256:99c0b25c46d0214d5a2091092e7908907dcaecd6a962cde0ac700ac
 # two FROMs here and the pullability check in tool-currency.yml -- none of
 # which any test tied to GO_DIGEST, so a re-pin could leave a tag and a digest
 # that disagree and nothing would say so.
-ARG GO_VERSION=1.26.10
-ARG GO_DIGEST=sha256:670bb5aa5349ae03b8516764718486f4f16399134bdc9acd0c46a23f043ab05c
+ARG GO_VERSION=1.26.11
+ARG GO_DIGEST=sha256:dd1390438221f8eeb6ac8d2c298a22a55a7212a09d2e66bee100f6103e036d62
 
 # ── KICS: built from source at a pinned commit, not downloaded ────────────────
 # Checkmarx stopped publishing release binaries after v2.1.20 -- v2.1.21 is a

@@ -252,6 +252,45 @@ def match(tokens: list[Token], i: int) -> int:
     return -1
 
 
+_CLOSERS = frozenset(")]}")
+
+
+def partners(tokens: list[Token]) -> list[int]:
+    """For each bracket, the index of the bracket :func:`match` pairs it
+    with (brackets nest regardless of kind), -1 if none. One pass, so
+    detectors can find any closing bracket in O(1) instead of rescanning,
+    which on unbalanced input means rescanning to the end of the file."""
+    pair = [-1] * len(tokens)
+    stack: list[int] = []
+    for j, t in enumerate(tokens):
+        if t.kind != "punct":
+            continue
+        if t.value in _PAIRS:
+            stack.append(j)
+        elif t.value in _CLOSERS and stack:
+            o = stack.pop()
+            pair[o], pair[j] = j, o
+    return pair
+
+
+def closing(tokens: list[Token], pair: list[int], i: int) -> int:
+    """:func:`match` through a :func:`partners` list: the bracket closing
+    ``tokens[i]``, or -1 if there is none or it is of another kind."""
+    j = pair[i]
+    return j if j > i and tokens[j].value == _PAIRS[tokens[i].value] else -1
+
+
+def next_index(tokens: list[Token], value: str) -> list[int]:
+    """For each index k, the first index >= k of a ``value`` punct token
+    (``len(tokens)`` if none)."""
+    n = len(tokens)
+    out = [n] * (n + 1)
+    for k in range(n - 1, -1, -1):
+        t = tokens[k]
+        out[k] = k if t.kind == "punct" and t.value == value else out[k + 1]
+    return out
+
+
 def split(tokens: list[Token], open_i: int) -> tuple[list[list[Token]], int]:
     """Comma-separated items between ``tokens[open_i]`` and its closing
     bracket, and the closing index (-1 if unbalanced, with no items)."""

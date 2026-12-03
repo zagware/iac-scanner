@@ -1,0 +1,191 @@
+{
+  "repo": "age",
+  "commit": "27282b6f4feedd127d810e21e119d1ca61fcbadb",
+  "assets": {
+    "SIGSUM.md|related-crypto-material|Ed25519": {
+      "label": "tp",
+      "note": "the release Sigsum signing public key, documented in markdown"
+    },
+    "age.go|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "agessh/agessh.go|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "agessh/agessh.go|algorithm|ChaCha20-Poly1305": {
+      "label": "tp"
+    },
+    "agessh/agessh.go|algorithm|HKDF-SHA-256": {
+      "label": "tp"
+    },
+    "agessh/agessh.go|algorithm|RSA": {
+      "label": "tp"
+    },
+    "agessh/agessh.go|algorithm|SHA-256": {
+      "label": "tp"
+    },
+    "agessh/agessh.go|algorithm|SHA-512": {
+      "label": "tp"
+    },
+    "agessh/agessh.go|algorithm|X25519": {
+      "label": "tp"
+    },
+    "agessh/agessh_test.go|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "agessh/agessh_test.go|algorithm|Ed25519": {
+      "label": "tp"
+    },
+    "agessh/agessh_test.go|algorithm|RSA-1024": {
+      "label": "tp"
+    },
+    "agessh/agessh_test.go|algorithm|RSA-2048": {
+      "label": "tp"
+    },
+    "agessh/agessh_test.go|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "agessh/agessh_test.go|related-crypto-material|RSA-3072": {
+      "label": "tp"
+    },
+    "armor/armor_test.go|algorithm|CSPRNG": {
+      "label": "tp-nonsecurity",
+      "note": "CSPRNG fills random test input; real crypto/rand use but not a security control"
+    },
+    "cmd/age/age_test.go|related-crypto-material|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "cmd/age/age_test.go|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "cmd/age/age_test.go|related-crypto-material|RSA-1024": {
+      "label": "tp"
+    },
+    "cmd/age/testdata/ed25519.txt|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "cmd/age/testdata/encrypted_keys.txt|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "cmd/age/testdata/encrypted_keys.txt|related-crypto-material|RSA-3072": {
+      "label": "tp"
+    },
+    "cmd/age/testdata/pkcs8.txt|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "cmd/age/testdata/pqc.txt|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "cmd/age/testdata/pqc.txt|related-crypto-material|RSA-3072": {
+      "label": "tp"
+    },
+    "cmd/age/testdata/rsa.txt|related-crypto-material|RSA-3072": {
+      "label": "tp"
+    },
+    "cmd/age/wordlist.go|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "go.mod|library|filippo.io/edwards25519": {
+      "label": "tp"
+    },
+    "go.mod|library|filippo.io/hpke": {
+      "label": "tp"
+    },
+    "go.mod|library|filippo.io/nistec": {
+      "label": "tp"
+    },
+    "go.mod|library|golang.org/x/crypto": {
+      "label": "tp"
+    },
+    "internal/stream/stream.go|algorithm|ChaCha20-Poly1305": {
+      "label": "tp"
+    },
+    "internal/stream/stream_test.go|algorithm|CSPRNG": {
+      "label": "tp-nonsecurity",
+      "note": "CSPRNG fills random test input; real crypto/rand use but not a security control"
+    },
+    "plugin/client.go|algorithm|CSPRNG": {
+      "label": "tp-nonsecurity",
+      "note": "grease stanza: random padding body sent to plugins to exercise parsers, not secret material"
+    },
+    "plugin/encode.go|algorithm|X25519": {
+      "label": "tp"
+    },
+    "primitives.go|algorithm|ChaCha20-Poly1305": {
+      "label": "tp"
+    },
+    "primitives.go|algorithm|HKDF-SHA-256": {
+      "label": "tp"
+    },
+    "primitives.go|algorithm|HMAC-SHA-256": {
+      "label": "tp"
+    },
+    "recipients_test.go|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "scrypt.go|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "scrypt.go|algorithm|scrypt": {
+      "label": "tp"
+    },
+    "tag/internal/tagtest/tagtest.go|algorithm|ECDH-P-256": {
+      "label": "tp"
+    },
+    "tag/tag.go|algorithm|ECDH-P-256": {
+      "label": "tp"
+    },
+    "tag/tag.go|algorithm|HKDF-SHA-256": {
+      "label": "tp"
+    },
+    "tag/tag.go|algorithm|SHA-256": {
+      "label": "tp"
+    },
+    "tag/tag_test.go|algorithm|ECDH-P-256": {
+      "label": "tp"
+    },
+    "testkit_test.go|algorithm|HKDF-SHA-256": {
+      "label": "tp"
+    },
+    "testkit_test.go|algorithm|SHA-256": {
+      "label": "tp-nonsecurity",
+      "note": "compares the decrypted payload with the CCTV test vector's SHA-256"
+    },
+    "x25519.go|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "x25519.go|algorithm|HKDF-SHA-256": {
+      "label": "tp"
+    },
+    "x25519.go|algorithm|X25519": {
+      "label": "tp"
+    }
+  },
+  "must_find": [
+    "x25519.go|algorithm|X25519",
+    "primitives.go|algorithm|ChaCha20-Poly1305",
+    "primitives.go|algorithm|HKDF-SHA-256",
+    "scrypt.go|algorithm|scrypt",
+    "agessh/agessh.go|algorithm|RSA",
+    "tag/tag.go|algorithm|ECDH-P-256",
+    "agessh/agessh_test.go|algorithm|RSA-1024",
+    "go.mod|library|golang.org/x/crypto"
+  ],
+  "known_misses": [
+    {
+      "where": "pq.go:36",
+      "what": "hybrid ML-KEM-768 + X25519 recipient (hpke.MLKEM768X25519())",
+      "why": "filippo.io/hpke is not a known library/rule set; age's post-quantum recipient type is not inventoried at all"
+    },
+    {
+      "where": "plugin/encode.go:102",
+      "what": "crypto/mlkem.EncapsulationKey768 (ML-KEM-768)",
+      "why": "no Go rule for crypto/mlkem types used in signatures (only calls are matched)"
+    },
+    {
+      "where": "tag/tag.go:98",
+      "what": "HPKE DHKEM(P-256) (hpke.DHKEM(ecdh.P256()))",
+      "why": "HPKE itself is not reported; only the ecdh.P256 curve call is"
+    }
+  ]
+}

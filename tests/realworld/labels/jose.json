@@ -1,0 +1,192 @@
+{
+  "repo": "jose",
+  "commit": "2e6cbfb3559ff5c791d6d6de794c860908c48283",
+  "assets": {
+    "docs/jwt/sign/classes/SignJWT.md|related-crypto-material|RSA-2048": {
+      "label": "tp",
+      "note": "example PKCS#8 key embedded in the generated API docs"
+    },
+    "docs/jwt/verify/functions/jwtVerify.md|related-crypto-material|RSA-2048": {
+      "label": "tp",
+      "note": "example SPKI key in docs"
+    },
+    "docs/key/import/functions/importPKCS8.md|related-crypto-material|ECDSA-P-256": {
+      "label": "tp",
+      "note": "example PKCS#8 key in docs"
+    },
+    "docs/key/import/functions/importSPKI.md|related-crypto-material|ECDSA-P-256": {
+      "label": "tp",
+      "note": "example SPKI key in docs"
+    },
+    "package-lock.json|library|jose": {
+      "label": "tp-nonsecurity",
+      "note": "the lockfile's root package is jose itself; true but not a third-party dependency"
+    },
+    "src/key/generate_secret.ts|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "src/lib/content_encryption.ts|algorithm|AES-CBC": {
+      "label": "tp"
+    },
+    "src/lib/content_encryption.ts|algorithm|AES-GCM": {
+      "label": "tp"
+    },
+    "src/lib/content_encryption.ts|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "src/lib/content_encryption.ts|algorithm|HMAC": {
+      "label": "tp",
+      "note": "HMAC key import for A*CBC-HS* (hash bound from the enc value, so no parameter)"
+    },
+    "src/lib/content_encryption.ts|algorithm|HMAC-SHA-256": {
+      "label": "tp",
+      "note": "random-key HMAC used for a timing-safe tag comparison in A*CBC-HS* decryption"
+    },
+    "src/lib/key_management.ts|algorithm|AES-KW": {
+      "label": "tp"
+    },
+    "src/lib/key_management.ts|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "src/lib/key_management.ts|algorithm|HMAC-SHA-256": {
+      "label": "tp-nonsecurity",
+      "note": "HMAC key is only a carrier for subtle.wrapKey (AES-KW wraps the raw CEK); the HMAC is never computed"
+    },
+    "src/lib/key_management.ts|algorithm|PBKDF2": {
+      "label": "tp"
+    },
+    "src/lib/key_management.ts|algorithm|RSA": {
+      "label": "tp",
+      "note": "subtle.decrypt('RSA-OAEP', ...) key unwrap; key size unknown at this point"
+    },
+    "tap/aes.ts|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "tap/aeskw.ts|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "tap/encrypt.ts|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "tap/fixtures.ts|related-crypto-material|ML-DSA-44": {
+      "label": "tp"
+    },
+    "tap/fixtures.ts|related-crypto-material|ML-DSA-65": {
+      "label": "tp"
+    },
+    "tap/fixtures.ts|related-crypto-material|ML-DSA-87": {
+      "label": "tp"
+    },
+    "tap/general.ts|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "tap/hmac.ts|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "tap/keyobject-stub.ts|algorithm|CSPRNG": {
+      "label": "tp",
+      "note": "randomBytes-backed secret-key generation in the KeyObject test stub"
+    },
+    "tap/sign.ts|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "test-d/api.ts|algorithm|HMAC-SHA-256": {
+      "label": "tp-nonsecurity",
+      "note": "tsd type-level test (never executed); generateSecret('HS256') is HMAC-SHA-256"
+    },
+    "test/jwe/compact.encrypt.test.ts|algorithm|RSA-2048": {
+      "label": "tp"
+    },
+    "test/jwe/compact.encrypt.test.ts|algorithm|X25519": {
+      "label": "tp"
+    },
+    "test/jwe/flattened.decrypt.test.ts|algorithm|AES-GCM": {
+      "label": "tp"
+    },
+    "test/jwe/flattened.decrypt.test.ts|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "test/jwe/flattened.decrypt.test.ts|algorithm|RSA": {
+      "label": "tp"
+    },
+    "test/jwe/flattened.encrypt.test.ts|algorithm|ECDH-P-256": {
+      "label": "tp"
+    },
+    "test/jwe/general.test.ts|algorithm|AES-GCM": {
+      "label": "tp"
+    },
+    "test/jwe/general.test.ts|algorithm|AES-KW": {
+      "label": "tp"
+    },
+    "test/jwe/general.test.ts|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "test/jwe/integrated_encryption.test.ts|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "test/jwe/zip.test.ts|algorithm|AES-256-GCM": {
+      "label": "tp"
+    },
+    "test/jwe/zip.test.ts|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "test/jwe/zip.test.ts|algorithm|RSA-2048": {
+      "label": "tp"
+    },
+    "test/jwk/key_input.test.ts|algorithm|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "test/jws/compact.verify.test.ts|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "test/jws/crit.test.ts|algorithm|HMAC": {
+      "label": "tp"
+    },
+    "test/jws/crit.test.ts|algorithm|HMAC-SHA-256": {
+      "label": "tp"
+    },
+    "test/jws/flattened.verify.test.ts|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "test/jws/general.test.ts|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "test/jwt/verify.test.ts|algorithm|HMAC": {
+      "label": "tp"
+    },
+    "test/jwt/verify.test.ts|algorithm|HMAC-SHA-256": {
+      "label": "tp"
+    },
+    "test/root_facades.test.ts|algorithm|AES-GCM": {
+      "label": "tp"
+    },
+    "test/root_facades.test.ts|algorithm|CSPRNG": {
+      "label": "tp"
+    }
+  },
+  "must_find": [
+    "src/lib/content_encryption.ts|algorithm|AES-GCM",
+    "src/lib/content_encryption.ts|algorithm|AES-CBC",
+    "src/lib/key_management.ts|algorithm|AES-KW",
+    "src/lib/key_management.ts|algorithm|PBKDF2",
+    "tap/fixtures.ts|related-crypto-material|ML-DSA-65",
+    "test/jwe/flattened.encrypt.test.ts|algorithm|ECDH-P-256"
+  ],
+  "known_misses": [
+    {
+      "where": "src/lib/jws_sign.ts:99",
+      "what": "crypto.subtle.sign(...) for every JWS algorithm (RSASSA-PKCS1-v1_5, RSA-PSS, ECDSA, Ed25519, ML-DSA); verify at jws_verify.ts:179",
+      "why": "the algorithm object is built in src/lib/jws_algorithms.ts:27-55 and passed as a variable; the JS detector only resolves inline literals"
+    },
+    {
+      "where": "src/lib/key_management.ts:191",
+      "what": "ECDH-ES / X25519 key agreement (subtle.deriveBits)",
+      "why": "algorithm parameter is a variable; no ECDH asset in src/"
+    },
+    {
+      "where": "src/lib/content_encryption.ts:73",
+      "what": "subtle.sign('HMAC', ...) for A*CBC-HS* tag",
+      "why": "merged into the file's HMAC asset; recorded so the SHA-256/384/512 parameter gap is visible"
+    }
+  ]
+}

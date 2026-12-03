@@ -42,6 +42,13 @@ import (
 // and digit boundaries; two adjacent words may join, so ETag is "etag"; a
 // plural "s" is ignored) is cache/etag/checksum/dedup/dedupe and none is a
 // veto word (password, secret, token, signature, auth, salt, hmac, ...).
+//
+// Credential veto: no context at all when the hash input looks like a
+// credential -- an identifier in the hash call's arguments, in the arguments
+// of h.Write/h.WriteString/io.Copy... feeding the hasher, or in the single
+// value a local name in them was bound to (followed up to maxFlowDepth
+// hops), or the enclosing top-level function's name, contains a veto word.
+// "key" alone is not one (cacheKey is the canonical non-security name).
 
 const contextNonSecurity = "non-security"
 
@@ -56,8 +63,10 @@ const maxFlowDepth = 8
 var (
 	sinkWords = map[string]bool{"cache": true, "etag": true, "checksum": true, "dedup": true, "dedupe": true}
 	vetoWords = map[string]bool{
-		"password": true, "passwd": true, "pwd": true, "secret": true, "token": true, "signature": true,
-		"sig": true, "auth": true, "salt": true, "hmac": true, "nonce": true, "credential": true,
+		"password": true, "passwd": true, "pwd": true, "passphrase": true, "pass": true, "secret": true,
+		"token": true, "credential": true, "creds": true, "cred": true, "auth": true, "session": true,
+		"private": true, "privkey": true, "apikey": true, "otp": true, "pin": true, "signature": true,
+		"sig": true, "sign": true, "signing": true, "hmac": true, "nonce": true, "salt": true,
 	}
 	containerMethods = map[string]bool{
 		"Get": true, "Set": true, "Add": true, "Delete": true, "Remove": true, "Contains": true,
@@ -111,7 +120,7 @@ func normWord(w string) string {
 		}
 	}
 	w = string(b)
-	if n := len(w); n > 1 && w[n-1] == 's' && sinkWords[w[:n-1]] {
+	if n := len(w); n > 1 && w[n-1] == 's' && (sinkWords[w[:n-1]] || vetoWords[w[:n-1]]) {
 		return w[:n-1]
 	}
 	return w
@@ -140,6 +149,57 @@ func sinkName(name string) bool {
 		}
 	}
 	return sink
+}
+
+// credentialName reports whether a name contains a veto word (a word or two
+// adjacent words joined: apiKey, privKey).
+func credentialName(name string) bool {
+	words := identWords(name)
+	for i, w := range words {
+		if vetoWords[normWord(w)] || i+1 < len(words) && vetoWords[normWord(w+words[i+1])] {
+			return true
+		}
+	}
+	return false
+}
+
+// credentialInput reports whether any identifier in e, or in the single
+// value a local name in e was bound to (each name expanded once), is
+// credential-named.
+func (g *goFile) credentialInput(e ast.Node, depth int, seen map[string]bool) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		if found {
+			return false
+		}
+		id, ok := n.(*ast.Ident)
+		if !ok {
+			return true
+		}
+		if credentialName(id.Name) {
+			found = true
+			return false
+		}
+		if depth < maxFlowDepth && g.names != nil && !seen[id.Name] {
+			seen[id.Name] = true
+			if info := g.names[id.Name]; info != nil && info.def != nil {
+				found = g.credentialInput(info.def, depth+1, seen)
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+// credentialArgs applies credentialInput to every argument of c.
+func (g *goFile) credentialArgs(c *ast.CallExpr) bool {
+	seen := map[string]bool{}
+	for _, a := range c.Args {
+		if g.credentialInput(a, 0, seen) {
+			return true
+		}
+	}
+	return false
 }
 
 func stringLit(e ast.Expr) (string, bool) {
@@ -183,8 +243,14 @@ func hasArg(c *ast.CallExpr, e ast.Expr) bool {
 
 type nameInfo struct {
 	stores int
+	def    ast.Expr // the value of its single x := v / var x = v, if any
 	uses   []*ast.Ident
 	bad    bool
+}
+
+type nameDepth struct {
+	name  string
+	depth int
 }
 
 // nonSecurity reports whether the hash call c is used only as a cache / ETag
@@ -204,6 +270,17 @@ func (g *goFile) nonSecurity(c *ast.CallExpr) bool {
 			stack = append(stack, n)
 			return true
 		})
+	}
+	if fd, ok := g.decl.(*ast.FuncDecl); ok {
+		if credentialName(fd.Name.Name) {
+			return false
+		}
+		if g.names == nil {
+			g.names = g.nameIndex()
+		}
+	}
+	if g.credentialArgs(c) {
+		return false
 	}
 	return g.flow(c, 0) == flowSink
 }
@@ -263,6 +340,9 @@ func (g *goFile) flow(e ast.Expr, depth int) int {
 				}
 			case "Write", "WriteString":
 				if _, ok := e.(*ast.Ident); ok && g.discarded(call) {
+					if g.credentialArgs(call) {
+						return flowReject
+					}
 					return flowNeutral
 				}
 			}
@@ -275,6 +355,9 @@ func (g *goFile) flow(e ast.Expr, depth int) int {
 				continue
 			}
 			if _, ok := e.(*ast.Ident); ok && hashFeeders[g.symbol(p.Fun)] && p.Args[0] == e && g.discarded(p) {
+				if g.credentialArgs(p) {
+					return flowReject
+				}
 				return flowNeutral
 			}
 			sel, ok := unparen(p.Fun).(*ast.SelectorExpr)
@@ -368,19 +451,32 @@ func (g *goFile) name(id *ast.Ident, depth int) int {
 	if info == nil || info.bad || info.stores != 1 {
 		return flowReject
 	}
-	sink := sinkName(id.Name)
+	// Every use of a name is followed once per depth: without the memo a
+	// name used k times feeding the next name (fmt.Sprintf("%x", v, v, ...))
+	// costs k^maxFlowDepth.
+	key := nameDepth{id.Name, depth}
+	if r, ok := g.memo[key]; ok {
+		return r
+	}
+	r := flowNeutral
+	if sinkName(id.Name) {
+		r = flowSink
+	}
 	for _, u := range info.uses {
-		switch g.flow(u, depth+1) {
-		case flowReject:
-			return flowReject
-		case flowSink:
-			sink = true
+		f := g.flow(u, depth+1)
+		if f == flowReject {
+			r = flowReject
+			break
+		}
+		if f == flowSink {
+			r = flowSink
 		}
 	}
-	if sink {
-		return flowSink
+	if g.memo == nil {
+		g.memo = map[nameDepth]int{}
 	}
-	return flowNeutral
+	g.memo[key] = r
+	return r
 }
 
 // nameIndex classifies every identifier of the current top-level function:
@@ -404,20 +500,26 @@ func (g *goFile) nameIndex() map[string]*nameInfo {
 				return true
 			}
 		case *ast.AssignStmt:
-			for _, l := range p.Lhs {
+			for i, l := range p.Lhs {
 				if l == ast.Expr(id) {
 					if p.Tok == token.DEFINE {
 						info.stores++
 					} else {
 						info.bad = true
 					}
+					if info.def == nil && len(p.Rhs) > 0 {
+						info.def = p.Rhs[min(i, len(p.Rhs)-1)]
+					}
 					return true
 				}
 			}
 		case *ast.ValueSpec:
-			for _, nm := range p.Names {
+			for i, nm := range p.Names {
 				if nm == id {
 					info.stores++
+					if info.def == nil && len(p.Values) > 0 {
+						info.def = p.Values[min(i, len(p.Values)-1)]
+					}
 					return true
 				}
 			}

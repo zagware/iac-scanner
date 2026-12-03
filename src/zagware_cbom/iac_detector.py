@@ -25,7 +25,7 @@ import re
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
-from .common import ASSET_TYPES, FAMILIES, MAX_FILE_BYTES, PRIMITIVES, finalize, walk
+from .common import ASSET_TYPES, FAMILIES, MAX_FILE_BYTES, PRIMITIVES, finalize, run_file, walk
 from .iac_tree import Obj, Scalar, hcl_resources, json_root, yaml_roots
 from .lex_hcl import tokenize
 
@@ -349,12 +349,19 @@ def _follow(body: Obj, keys: tuple[str, ...]) -> Iterator[tuple[Obj, object]]:
             yield parent, node
 
 
-def _innermost_line(body: Obj, keys: tuple[str, ...]) -> int:
+def _default_line(body: Obj, keys: tuple[str, ...]) -> int | None:
+    """Line of the innermost existing block on the path to an omitted
+    attribute, or None when a block on the way is not a literal object (a
+    YAML ``!If``, an ``Fn::If``/``Ref`` object, an expression): the attribute
+    may be set in there, so the default cannot be assumed."""
     obj = body
     for key in keys[:-1]:
-        nxt = next(_objs(_children(obj, key)), None)
-        if nxt is None:
+        children = _children(obj, key)
+        if not children:
             break
+        nxt = children[0]
+        if not isinstance(nxt, Obj) or any(k == "Ref" or k.startswith("Fn::") for k in nxt.fields):
+            return None
         obj = nxt
     return obj.line
 
@@ -438,7 +445,9 @@ def _apply(rule: _Rule, rtype: str, body: Obj, paths: list[tuple[str, tuple[str,
                     _emit(rule, entry, name.line, symbol, file_path, out)
     default = rule.defaults.get(rtype)
     if default is not None and not present and _when_holds(body, default.when):
-        _emit(rule, default.entry, _innermost_line(body, default.keys), default.symbol, file_path, out)
+        line = _default_line(body, default.keys)
+        if line is not None:
+            _emit(rule, default.entry, line, default.symbol, file_path, out)
 
 
 # --------------------------------------------------------------------------
@@ -490,7 +499,7 @@ def scan(root: str, is_excluded: Callable[[str], bool], stats: dict | None = Non
             counts["files_prefiltered"] += 1
             continue
         counts["files_parsed"] += 1
-        found.extend(detect_source(data.decode("utf-8", errors="replace"), rel, kind))
+        found.extend(run_file(counts, rel, lambda: detect_source(data.decode("utf-8", errors="replace"), rel, kind)))
     if stats is not None:
         stats.update(counts)
     return finalize(found)

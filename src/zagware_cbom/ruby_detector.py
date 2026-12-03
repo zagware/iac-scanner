@@ -30,7 +30,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .clike import Token
-from .common import ASSET_TYPES, FAMILIES, MAX_FILE_BYTES, PRIMITIVES, finalize, walk
+from .common import ASSET_TYPES, FAMILIES, MAX_FILE_BYTES, PRIMITIVES, finalize, run_file, walk
 from .lex_ruby import tokenize
 
 DETECTOR = "zagware:ruby"
@@ -989,7 +989,7 @@ def scan(root: str, is_excluded: Callable[[str], bool], stats: dict | None = Non
             counts["files_prefiltered"] += 1
             continue
         counts["files_parsed"] += 1
-        found.extend(detect_source(data.decode("utf-8", errors="replace"), rel))
+        found.extend(run_file(counts, rel, lambda: detect_source(data.decode("utf-8", errors="replace"), rel)))
     if stats is not None:
         stats.update(counts)
     return finalize(found)

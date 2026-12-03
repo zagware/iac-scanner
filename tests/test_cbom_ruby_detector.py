@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import textwrap
+import time
 from pathlib import Path
 
 import pytest
@@ -396,6 +397,37 @@ def test_deep_nesting_is_linear():
         + "\"#{" * depth + "\n"
     found = det.detect_source(source, "m.rb")
     assert {(d["family"], d["line"]) for d in found} == {("MD5", 1)}
+
+
+@pytest.mark.parametrize("source,line", [
+    # Each of these recounted newlines from the literal's start per element (> 60 s before).
+    ("# Digest::MD5\nx = %w[" + "a\n " * 250_000 + "]\nDigest::MD5.hexdigest(x)\n", 250_003),
+    ('x = "' + "#{a}\n" * 150_000 + '"\nDigest::MD5.hexdigest(x)\n', 150_002),
+    ("x = <<~E\n" + "#{a}\n" * 150_000 + "E\nDigest::MD5.hexdigest(x)\n", 150_003),
+    # Many openers of one heredoc each searched the rest of the file for its
+    # terminator (the unterminated ones then run to the end of the file).
+    ("Digest::MD5.hexdigest(x)\na " + "<<A " * 30_000 + "\n" + "x\n" * 30_000 + "A\n", 1),
+], ids=["word-list", "interpolations", "heredoc-interpolations", "heredoc-openers"])
+def test_long_literals_are_linear(source, line):
+    start = time.monotonic()
+    found = det.detect_source(source, "m.rb")
+    assert time.monotonic() - start < 5
+    assert [d["line"] for d in found] == [line]
+
+
+def test_line_numbers_inside_multiline_literals():
+    src = ('x = %w[a\n b\n\n c]\ny = "#{p}\n#{q}"\nz = <<~E\n  #{r}\n\n  #{s}\nE\nt\n')
+    lines = {t.value: t.line for t in tokenize(src) if t.kind in ("ident", "string")}
+    assert {k: lines[k] for k in "abcpqrst"} == {
+        "a": 1, "b": 2, "c": 4, "p": 5, "q": 6, "r": 8, "s": 10, "t": 12}
+
+
+def test_scan_survives_garbage_files(tmp_path):
+    (tmp_path / "bad.rb").write_bytes(b"require 'digest'\n\xff\xfe\x00" + b"%w[\"#{<<A " * 3000
+                                      + b"Digest::MD5.hexdigest(")
+    stats: dict = {}
+    det.scan(str(tmp_path), _never, stats)
+    assert stats["files_parsed"] == 1
 
 
 def test_excluded_paths_and_git_are_pruned(tmp_path):

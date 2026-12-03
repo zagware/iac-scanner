@@ -266,12 +266,14 @@ def _is_seq(text: str) -> bool:
     return text == "-" or text.startswith("- ")
 
 
-def _unquote(text: str) -> tuple[str | None, int]:
-    """(value, index past the closing quote) of the quoted scalar starting
-    *text*; (None, len) if it does not close."""
-    q = text[0]
+def _unquote(text: str, start: int = 0) -> tuple[str | None, int]:
+    """(value, index past the closing quote) of the quoted scalar starting at
+    ``text[start]``; (None, len) if it does not close. Indexes into *text*
+    rather than taking a slice, so a flow collection of many quoted scalars
+    stays linear."""
+    q = text[start]
     out: list[str] = []
-    k, n = 1, len(text)
+    k, n = start + 1, len(text)
     while k < n:
         c = text[k]
         if q == "'":
@@ -375,8 +377,7 @@ class _Flow:
                     self.p += 1
             return Obj(fields, line) if c == "{" else items
         if c in "'\"":
-            value, k = _unquote(t[p:])
-            self.p = p + k
+            value, self.p = _unquote(t, p)
             return Scalar(value, line)
         stops = ",]}" + (":" if key else "")
         k = p

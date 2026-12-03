@@ -1,0 +1,21 @@
+{
+ "repo": "terragoat",
+ "commit": "729f8da62c6a85ce4af5ad3d123de97776d954c4",
+ "assets": {
+  "terraform/aws/kms.tf|algorithm|AES-256-GCM": {
+   "label": "tp"
+  },
+  "terraform/azure/app_service.tf|protocol|TLS 1.1": {
+   "label": "tp"
+  },
+  "terraform/azure/key_vault.tf|algorithm|RSA-2048": {
+   "label": "tp"
+  }
+ },
+ "must_find": [
+  "terraform/azure/app_service.tf|protocol|TLS 1.1",
+  "terraform/azure/key_vault.tf|algorithm|RSA-2048",
+  "terraform/aws/kms.tf|algorithm|AES-256-GCM"
+ ],
+ "known_misses": []
+}

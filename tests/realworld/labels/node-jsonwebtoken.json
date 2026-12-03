@@ -1,0 +1,91 @@
+{
+  "repo": "node-jsonwebtoken",
+  "commit": "b924272f29192e12926b5414546f7c5bfcc9579d",
+  "assets": {
+    "test/async_sign.tests.js|algorithm|RSA-1024": {
+      "label": "tp"
+    },
+    "test/dsa-private.pem|related-crypto-material|DSA-4096": {
+      "label": "tp",
+      "note": "DSA-4096 private key; DSA is withdrawn for signing in FIPS 186-5, MEDIUM"
+    },
+    "test/dsa-public.pem|related-crypto-material|DSA-4096": {
+      "label": "tp"
+    },
+    "test/ecdsa-private.pem|related-crypto-material|ECDSA": {
+      "label": "tp",
+      "note": "EC key with explicit (unnamed) P-256 domain parameters; ECDSA without a curve is incomplete but not wrong"
+    },
+    "test/ecdsa-public-invalid.pem|related-crypto-material|ECDSA": {
+      "label": "tp",
+      "note": "explicit-parameter EC public key, mismatched on purpose"
+    },
+    "test/ecdsa-public.pem|related-crypto-material|ECDSA": {
+      "label": "tp",
+      "note": "explicit-parameter P-256 public key; curve not named in the file"
+    },
+    "test/invalid_pub.pem|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "X.509 certificate signed sha1WithRSAEncryption: HIGH is right for a SHA-1 signature"
+    },
+    "test/jwt.hs.tests.js|algorithm|RSA-2048": {
+      "label": "tp"
+    },
+    "test/jwt.malicious.tests.js|algorithm|RSA-2048": {
+      "label": "tp"
+    },
+    "test/prime256v1-private.pem|related-crypto-material|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "test/priv.pem|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "test/pub.pem|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "X.509 certificate signed sha1WithRSAEncryption"
+    },
+    "test/rsa-private.pem|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "test/rsa-pss-invalid-salt-length-private.pem|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "test/rsa-pss-private.pem|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "test/rsa-public-key.pem|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "test/rsa-public-key.tests.js|algorithm|RSA-1024": {
+      "label": "tp"
+    },
+    "test/rsa-public.pem|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "test/secp384r1-private.pem|related-crypto-material|ECDSA-P-384": {
+      "label": "tp"
+    },
+    "test/secp521r1-private.pem|related-crypto-material|ECDSA-P-521": {
+      "label": "tp"
+    }
+  },
+  "must_find": [
+    "test/async_sign.tests.js|algorithm|RSA-1024",
+    "test/rsa-public-key.tests.js|algorithm|RSA-1024",
+    "test/priv.pem|related-crypto-material|RSA-2048",
+    "test/secp521r1-private.pem|related-crypto-material|ECDSA-P-521",
+    "test/dsa-public.pem|related-crypto-material|DSA-4096"
+  ],
+  "known_misses": [
+    {
+      "where": "sign.js:12",
+      "what": "node:crypto createPrivateKey/createSecretKey wrapping the signing key; the signature itself is computed by the jws dependency (HS*/RS*/PS*/ES* per options.algorithm, default HS256)",
+      "why": "the JS detector has no rule for createPrivateKey/createSecretKey (algorithm-agnostic key import) and the algorithm string flows from caller options; verify.js:122 likewise"
+    },
+    {
+      "where": "package.json:dependencies.jws",
+      "what": "jws ^4.0.1 (the JWS signing library this package delegates to)",
+      "why": "no lockfile in the repo, so Syft resolves no packages (jws itself is in the library map since 3.9.1)"
+    }
+  ]
+}

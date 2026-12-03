@@ -1,0 +1,305 @@
+{
+  "max_fp_rate": 0.05,
+  "repos": [
+    {
+      "name": "pyjwt",
+      "url": "https://github.com/jpadilla/pyjwt",
+      "commit": "0d231bfe088fc9af9a102ad04533daa50cbb2ac5",
+      "languages": [
+        "python"
+      ],
+      "exclude": [],
+      "sbom": true,
+      "why": "JWT library: HMAC/RSA/ECDSA/EdDSA algorithms via the cryptography package"
+    },
+    {
+      "name": "paramiko",
+      "url": "https://github.com/paramiko/paramiko",
+      "commit": "0e9ccb91e0f9a68f2587233d523ad7fe46e730fe",
+      "languages": [
+        "python"
+      ],
+      "exclude": [],
+      "sbom": true,
+      "why": "SSH implementation: ciphers, MACs, KEX, host keys, plus test key files"
+    },
+    {
+      "name": "golang-jwt",
+      "url": "https://github.com/golang-jwt/jwt",
+      "commit": "3623013e3c5266613b1beff6e9819b3c303ad715",
+      "languages": [
+        "go"
+      ],
+      "exclude": [],
+      "sbom": true,
+      "why": "Go JWT: crypto/hmac, rsa, ecdsa, ed25519 and PEM test keys"
+    },
+    {
+      "name": "age",
+      "url": "https://github.com/FiloSottile/age",
+      "commit": "27282b6f4feedd127d810e21e119d1ca61fcbadb",
+      "languages": [
+        "go"
+      ],
+      "exclude": [],
+      "sbom": true,
+      "why": "File encryption: X25519, ChaCha20-Poly1305, scrypt, HKDF, ML-KEM hybrid"
+    },
+    {
+      "name": "java-jwt",
+      "url": "https://github.com/auth0/java-jwt",
+      "commit": "19425e8d849280d0fe52d20acfa76e2bd4e49698",
+      "languages": [
+        "java"
+      ],
+      "exclude": [],
+      "sbom": true,
+      "why": "Java JWT: JCA Mac/Signature, RSA/EC key files in tests"
+    },
+    {
+      "name": "jjwt",
+      "url": "https://github.com/jwtk/jjwt",
+      "commit": "fb71496164c71442d08adec4571d9616ed5e1b8d",
+      "languages": [
+        "java",
+        "groovy"
+      ],
+      "exclude": [],
+      "sbom": true,
+      "why": "Java JWT/JWE: full JCA surface (AES-GCM/KW, PBES2, RSA-OAEP, ECDH-ES, EdDSA)"
+    },
+    {
+      "name": "node-jsonwebtoken",
+      "url": "https://github.com/auth0/node-jsonwebtoken",
+      "commit": "b924272f29192e12926b5414546f7c5bfcc9579d",
+      "languages": [
+        "javascript"
+      ],
+      "exclude": [],
+      "sbom": true,
+      "why": "Node JWT: node:crypto sign/verify and PEM test keys"
+    },
+    {
+      "name": "jose",
+      "url": "https://github.com/panva/jose",
+      "commit": "2e6cbfb3559ff5c791d6d6de794c860908c48283",
+      "languages": [
+        "typescript"
+      ],
+      "exclude": [],
+      "sbom": true,
+      "why": "TypeScript JOSE on WebCrypto: every JWA algorithm"
+    },
+    {
+      "name": "badssl",
+      "url": "https://github.com/chromium/badssl.com",
+      "commit": "bfc80f7c2bf0873e2fdc9ba79f38a5afd93570fb",
+      "languages": [
+        "certificates",
+        "keys"
+      ],
+      "exclude": [],
+      "sbom": true,
+      "why": "Deliberately weak/odd certificates and keys (SHA-1, RSA-512/1024, DH params)"
+    },
+    {
+      "name": "markupsafe",
+      "url": "https://github.com/pallets/markupsafe",
+      "commit": "4e111271b1494995708a9e878a10829b5e10c7ba",
+      "languages": [
+        "python",
+        "c"
+      ],
+      "exclude": [],
+      "sbom": true,
+      "why": "Negative control: HTML escaping, no cryptography"
+    },
+    {
+      "name": "chalk",
+      "url": "https://github.com/chalk/chalk",
+      "commit": "72110019e147683f60e13fa0ff5c14a0c27cd9fe",
+      "languages": [
+        "javascript"
+      ],
+      "exclude": [],
+      "sbom": true,
+      "why": "Negative control: terminal colours, no cryptography"
+    },
+    {
+      "name": "cobra",
+      "url": "https://github.com/spf13/cobra",
+      "commit": "adbc8813901bba65827259daa8e22ff94ec1f30e",
+      "languages": [
+        "go"
+      ],
+      "exclude": [],
+      "sbom": true,
+      "why": "Negative control: CLI framework, no cryptography"
+    },
+    {
+      "name": "jwt-dotnet",
+      "url": "https://github.com/jwt-dotnet/jwt",
+      "commit": "25df621b950220035996ffb5fccf3a3d30828ee4",
+      "languages": [
+        "csharp"
+      ],
+      "exclude": [],
+      "sbom": false,
+      "why": "C# JWT library: HMAC/RSA/ECDSA signing via System.Security.Cryptography"
+    },
+    {
+      "name": "jellyfin",
+      "url": "https://github.com/jellyfin/jellyfin",
+      "commit": "9514e36f7eb67aa0b357d1da3d802ea2808f985a",
+      "languages": [
+        "csharp"
+      ],
+      "exclude": [],
+      "sbom": true,
+      "why": "C# media server app: hashing, TLS, password hashing (PBKDF2) via System.Security.Cryptography; NuGet SBOM"
+    },
+    {
+      "name": "rustls",
+      "url": "https://github.com/rustls/rustls",
+      "commit": "e402b934746406034b8de094a7f48c12a4ed320e",
+      "languages": [
+        "rust"
+      ],
+      "exclude": [],
+      "sbom": true,
+      "why": "Rust TLS library: cipher suites, signature schemes, key exchange; Cargo.lock SBOM"
+    },
+    {
+      "name": "jsonwebtoken",
+      "url": "https://github.com/Keats/jsonwebtoken",
+      "commit": "3b6f68fcd21311143bbeb83e78e3a6001cc15ae5",
+      "languages": [
+        "rust"
+      ],
+      "exclude": [],
+      "sbom": false,
+      "why": "Rust JWT crate on ring/RustCrypto"
+    },
+    {
+      "name": "haproxy",
+      "url": "https://github.com/haproxy/haproxy",
+      "commit": "4a3984894dc564d4b673b4a840d22b3781d9bb88",
+      "languages": [
+        "c"
+      ],
+      "exclude": [],
+      "sbom": false,
+      "why": "C load balancer: OpenSSL TLS, ciphers, hashes"
+    },
+    {
+      "name": "minisign",
+      "url": "https://github.com/jedisct1/minisign",
+      "commit": "b6de4fe31b4c519887cef8b080eb1816b18795ae",
+      "languages": [
+        "c"
+      ],
+      "exclude": [],
+      "sbom": false,
+      "why": "Small C signing tool on libsodium (Ed25519, BLAKE2b, scrypt)"
+    },
+    {
+      "name": "wordpress",
+      "url": "https://github.com/WordPress/WordPress",
+      "commit": "2ec8fbd8fcb42185b0012e3be0e03a7a07a55471",
+      "languages": [
+        "php"
+      ],
+      "exclude": [],
+      "sbom": true,
+      "why": "PHP CMS: md5 cache keys noise, phpass/sodium compat; npm theme SBOMs"
+    },
+    {
+      "name": "php-jwt",
+      "url": "https://github.com/firebase/php-jwt",
+      "commit": "99efeb17d6def8c0295777f2d45b07ff4fdb4e40",
+      "languages": [
+        "php"
+      ],
+      "exclude": [],
+      "sbom": false,
+      "why": "PHP JWT library: hash_hmac, openssl_sign, sodium"
+    },
+    {
+      "name": "ruby-jwt",
+      "url": "https://github.com/jwt/ruby-jwt",
+      "commit": "2651e5f9ba39c6d84c8363fb281e4f803d465f66",
+      "languages": [
+        "ruby"
+      ],
+      "exclude": [],
+      "sbom": false,
+      "why": "Ruby JWT library on OpenSSL"
+    },
+    {
+      "name": "lobsters",
+      "url": "https://github.com/lobsters/lobsters",
+      "commit": "53ba0a8d1453dff8b254dc25249b63780dc3dd4d",
+      "languages": [
+        "ruby"
+      ],
+      "exclude": [],
+      "sbom": true,
+      "why": "Rails app: bcrypt passwords, tokens, digests; Gemfile.lock SBOM"
+    },
+    {
+      "name": "aws-cfn-templates",
+      "url": "https://github.com/aws-cloudformation/aws-cloudformation-templates",
+      "commit": "a0f43bc6d20813052892546f445037cf84c75b54",
+      "languages": [
+        "cloudformation"
+      ],
+      "exclude": [],
+      "sbom": false,
+      "why": "CloudFormation samples: KMS keys, ELB/CloudFront TLS policies"
+    },
+    {
+      "name": "azure-terraform",
+      "url": "https://github.com/Azure/terraform",
+      "commit": "cbd9676cb077290eda88c354f8d1fdcbf53e6c50",
+      "languages": [
+        "terraform"
+      ],
+      "exclude": [],
+      "sbom": false,
+      "why": "Azure Terraform quickstarts: azurerm min TLS versions, Key Vault keys"
+    },
+    {
+      "name": "terragoat",
+      "url": "https://github.com/bridgecrewio/terragoat",
+      "commit": "729f8da62c6a85ce4af5ad3d123de97776d954c4",
+      "languages": [
+        "terraform"
+      ],
+      "exclude": [],
+      "sbom": false,
+      "why": "Deliberately misconfigured AWS/Azure/GCP Terraform: weak TLS settings"
+    },
+    {
+      "name": "azure-quickstart-templates",
+      "url": "https://github.com/Azure/azure-quickstart-templates",
+      "commit": "270af5de9b6996f2f8e9d3a906dc261d40b637d2",
+      "languages": [
+        "arm"
+      ],
+      "exclude": [],
+      "sbom": false,
+      "why": "ARM quickstarts: Key Vault key types, SQL/Cosmos min TLS, App Gateway SSL policies"
+    },
+    {
+      "name": "pterodactyl",
+      "url": "https://github.com/pterodactyl/panel",
+      "commit": "8fd1225e316c52b2b98a8706e3c35b5ecae01925",
+      "languages": [
+        "php"
+      ],
+      "exclude": [],
+      "sbom": true,
+      "why": "Laravel app: encrypter, hashing, API tokens, 2FA; composer.lock SBOM with JWT/crypto packages"
+    }
+  ]
+}

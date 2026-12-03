@@ -1,0 +1,909 @@
+{
+  "repo": "rustls",
+  "commit": "e402b934746406034b8de094a7f48c12a4ed320e",
+  "assets": {
+    "Cargo.lock|library|aws-lc-rs": {
+      "label": "tp",
+      "note": "cargo dependency present in the lockfile"
+    },
+    "Cargo.lock|library|chacha20 (RustCrypto)": {
+      "label": "tp"
+    },
+    "Cargo.lock|library|openssl (Rust bindings)": {
+      "label": "tp",
+      "note": "cargo dependency present in the lockfile"
+    },
+    "Cargo.lock|library|openssl-sys (OpenSSL FFI)": {
+      "label": "tp"
+    },
+    "Cargo.lock|library|ring": {
+      "label": "tp",
+      "note": "cargo dependency present in the lockfile"
+    },
+    "Cargo.lock|library|rustls": {
+      "label": "tp",
+      "note": "cargo dependency present in the lockfile"
+    },
+    "bogo/keys/cert.pem|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "bogo/keys/ecdsa_p256_cert.pem|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "bogo/keys/ecdsa_p256_key.pem|related-crypto-material|ECDSA-P-256": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "bogo/keys/ecdsa_p384_cert.pem|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "bogo/keys/ecdsa_p384_key.pem|related-crypto-material|ECDSA-P-384": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "bogo/keys/key.pem|related-crypto-material|RSA-2048": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "bogo/keys/rsa_1024_cert.pem|certificate|RSA-1024": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "bogo/keys/rsa_1024_key.pem|related-crypto-material|RSA-1024": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "bogo/keys/rsa_chain_cert.pem|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "bogo/keys/rsa_chain_key.pem|related-crypto-material|RSA-2048": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "rustls-aws-lc-rs/src/hash.rs|algorithm|SHA-256": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/hash.rs|algorithm|SHA-384": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/hmac.rs|algorithm|HMAC-SHA-256": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/hmac.rs|algorithm|HMAC-SHA-384": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/hmac.rs|algorithm|HMAC-SHA-512": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/hpke/mod.rs|algorithm|AES-128-GCM": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/hpke/mod.rs|algorithm|AES-256-GCM": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/hpke/mod.rs|algorithm|ChaCha20-Poly1305-256": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/hpke/mod.rs|algorithm|ECDH-P-256": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/hpke/mod.rs|algorithm|ECDH-P-384": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/hpke/mod.rs|algorithm|X25519": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/kx.rs|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/kx.rs|algorithm|ECDH-P-256": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/kx.rs|algorithm|ECDH-P-384": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/kx.rs|algorithm|X25519": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/lib.rs|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/sign.rs|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/sign.rs|algorithm|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/sign.rs|algorithm|ECDSA-P-384": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/sign.rs|algorithm|Ed25519": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/sign.rs|algorithm|RSA": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/sign.rs|algorithm|SHA-256": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/sign.rs|algorithm|SHA-384": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/sign.rs|algorithm|SHA-512": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/ticketer.rs|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/ticketer.rs|algorithm|HMAC-SHA-256": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/tls12.rs|algorithm|AES-128-GCM": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/tls12.rs|algorithm|AES-256-GCM": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/tls12.rs|algorithm|ChaCha20-Poly1305-256": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/tls13.rs|algorithm|AES-128-GCM": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/tls13.rs|algorithm|AES-256-GCM": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/tls13.rs|algorithm|ChaCha20-Poly1305-256": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/tls13.rs|algorithm|HKDF-SHA-256": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/tls13.rs|algorithm|HKDF-SHA-384": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/tls13.rs|algorithm|HMAC-SHA-256": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/tls13.rs|algorithm|HMAC-SHA-384": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/verify.rs|algorithm|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/verify.rs|algorithm|ECDSA-P-384": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/verify.rs|algorithm|Ed25519": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/verify.rs|algorithm|RSA-2048": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/verify.rs|algorithm|RSA-3072": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/verify.rs|algorithm|SHA-256": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/verify.rs|algorithm|SHA-384": {
+      "label": "tp"
+    },
+    "rustls-aws-lc-rs/src/verify.rs|algorithm|SHA-512": {
+      "label": "tp"
+    },
+    "rustls-ring/src/hash.rs|algorithm|SHA-256": {
+      "label": "tp"
+    },
+    "rustls-ring/src/hash.rs|algorithm|SHA-384": {
+      "label": "tp"
+    },
+    "rustls-ring/src/hmac.rs|algorithm|HMAC-SHA-256": {
+      "label": "tp"
+    },
+    "rustls-ring/src/hmac.rs|algorithm|HMAC-SHA-384": {
+      "label": "tp"
+    },
+    "rustls-ring/src/hmac.rs|algorithm|HMAC-SHA-512": {
+      "label": "tp"
+    },
+    "rustls-ring/src/kx.rs|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "rustls-ring/src/kx.rs|algorithm|ECDH-P-256": {
+      "label": "tp"
+    },
+    "rustls-ring/src/kx.rs|algorithm|ECDH-P-384": {
+      "label": "tp"
+    },
+    "rustls-ring/src/kx.rs|algorithm|X25519": {
+      "label": "tp"
+    },
+    "rustls-ring/src/lib.rs|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "rustls-ring/src/sign.rs|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "rustls-ring/src/sign.rs|algorithm|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "rustls-ring/src/sign.rs|algorithm|ECDSA-P-384": {
+      "label": "tp"
+    },
+    "rustls-ring/src/sign.rs|algorithm|Ed25519": {
+      "label": "tp"
+    },
+    "rustls-ring/src/sign.rs|algorithm|RSA": {
+      "label": "tp"
+    },
+    "rustls-ring/src/sign.rs|algorithm|SHA-256": {
+      "label": "tp"
+    },
+    "rustls-ring/src/sign.rs|algorithm|SHA-384": {
+      "label": "tp"
+    },
+    "rustls-ring/src/sign.rs|algorithm|SHA-512": {
+      "label": "tp"
+    },
+    "rustls-ring/src/ticketer.rs|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "rustls-ring/src/ticketer.rs|algorithm|ChaCha20-Poly1305-256": {
+      "label": "tp"
+    },
+    "rustls-ring/src/tls12.rs|algorithm|AES-128-GCM": {
+      "label": "tp"
+    },
+    "rustls-ring/src/tls12.rs|algorithm|AES-256-GCM": {
+      "label": "tp"
+    },
+    "rustls-ring/src/tls12.rs|algorithm|ChaCha20-Poly1305-256": {
+      "label": "tp"
+    },
+    "rustls-ring/src/tls13.rs|algorithm|AES-128-GCM": {
+      "label": "tp"
+    },
+    "rustls-ring/src/tls13.rs|algorithm|AES-256-GCM": {
+      "label": "tp"
+    },
+    "rustls-ring/src/tls13.rs|algorithm|ChaCha20-Poly1305-256": {
+      "label": "tp"
+    },
+    "rustls-ring/src/tls13.rs|algorithm|HKDF-SHA-256": {
+      "label": "tp"
+    },
+    "rustls-ring/src/tls13.rs|algorithm|HKDF-SHA-384": {
+      "label": "tp"
+    },
+    "rustls-ring/src/verify.rs|algorithm|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "rustls-ring/src/verify.rs|algorithm|ECDSA-P-384": {
+      "label": "tp"
+    },
+    "rustls-ring/src/verify.rs|algorithm|Ed25519": {
+      "label": "tp"
+    },
+    "rustls-ring/src/verify.rs|algorithm|RSA-2048": {
+      "label": "tp"
+    },
+    "rustls-ring/src/verify.rs|algorithm|RSA-3072": {
+      "label": "tp"
+    },
+    "rustls-ring/src/verify.rs|algorithm|SHA-256": {
+      "label": "tp"
+    },
+    "rustls-ring/src/verify.rs|algorithm|SHA-384": {
+      "label": "tp"
+    },
+    "rustls-ring/src/verify.rs|algorithm|SHA-512": {
+      "label": "tp"
+    },
+    "rustls-test/benches/data/cert-arstechnica.0.der|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-arstechnica.1.der|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-arstechnica.2.der|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-duckduckgo.0.der|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-duckduckgo.1.der|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-duckduckgo.2.der|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-github.0.der|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-github.1.der|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-github.2.der|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-google.0.der|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-google.1.der|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-google.2.der|certificate|RSA-4096": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-hn.0.der|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-hn.1.der|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-reddit.0.der|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-reddit.1.der|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-rustlang.0.der|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-rustlang.1.der|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-servo.0.der|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-servo.1.der|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-servo.2.der|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-stackoverflow.0.der|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-stackoverflow.1.der|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-twitter.0.der|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-twitter.1.der|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-wapo.0.der|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-wapo.1.der|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-wapo.2.der|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-wikipedia.0.der|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "rustls-test/benches/data/cert-wikipedia.1.der|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p256/ca.cert|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p256/ca.der|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p256/ca.key|related-crypto-material|ECDSA-P-256": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/ecdsa-p256/client.cert|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p256/client.chain|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p256/client.der|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p256/client.fullchain|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p256/client.key|related-crypto-material|ECDSA-P-256": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/ecdsa-p256/client.spki.pem|related-crypto-material|ECDSA-P-256": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/ecdsa-p256/end.cert|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p256/end.chain|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p256/end.der|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p256/end.fullchain|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p256/end.key|related-crypto-material|ECDSA-P-256": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/ecdsa-p256/end.spki.pem|related-crypto-material|ECDSA-P-256": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/ecdsa-p256/inter.cert|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p256/inter.der|certificate|ECDSA-P-256": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p256/inter.key|related-crypto-material|ECDSA-P-256": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/ecdsa-p384/ca.cert|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p384/ca.der|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p384/ca.key|related-crypto-material|ECDSA-P-384": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/ecdsa-p384/client.cert|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p384/client.chain|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p384/client.der|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p384/client.fullchain|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p384/client.key|related-crypto-material|ECDSA-P-384": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/ecdsa-p384/client.spki.pem|related-crypto-material|ECDSA-P-384": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/ecdsa-p384/end.cert|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p384/end.chain|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p384/end.der|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p384/end.fullchain|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p384/end.key|related-crypto-material|ECDSA-P-384": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/ecdsa-p384/end.spki.pem|related-crypto-material|ECDSA-P-384": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/ecdsa-p384/inter.cert|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p384/inter.der|certificate|ECDSA-P-384": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p384/inter.key|related-crypto-material|ECDSA-P-384": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/ecdsa-p521/ca.cert|certificate|ECDSA-P-521": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p521/ca.der|certificate|ECDSA-P-521": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p521/ca.key|related-crypto-material|ECDSA-P-521": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/ecdsa-p521/client.cert|certificate|ECDSA-P-521": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p521/client.chain|certificate|ECDSA-P-521": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p521/client.der|certificate|ECDSA-P-521": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p521/client.fullchain|certificate|ECDSA-P-521": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p521/client.key|related-crypto-material|ECDSA-P-521": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/ecdsa-p521/client.spki.pem|related-crypto-material|ECDSA-P-521": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/ecdsa-p521/end.cert|certificate|ECDSA-P-521": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p521/end.chain|certificate|ECDSA-P-521": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p521/end.der|certificate|ECDSA-P-521": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p521/end.fullchain|certificate|ECDSA-P-521": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p521/end.key|related-crypto-material|ECDSA-P-521": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/ecdsa-p521/end.spki.pem|related-crypto-material|ECDSA-P-521": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/ecdsa-p521/inter.cert|certificate|ECDSA-P-521": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p521/inter.der|certificate|ECDSA-P-521": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/ecdsa-p521/inter.key|related-crypto-material|ECDSA-P-521": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/eddsa/ca.key|related-crypto-material|Ed25519": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/eddsa/client.key|related-crypto-material|Ed25519": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/eddsa/client.spki.pem|related-crypto-material|Ed25519": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/eddsa/end.key|related-crypto-material|Ed25519": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/eddsa/end.spki.pem|related-crypto-material|Ed25519": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/eddsa/inter.key|related-crypto-material|Ed25519": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/rsa-2048/ca.cert|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-2048/ca.der|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-2048/ca.key|related-crypto-material|RSA-2048": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/rsa-2048/client.cert|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-2048/client.chain|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-2048/client.der|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-2048/client.fullchain|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-2048/client.key|related-crypto-material|RSA-2048": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/rsa-2048/client.spki.pem|related-crypto-material|RSA-2048": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/rsa-2048/end.cert|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-2048/end.chain|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-2048/end.der|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-2048/end.fullchain|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-2048/end.key|related-crypto-material|RSA-2048": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/rsa-2048/end.spki.pem|related-crypto-material|RSA-2048": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/rsa-2048/inter.cert|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-2048/inter.der|certificate|RSA-2048": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-2048/inter.key|related-crypto-material|RSA-2048": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/rsa-3072/ca.cert|certificate|RSA-3072": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-3072/ca.der|certificate|RSA-3072": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-3072/ca.key|related-crypto-material|RSA-3072": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/rsa-3072/client.cert|certificate|RSA-3072": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-3072/client.chain|certificate|RSA-3072": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-3072/client.der|certificate|RSA-3072": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-3072/client.fullchain|certificate|RSA-3072": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-3072/client.key|related-crypto-material|RSA-3072": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/rsa-3072/client.spki.pem|related-crypto-material|RSA-3072": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/rsa-3072/end.cert|certificate|RSA-3072": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-3072/end.chain|certificate|RSA-3072": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-3072/end.der|certificate|RSA-3072": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-3072/end.fullchain|certificate|RSA-3072": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-3072/end.key|related-crypto-material|RSA-3072": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/rsa-3072/end.spki.pem|related-crypto-material|RSA-3072": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/rsa-3072/inter.cert|certificate|RSA-3072": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-3072/inter.der|certificate|RSA-3072": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-3072/inter.key|related-crypto-material|RSA-3072": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/rsa-4096/ca.cert|certificate|RSA-4096": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-4096/ca.der|certificate|RSA-4096": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-4096/ca.key|related-crypto-material|RSA-4096": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/rsa-4096/client.cert|certificate|RSA-4096": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-4096/client.chain|certificate|RSA-4096": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-4096/client.der|certificate|RSA-4096": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-4096/client.fullchain|certificate|RSA-4096": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-4096/client.key|related-crypto-material|RSA-4096": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/rsa-4096/client.spki.pem|related-crypto-material|RSA-4096": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/rsa-4096/end.cert|certificate|RSA-4096": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-4096/end.chain|certificate|RSA-4096": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-4096/end.der|certificate|RSA-4096": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-4096/end.fullchain|certificate|RSA-4096": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-4096/end.key|related-crypto-material|RSA-4096": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/rsa-4096/end.spki.pem|related-crypto-material|RSA-4096": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    },
+    "test-ca/rsa-4096/inter.cert|certificate|RSA-4096": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-4096/inter.der|certificate|RSA-4096": {
+      "label": "tp",
+      "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+    },
+    "test-ca/rsa-4096/inter.key|related-crypto-material|RSA-4096": {
+      "label": "tp",
+      "note": "key parameters verified with openssl pkey / ssh blob parsing"
+    }
+  },
+  "must_find": [
+    "rustls-ring/src/tls13.rs|algorithm|AES-256-GCM",
+    "rustls-ring/src/kx.rs|algorithm|X25519",
+    "rustls-aws-lc-rs/src/verify.rs|algorithm|RSA-3072",
+    "rustls-ring/src/ticketer.rs|algorithm|ChaCha20-Poly1305-256",
+    "Cargo.lock|library|ring",
+    "Cargo.lock|library|aws-lc-rs"
+  ],
+  "known_misses": [
+    {
+      "where": "rustls-aws-lc-rs/src/kx.rs:72",
+      "what": "ML-KEM-768 (aws_lc_rs::kem::ML_KEM_768), plus ML-KEM-1024 at kx.rs:80 and the X25519MLKEM768 / SECP256R1MLKEM768 hybrid groups at kx.rs:41",
+      "why": "no rule for aws_lc_rs::kem; the rust rules only know the ml_kem crate and rustls::kx_group paths"
+    },
+    {
+      "where": "rustls/src/versions.rs:41",
+      "what": "TLS 1.2 / TLS 1.3 protocol versions (TLS12, TLS13, TLS12_VERSION, TLS13_VERSION)",
+      "why": "ZCB-RS-0009 matches rustls::version::TLS12/TLS13 only at use sites outside the crate; the definitions and *_VERSION statics are not matched"
+    },
+    {
+      "where": "examples/src/bin/limited-client.rs:70",
+      "what": "TLS13_CHACHA20_POLY1305_SHA256 cipher suite and X25519 kx group selected via `use rustls_aws_lc_rs as provider; provider::cipher_suite::...` (also rustls-test/tests/api/crypto.rs:199-206)",
+      "why": "ZCB-RS-0010/0011 are keyed on rustls::cipher_suite / rustls::kx_group; since the providers moved to the rustls-ring / rustls-aws-lc-rs crates those paths no longer match"
+    }
+  ]
+}

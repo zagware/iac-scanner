@@ -27,7 +27,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .clike import Token, literal
-from .common import ASSET_TYPES, FAMILIES, MAX_FILE_BYTES, PRIMITIVES, finalize, walk
+from .common import ASSET_TYPES, FAMILIES, MAX_FILE_BYTES, PRIMITIVES, finalize, run_file, walk
 from .lex_rust import tokenize
 
 __all__ = ["DETECTOR", "MAX_FILE_BYTES", "RULES_VERSION", "detect_source", "scan"]
@@ -273,6 +273,8 @@ class _Source:
         self.consumed: set[int] = set()
         self.out: list[dict] = []
         self.soft: set[int] = set()
+        # methods -> names of bindings passed whole (``&x``, ``x``) to those calls.
+        self._passed: dict[frozenset[str], set[str]] = {}
 
     def tok(self, k: int) -> Token | None:
         return self.t[k] if 0 <= k < self.n else None
@@ -647,11 +649,15 @@ class _Source:
                 if not (id(d) in self.soft and (d["asset_type"], d["family"], d["mode"]) in strong)]
 
     def within(self, i: int, methods: frozenset[str]) -> bool:
+        """Whether the path at *i* is an argument of a call to one of
+        *methods*, directly or as part of a ``const``/``static``/``let``
+        binding whose name is passed to such a call."""
         t = self.t
-        o = self.parent[i]
+        top, o = i, self.parent[i]
         for _ in range(_MAX_DEPTH):
             if o < 0 or t[o].value == "{":
-                return False
+                name = self._binding_name(top)
+                return name is not None and name in self._passed_names(methods)
             if t[o].value == "(":
                 prev = self.tok(o - 1)
                 if prev is not None and prev.kind == "ident":
@@ -659,8 +665,74 @@ class _Source:
                         return True
                     if prev.value not in _PASS_THROUGH_CALLS:
                         return False
-            o = self.parent[o]
+            top, o = o, self.parent[o]
         return False
+
+    def _binding_name(self, top: int) -> str | None:
+        """The name a ``const``/``static``/``let`` binds when the expression
+        starting at *top* is its whole initializer (``= &[…]``, ``= vec![…]``)."""
+        k = top - 1
+        while _is(self.tok(k), "&") or self._ident(k, "mut"):
+            k -= 1
+        if _is(self.tok(k), "!") and self._ident(k - 1, "vec"):
+            k -= 2
+        if not _is(self.tok(k), "="):
+            return None
+        # Back over an optional type annotation to the binding keyword.
+        depth = 0
+        for q in range(k - 1, max(-1, k - 64), -1):
+            tok = self.t[q]
+            if tok.kind == "punct":
+                if tok.value in ")]}>":
+                    depth += 1
+                elif tok.value in "([{<":
+                    depth -= 1
+                    if depth < 0:
+                        return None
+                elif tok.value == ";" and depth == 0:
+                    return None
+                continue
+            if depth == 0 and tok.kind == "ident" and tok.value in ("const", "static", "let"):
+                j = q + 1
+                while self._ident(j, "mut") or self._ident(j, "ref"):
+                    j += 1
+                name = self.tok(j)
+                return name.value if name is not None and name.kind == "ident" else None
+        return None
+
+    def _passed_names(self, methods: frozenset[str]) -> set[str]:
+        """Names passed as a whole argument (``x``, ``&x``) to a call of one of
+        *methods*. One pass over the tokens whose parent is such a call's ``(``."""
+        cached = self._passed.get(methods)
+        if cached is not None:
+            return cached
+        t, parent, names = self.t, self.parent, set()
+        args: dict[int, list[Token]] = {}
+        for k in range(1, self.n):
+            prev = t[k - 1]
+            if _is(t[k], "(") and prev.kind == "ident" and prev.value in methods:
+                args[k] = []
+        if args:
+            for q in range(self.n):
+                arg = args.get(parent[q])
+                if arg is None:
+                    continue
+                tok = t[q]
+                if tok.kind == "punct" and tok.value in ",)]}":
+                    # The call's own closer (and its commas) have the call's ( as parent.
+                    while arg and (_is(arg[0], "&") or self._is_mut(arg[0])):
+                        arg.pop(0)
+                    if len(arg) == 1 and arg[0].kind == "ident":
+                        names.add(arg[0].value)
+                    arg.clear()
+                else:
+                    arg.append(tok)
+        self._passed[methods] = names
+        return names
+
+    @staticmethod
+    def _is_mut(tok: Token) -> bool:
+        return tok.kind == "ident" and tok.value == "mut"
 
     def apply(self, sym: _Symbol, p: _Path, last: int) -> None:
         entry = sym.entry
@@ -745,7 +817,7 @@ def scan(root: str, is_excluded: Callable[[str], bool], stats: dict | None = Non
             counts["files_prefiltered"] += 1
             continue
         counts["files_parsed"] += 1
-        found.extend(detect_source(data.decode("utf-8", errors="replace"), rel))
+        found.extend(run_file(counts, rel, lambda: detect_source(data.decode("utf-8", errors="replace"), rel)))
     if stats is not None:
         stats.update(counts)
     return finalize(found)

@@ -1,0 +1,33 @@
+{
+ "repo": "minisign",
+ "commit": "b6de4fe31b4c519887cef8b080eb1816b18795ae",
+ "assets": {
+  "README.md|related-crypto-material|ECDSA-P-256": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "cosign.pub|related-crypto-material|ECDSA-P-256": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "src/minisign.c|algorithm|BLAKE2": {
+   "label": "tp"
+  },
+  "src/minisign.c|algorithm|CSPRNG": {
+   "label": "tp"
+  },
+  "src/minisign.c|algorithm|Ed25519": {
+   "label": "tp"
+  },
+  "src/minisign.c|algorithm|scrypt": {
+   "label": "tp"
+  }
+ },
+ "must_find": [
+  "src/minisign.c|algorithm|Ed25519",
+  "src/minisign.c|algorithm|scrypt",
+  "src/minisign.c|algorithm|BLAKE2",
+  "src/minisign.c|algorithm|CSPRNG"
+ ],
+ "known_misses": []
+}

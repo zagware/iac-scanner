@@ -16,6 +16,7 @@ This directory goes deeper than the [main README's CBOM section](../../README.md
 | [language-support.md](language-support.md) | Per language and file type: what is detected, how names are resolved, which values are read, assumed defaults, and known gaps |
 | [classification.md](classification.md) | How every asset is classified (classical and quantum), severities, and asset naming |
 | [rules.md](rules.md) | The full rule catalogue, generated from the rules files |
+| [validation.md](validation.md) | Accuracy on 27 real repositories: precision, noise, the remaining false positives and known misses |
 | [../specs/cbom.md](../specs/cbom.md) | The design spec: phases, decisions and their reasons |
 
 ## Coverage at a glance
@@ -126,16 +127,21 @@ where `extra` is `spki_sha256:not_after` for certificates, plus the mode and the
 The PR comment gets a **🔐 Zagware CBOM** section with a base / PR / new count table (broken,
 deprecated, quantum-vulnerable, quantum-weakened, quantum-resistant) and a table of the new
 findings (severity, asset, type, file, line, status). Each finding's suppression id is in the
-"📋 Suppress findings" block.
+"📋 Suppress findings" block. When the PR adds files the detectors could not inspect (see
+[Failure handling](#failure-handling)), the section lists them with the reason, so a reviewer
+knows the inventory has a gap there.
 
 | Artifact | Contents |
 |---|---|
 | `cbom-base.cdx.json`, `cbom-head.cdx.json` | CycloneDX 1.6 CBOM of each branch: every asset, risky or not, with `cryptoProperties` (algorithm primitive, parameter set, curve, mode, protocol version, certificate details) |
 | `cbom-new.json` | The net-new findings, with `similarity_id` |
-| `summary.json` | Adds `cbom_assets_head` and `cbom_quantum_vulnerable_head` when CBOM ran |
+| `cbom-not-inspected.json` | Files the detectors could not inspect, as `base`, `head` and `new` lists of `{file_path, reason, detector}` |
+| `summary.json` | Adds `cbom_base_findings`, `cbom_head_findings`, `cbom_new_findings`, `cbom_assets_head`, `cbom_quantum_vulnerable_head`, `cbom_not_inspected_head` and `cbom_not_inspected_new` when CBOM ran |
 
-In local mode the result gains `engines.cbom`, `counts.cbom` and `findings.cbom`, and
-`ZAGWARE_LOCAL_OUTPUT` gains `cbom.json` and `cbom.cdx.json`.
+In local mode the result gains `engines.cbom`, `counts.cbom`, `findings.cbom` and
+`not_inspected.cbom`, and `ZAGWARE_LOCAL_OUTPUT` gains `cbom.json` and `cbom.cdx.json`. An
+invalid `ZAGWARE_CBOM_FAIL_ON` or `ZAGWARE_CBOM_POLICY` is reported as `engines.cbom: "error: …"`
+in local mode, and stops a CI run.
 
 **Gating.** CBOM findings never count toward `ZAGWARE_FAIL_ON_NEW` while CBOM is in beta.
 `ZAGWARE_CBOM_FAIL_ON` is CBOM's own gate:
@@ -146,8 +152,9 @@ In local mode the result gains `engines.cbom`, `counts.cbom` and `findings.cbom`
 | `broken` | any classically broken asset (HIGH) |
 | `vulnerable` | any broken asset, or any quantum-vulnerable one |
 
-`ZAGWARE_MIN_SEVERITY` applies to CBOM findings as it does to IaC findings. The full settings list
-is in the [main README](../../README.md#configuration).
+`ZAGWARE_MIN_SEVERITY` applies to CBOM findings as it does to IaC findings: a finding below it is
+neither shown nor gated. The full settings list is in the
+[main README](../../README.md#configuration).
 
 ## Suppressions
 
@@ -163,10 +170,21 @@ fails the run like any other engine failure:
 
 - theia or `zagware-cryptoscan-go` exits non-zero, times out (`ZAGWARE_CBOM_TIMEOUT`, default 300 s
   per run per branch), is missing, or writes output that is not the expected JSON;
+- an in-process detector runs past `ZAGWARE_CBOM_TIMEOUT` in total;
 - the in-process detector package (`zagware_cbom`) cannot be imported.
 
-A single file a detector cannot parse (a Python syntax error, a Go file that does not parse) is
-skipped and counted, not fatal. The tokenizer-based detectors never fail on malformed input.
+A single file that cannot be inspected is skipped, not fatal, and recorded as **not inspected**
+with the reason:
+
+| Reason | When |
+|---|---|
+| `too-large` | The file is over 1 MiB (for the Go detector: a `.go` file over 1 MiB). |
+| `parse-error` | A Python or Go file that does not parse. The tokenizer-based detectors (JVM, JS/TS, C#, Rust, C, PHP, Ruby, IaC) read any input. |
+| `time-budget` | An in-process detector spent more than `ZAGWARE_CBOM_FILE_TIMEOUT` (default 10 s) on the file. Normal files take milliseconds; this stops a hostile file from hanging the scan. |
+| `unreadable` | The file could not be read. |
+
+The comment lists the files the PR adds to this set, and `cbom-not-inspected.json` lists them all.
+Symlinks and other non-regular files are never read, and are only counted.
 
 ## Safety properties
 
@@ -174,6 +192,11 @@ Scanned trees are attacker-authored, so every Zagware detector:
 
 - reads only regular files up to 1 MiB, never follows symlinks (files are opened with
   `O_NOFOLLOW|O_NONBLOCK`, so a FIFO swapped in cannot hang the scan), and skips `.git`;
+- spends at most `ZAGWARE_CBOM_FILE_TIMEOUT` on one file (in-process detectors) and keeps at most
+  one detection per asset for a file that repeats the same call thousands of times, so neither a
+  slow nor a huge file can exhaust the runner;
+- reports file names that are not valid UTF-8 with U+FFFD in place of the bad bytes, so they can
+  be fingerprinted, rendered and uploaded;
 - never executes, imports, compiles or type-checks scanned code;
 - emits no source text: `evidence` is always a rule symbol or format name, and parameters come
   from rule tables or small integer literals;

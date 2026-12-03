@@ -92,6 +92,11 @@ def default_scanner(reload_scanner):
 CBOM_FIXTURES = FIXTURES_DIR / "cbom"
 THEIA_OUTPUT = CBOM_FIXTURES / "theia-output"
 
+# Shell for a fake zagware-cryptoscan-go: writes the -stats file the scanner
+# requires (nothing declined). Prepend it to a fake's body.
+FAKE_GO_STATS_SH = ('prev=""; for a in "$@"; do [ "$prev" = "-stats" ] && '
+                    "printf '{\"files_seen\": 0, \"not_inspected\": []}' > \"$a\"; prev=\"$a\"; done")
+
 
 def real_theia_bin() -> str | None:
     """A real cbomkit-theia for the optional real-binary tests: ZAGWARE_TEST_THEIA_BIN,
@@ -179,7 +184,7 @@ class FakeTheia:
         # in the image) is replaced with one that reports nothing. Pass
         # _ZAGWARE_CRYPTOSCAN_GO_BIN to override.
         go_bin = self.dir / "zagware-cryptoscan-go"
-        go_bin.write_text("#!/bin/sh\nprintf '[]'\n", encoding="utf-8")
+        go_bin.write_text(f"#!/bin/sh\n{FAKE_GO_STATS_SH}\nprintf '[]'\n", encoding="utf-8")
         go_bin.chmod(0o755)
         defaults = {"ZAGWARE_CBOM_FAIL_ON": None, "ZAGWARE_CBOM_POLICY": None,
                     "ZAGWARE_CBOM_TIMEOUT": None, "ZAGWARE_EXCLUDE_PATHS": None,

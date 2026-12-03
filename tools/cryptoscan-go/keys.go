@@ -9,6 +9,7 @@ import (
 	"encoding/pem"
 	"math/big"
 	"strconv"
+	"strings"
 )
 
 const keysDetector = "zagware:keys"
@@ -46,9 +47,30 @@ func keyDetection(rel string, line int, k *KeyRule, info keyInfo, evidence strin
 	}
 }
 
-func lineAt(data []byte, off int) int { return 1 + bytes.Count(data[:off], []byte{'\n'}) }
+// maxPEMHeader bounds the BEGIN line we look at; real key types are short,
+// and an unbounded search for its end would rescan a newline-free file.
+const maxPEMHeader = 128
+
+// lineCounter turns increasing offsets into line numbers in one pass.
+type lineCounter struct {
+	data      []byte
+	off, line int
+}
+
+func (c *lineCounter) at(off int) int {
+	if c.line == 0 {
+		c.line = 1
+	}
+	c.line += bytes.Count(c.data[c.off:off], []byte{'\n'})
+	c.off = off
+	return c.line
+}
 
 func scanPEM(rel string, data []byte, r *Rules, st *stats, out []Detection) []Detection {
+	lines := lineCounter{data: data}
+	// A type whose END marker is missing has none after any later BEGIN
+	// either: searching again would rescan to EOF per header.
+	noEnd := map[string]bool{}
 	for off := 0; off < len(data); {
 		i := bytes.Index(data[off:], pemBegin)
 		if i < 0 {
@@ -56,9 +78,13 @@ func scanPEM(rel string, data []byte, r *Rules, st *stats, out []Detection) []De
 		}
 		start := off + i
 		off = start + len(pemBegin)
-		eol := bytes.IndexByte(data[start:], '\n')
+		window := data[start:min(len(data), start+maxPEMHeader)]
+		eol := bytes.IndexByte(window, '\n')
 		if eol < 0 {
-			eol = len(data) - start
+			if start+len(window) < len(data) {
+				continue
+			}
+			eol = len(window)
 		}
 		header := bytes.TrimRight(data[start:start+eol], " \t\r")
 		if !bytes.HasSuffix(header, pemDash) || len(header) < len(pemBegin)+len(pemDash) {
@@ -70,9 +96,14 @@ func scanPEM(rel string, data []byte, r *Rules, st *stats, out []Detection) []De
 		if !known && !encrypted {
 			continue
 		}
+		if noEnd[typ] {
+			st.badKeys++
+			continue
+		}
 		endMarker := []byte("-----END " + typ + "-----")
 		j := bytes.Index(data[start:], endMarker)
 		if j < 0 {
+			noEnd[typ] = true
 			st.badKeys++
 			continue
 		}
@@ -97,7 +128,7 @@ func scanPEM(rel string, data []byte, r *Rules, st *stats, out []Detection) []De
 			st.badKeys++
 			continue
 		}
-		out = append(out, keyDetection(rel, lineAt(data, start), rule, info, evidence))
+		out = append(out, keyDetection(rel, lines.at(start), rule, info, evidence))
 	}
 	return out
 }
@@ -269,6 +300,8 @@ func parseSSHPublicBlob(blob []byte, r *Rules) (keyInfo, string, bool) {
 		mp, _, ok = sshString(rest) // n
 	case "dsa":
 		mp, _, ok = sshString(rest) // p
+	default:
+		ok = sshKeyPresent(string(typ), rest)
 	}
 	if !ok {
 		return keyInfo{}, "", false
@@ -281,6 +314,27 @@ func parseSSHPublicBlob(blob []byte, r *Rules) (keyInfo, string, bool) {
 		info.parameter = strconv.Itoa(bits)
 	}
 	return info, string(typ), true
+}
+
+// sshKeyPresent reports whether an EdDSA or ECDSA blob really carries its
+// key after the type: a truncated test fixture ("ssh-ed25519 AAAAC3Nz...IGb9")
+// is not a key. Ed25519/Ed448 keys have a fixed length; an ECDSA blob is the
+// curve name, then a non-empty point.
+func sshKeyPresent(typ string, rest []byte) bool {
+	field, rest, ok := sshString(rest)
+	if !ok || len(field) == 0 {
+		return false
+	}
+	switch {
+	case strings.Contains(typ, "ed25519"):
+		return len(field) == 32
+	case strings.Contains(typ, "ed448"):
+		return len(field) == 57
+	case strings.Contains(typ, "ecdsa"):
+		point, _, ok := sshString(rest)
+		return ok && len(point) > 0
+	}
+	return true
 }
 
 var opensshMagic = []byte("openssh-key-v1\x00")
@@ -343,6 +397,11 @@ func scanSSHLines(rel string, data []byte, r *Rules, st *stats, out []Detection)
 				break
 			}
 			info, blobType, ok := parseSSHPublicBlob(blob, r)
+			if !ok && n < len(b64) && b64[n] == '\\' {
+				// The key continues on the next line of a string literal
+				// ("...hr8Q\" + newline): the type is certain, the size not.
+				info, blobType, ok = sshBlobHeader(blob, r)
+			}
 			if !ok || blobType != string(typ) {
 				st.badKeys++
 				break
@@ -356,4 +415,19 @@ func scanSSHLines(rel string, data []byte, r *Rules, st *stats, out []Detection)
 
 func isBase64(c byte) bool {
 	return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '+' || c == '/' || c == '='
+}
+
+// sshBlobHeader identifies a key from the type string alone, for a blob cut
+// short by a line continuation. A size read from the cut key would be wrong,
+// so RSA and DSA are reported without one; EdDSA and ECDSA types name theirs.
+func sshBlobHeader(blob []byte, r *Rules) (keyInfo, string, bool) {
+	typ, _, ok := sshString(blob)
+	if !ok {
+		return keyInfo{}, "", false
+	}
+	a, ok := r.SSHKeyTypes[string(typ)]
+	if !ok {
+		return keyInfo{}, "", false
+	}
+	return keyInfo{family: a.Family, primitive: a.Primitive, parameter: a.Parameter, oid: a.OID}, string(typ), true
 }

@@ -202,12 +202,16 @@ def _lex(src: str, line: int, out: list[Token], depth: int) -> None:
     # Heredocs opened on the current line: (token index, body kind, terminator).
     pending: list[tuple[int, str, re.Pattern[str]]] = []
     missing: set[tuple[str, str]] = set()
+    found: dict[tuple[str, str], tuple[re.Pattern[str], int]] = {}
 
     def inner(base: int, spans: list[tuple[int, int]], at_line: int) -> None:
         if depth >= _MAX_DEPTH:
             return
+        # Spans are ordered: count newlines from the previous span, not from base.
+        sub_line = at_line
         for a, b in spans:
-            sub_line = at_line + src.count("\n", base, a)
+            sub_line += src.count("\n", base, a)
+            base = a
             toks: list[Token] = []
             _lex(src[a:b], sub_line, toks, depth + 1)
             if toks:
@@ -340,7 +344,7 @@ def _lex(src: str, line: int, out: list[Token], depth: int) -> None:
             i = j
         elif c == "<" and src.startswith("<<", i) and _value_expected(out, src, i, nl, 2) \
                 and (m := _HEREDOC.match(src, i)) is not None \
-                and (term := _terminator(src, i, m, missing)) is not None:
+                and (term := _terminator(src, i, m, missing, found)) is not None:
             quote = m.group(2) or ""
             kind = "string" if quote == "'" else "template" if quote == "`" else "interp"
             out.append(Token("template", "", line))
@@ -358,20 +362,30 @@ def _lex(src: str, line: int, out: list[Token], depth: int) -> None:
             nl = False
 
 
-def _terminator(src: str, i: int, m: re.Match[str], missing: set[tuple[str, str]]) -> re.Pattern[str] | None:
+def _terminator(src: str, i: int, m: re.Match[str], missing: set[tuple[str, str]],
+                found: dict[tuple[str, str], tuple[re.Pattern[str], int]]) -> re.Pattern[str] | None:
     """The terminator-line pattern of the heredoc opened at *i*, or None when
-    no such line follows (then ``<<`` is an operator)."""
+    no such line follows (then ``<<`` is an operator). *found* caches the
+    first terminator seen per heredoc kind, so many openers of the same
+    heredoc do not each search the rest of the file."""
     mode = m.group(1)
     ident = m.group(3) or m.group(4)
     key = (mode, ident)
     if key in missing:
         return None
-    indent = r"[ \t]*" if mode else ""
-    term = re.compile(rf"^{indent}{re.escape(ident)}[ \t]*\r?$", re.M)
     nl = src.find("\n", i)
-    if nl < 0 or term.search(src, nl + 1) is None:
+    if nl < 0:
+        return None
+    hit = found.get(key)
+    if hit is not None and hit[1] > nl:
+        return hit[0]
+    indent = r"[ \t]*" if mode else ""
+    term = hit[0] if hit is not None else re.compile(rf"^{indent}{re.escape(ident)}[ \t]*\r?$", re.M)
+    t = term.search(src, nl + 1)
+    if t is None:
         missing.add(key)
         return None
+    found[key] = (term, t.start())
     return term
 
 
@@ -384,15 +398,16 @@ def _heredoc_bodies(src: str, i: int, line: int, pending: list[tuple[int, str, r
         stop = n if m is None else m.end()
         body = src[i:m.start()] if m is not None else src[i:]
         tok_line = out[index].line
-        body_line = line
         if kind == "interp":
             spans, templ = _interp_spans(body)
             if templ:
                 out[index] = Token("template", "", tok_line)
                 if depth < _MAX_DEPTH:
+                    sub_line, prev = line, 0
                     for a, b in spans:
                         toks: list[Token] = []
-                        sub_line = body_line + body.count("\n", 0, a)
+                        sub_line += body.count("\n", prev, a)
+                        prev = a
                         _lex(body[a:b], sub_line, toks, depth + 1)
                         if toks:
                             out.append(Token("punct", "(", sub_line))
@@ -444,8 +459,10 @@ def _percent(src: str, i: int, line: int, out: list[Token], inner) -> int:
         elem_kind = "string" if kind in "wW" else "symbol"
         out.append(Token("punct", "[", line))
         first = True
+        at, prev = line, 0
         for w in _WORDS.finditer(text):
-            at = line + text.count("\n", 0, w.start())
+            at += text.count("\n", prev, w.start())
+            prev = w.start()
             if not first:
                 out.append(Token("punct", ",", at))
             first = False
@@ -454,5 +471,5 @@ def _percent(src: str, i: int, line: int, out: list[Token], inner) -> int:
                 out.append(Token("template", "", at))
             else:
                 out.append(Token(elem_kind, word, at))
-        out.append(Token("punct", "]", line + text.count("\n")))
+        out.append(Token("punct", "]", at + text.count("\n", prev)))
     return end

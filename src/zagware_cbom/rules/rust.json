@@ -48,10 +48,10 @@
         "sha3512": {"family": "SHA-3", "primitive": "hash", "parameter": "512", "display": "SHA3-512"},
         "shake128": {"family": "SHA-3", "primitive": "hash", "display": "SHAKE128"},
         "shake256": {"family": "SHA-3", "primitive": "hash", "display": "SHAKE256"},
-        "keccak224": {"family": "SHA-3", "primitive": "hash", "parameter": "224", "display": "Keccak-224"},
-        "keccak256": {"family": "SHA-3", "primitive": "hash", "parameter": "256", "display": "Keccak-256"},
-        "keccak384": {"family": "SHA-3", "primitive": "hash", "parameter": "384", "display": "Keccak-384"},
-        "keccak512": {"family": "SHA-3", "primitive": "hash", "parameter": "512", "display": "Keccak-512"},
+        "keccak224": {"family": "Keccak", "primitive": "hash", "parameter": "224", "display": "Keccak-224"},
+        "keccak256": {"family": "Keccak", "primitive": "hash", "parameter": "256", "display": "Keccak-256"},
+        "keccak384": {"family": "Keccak", "primitive": "hash", "parameter": "384", "display": "Keccak-384"},
+        "keccak512": {"family": "Keccak", "primitive": "hash", "parameter": "512", "display": "Keccak-512"},
         "blake2b512": {"family": "BLAKE2", "primitive": "hash", "parameter": "512", "display": "BLAKE2b-512"},
         "blake2s256": {"family": "BLAKE2", "primitive": "hash", "parameter": "256", "display": "BLAKE2s-256"},
         "blake2b": {"family": "BLAKE2", "primitive": "hash", "display": "BLAKE2b"},
@@ -213,7 +213,8 @@
     },
     {
       "id": "ZCB-RS-0009",
-      "note": "rustls protocol versions (rustls::version::TLS12/TLS13), as passed to with_protocol_versions / builder_with_protocol_versions.",
+      "note": "rustls protocol versions (rustls::version::TLS12/TLS13), only as arguments of with_protocol_versions / builder_with_protocol_versions (ClientConfig::, ServerConfig::), directly or through a local const/static/let slice passed to them. A bare reference (a comparison, a match arm) configures nothing.",
+      "within": ["with_protocol_versions", "builder_with_protocol_versions"],
       "symbols": {
         "rustls::version": {
           "TLS12": {"asset_type": "protocol", "family": "TLS", "primitive": "other", "parameter": "1.2"},
@@ -257,7 +258,7 @@
     },
     {
       "id": "ZCB-RS-0012",
-      "note": "RustCrypto and standalone hash crates: md-5 / md5 (both import as md5), md4, md2, sha1, sha1_smol, sha2, sha3, blake2, ripemd, ripemd160.",
+      "note": "RustCrypto and standalone hash crates: md-5 / md5 (both import as md5), md4, md2, sha1, sha1_smol, sha2, sha3, blake2, ripemd, ripemd160, tiny-keccak (2.x types and 1.x free functions). Pre-standard Keccak (sha3::Keccak*, tiny_keccak::Keccak, Ethereum's keccak256) is family Keccak; FIPS 202 SHA-3 stays SHA-3.",
       "symbols": {
         "md5": {
           "Md5": {"is": "hash:md5"},
@@ -311,6 +312,36 @@
         },
         "ripemd160": {
           "Ripemd160": {"is": "hash:ripemd160"}
+        },
+        "tiny_keccak": {
+          "Keccak::v224": {"is": "hash:keccak224"},
+          "Keccak::v256": {"is": "hash:keccak256"},
+          "Keccak::v384": {"is": "hash:keccak384"},
+          "Keccak::v512": {"is": "hash:keccak512"},
+          "Keccak::new_keccak224": {"is": "hash:keccak224"},
+          "Keccak::new_keccak256": {"is": "hash:keccak256"},
+          "Keccak::new_keccak384": {"is": "hash:keccak384"},
+          "Keccak::new_keccak512": {"is": "hash:keccak512"},
+          "Keccak::new_sha3_224": {"is": "hash:sha3224"},
+          "Keccak::new_sha3_256": {"is": "hash:sha3256"},
+          "Keccak::new_sha3_384": {"is": "hash:sha3384"},
+          "Keccak::new_sha3_512": {"is": "hash:sha3512"},
+          "keccak224": {"is": "hash:keccak224"},
+          "keccak256": {"is": "hash:keccak256"},
+          "keccak384": {"is": "hash:keccak384"},
+          "keccak512": {"is": "hash:keccak512"},
+          "Sha3::v224": {"is": "hash:sha3224"},
+          "Sha3::v256": {"is": "hash:sha3256"},
+          "Sha3::v384": {"is": "hash:sha3384"},
+          "Sha3::v512": {"is": "hash:sha3512"},
+          "sha3_224": {"is": "hash:sha3224"},
+          "sha3_256": {"is": "hash:sha3256"},
+          "sha3_384": {"is": "hash:sha3384"},
+          "sha3_512": {"is": "hash:sha3512"},
+          "Shake::v128": {"is": "hash:shake128"},
+          "Shake::v256": {"is": "hash:shake256"},
+          "shake128": {"is": "hash:shake128"},
+          "shake256": {"is": "hash:shake256"}
         }
       }
     },

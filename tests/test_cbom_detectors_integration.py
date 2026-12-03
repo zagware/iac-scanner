@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 import scanner
-from conftest import CBOM_FIXTURES
+from conftest import CBOM_FIXTURES, FAKE_GO_STATS_SH
 
 
 def _detection(**over):
@@ -27,13 +27,15 @@ def _detection(**over):
     return d
 
 
-def _install_go(tmp_path: Path, fake_theia, body: str, **env):
-    """Fake theia reporting nothing plus a fake Go detector running *body*."""
+def _install_go(tmp_path: Path, fake_theia, body: str, stats_sh: str = FAKE_GO_STATS_SH, **env):
+    """Fake theia reporting nothing plus a fake Go detector running *body*
+    (after *stats_sh*, which writes its -stats file)."""
     go = tmp_path / "go-bin" / "zagware-cryptoscan-go"
     go.parent.mkdir(parents=True, exist_ok=True)
     go.write_text("#!/bin/sh\n"
                   f'printf "%s\\n" "$@" > "{go.parent}/argv"\n'
                   f'pwd -P > "{go.parent}/cwd"\n'
+                  f"{stats_sh}\n"
                   f"{body}\n", encoding="utf-8")
     go.chmod(0o755)
     mod = fake_theia.install("empty.json", _ZAGWARE_CRYPTOSCAN_GO_BIN=str(go), **env)
@@ -116,11 +118,32 @@ class TestGoDetectorRunner:
         findings = mod._run_go_detector(str(repo), str(tmp_path), "pr")
         assert [f["asset_name"] for f in findings] == ["MD5"]  # unsafe path and junk dropped
         argv = (logs / "argv").read_text().splitlines()
-        assert argv[:2] == ["-root", "."]
+        assert argv[:4] == ["-root", ".", "-stats", str(tmp_path / "cryptoscan_go_pr.stats.json")]
         skips = [argv[i + 1] for i, a in enumerate(argv) if a == "-skip"]
         assert skips == ["vendor", "third_party/legacy", ".git"]
         assert (logs / "cwd").read_text().strip() == str(repo.resolve())
         assert mod._CBOM_TOOL_VERSIONS["zagware-cryptoscan-go"] == mod.__version__
+
+    def test_declined_files_are_recorded_with_paths_validated(self, tmp_path, fake_theia):
+        stats = json.dumps({"files_seen": 3, "not_inspected": [
+            {"path": "gen/big.go", "reason": "too-large"},
+            {"path": "bad.go", "reason": "parse-error"},
+            {"path": "/etc/x.go", "reason": "too-large"},     # unsafe path
+            {"path": "odd.go", "reason": "felt-like-it"}]})   # unknown reason
+        writer = ('prev=""; for a in "$@"; do [ "$prev" = "-stats" ] && '
+                  f"printf '%s' '{stats}' > \"$a\"; prev=\"$a\"; done")
+        mod, _ = _install_go(tmp_path, fake_theia, "printf '[]'", stats_sh=writer)
+        (tmp_path / "repo").mkdir()
+        mod._CBOM_NOT_INSPECTED.clear()
+        mod._run_go_detector(str(tmp_path / "repo"), str(tmp_path), "pr")
+        assert [(e["file_path"], e["reason"]) for e in mod.cbom_not_inspected("pr")] == [
+            ("gen/big.go", "too-large"), ("bad.go", "parse-error")]
+
+    def test_missing_stats_file_raises(self, tmp_path, fake_theia):
+        mod, _ = _install_go(tmp_path, fake_theia, "printf '[]'", stats_sh=":")
+        (tmp_path / "repo").mkdir()
+        with pytest.raises(mod.ScanFailure, match="stats"):
+            mod._run_go_detector(str(tmp_path / "repo"), str(tmp_path), "pr")
 
     @pytest.mark.parametrize("body", [
         "exit 3",                       # crashed

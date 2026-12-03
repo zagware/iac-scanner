@@ -139,7 +139,7 @@ POSITIVE: list[tuple[str, set[tuple[str, str, str, str]]]] = [
       ("ZCB-JS-0033", "PBKDF2", "SHA-512", "")}),
     ("const CryptoJS = require('crypto-js');\nCryptoJS.SHA1(m);\nCryptoJS.SHA3(m, { outputLength: 256 });\n"
      "CryptoJS.RIPEMD160(m);\nCryptoJS.algo.SHA512.create();\n",
-     {("ZCB-JS-0034", "SHA-1", "", ""), ("ZCB-JS-0034", "SHA-3", "256", ""), ("ZCB-JS-0034", "RIPEMD-160", "", ""),
+     {("ZCB-JS-0034", "SHA-1", "", ""), ("ZCB-JS-0034", "Keccak", "256", ""), ("ZCB-JS-0034", "RIPEMD-160", "", ""),
       ("ZCB-JS-0034", "SHA-2", "512", "")}),
     ("import HmacSHA256 from 'crypto-js/hmac-sha256';\n" + CJS + "HmacSHA256(m, k);\nCryptoJS.HmacMD5(m, k);\n",
      {("ZCB-JS-0035", "HMAC", "SHA-256", ""), ("ZCB-JS-0035", "HMAC", "MD5", "")}),
@@ -152,6 +152,14 @@ POSITIVE: list[tuple[str, set[tuple[str, str, str, str]]]] = [
      {("ZCB-JS-0037", "PBKDF2", "", ""), ("ZCB-JS-0037", "PBKDF2", "SHA-1", "")}),
     ("import bcrypt from 'bcrypt';\nbcrypt.genSaltSync(10);\nconst b = require('bcryptjs');\nb.compare(p, h);\n",
      {("ZCB-JS-0038", "bcrypt", "", "")}),
+    # Pre-standard Keccak (Ethereum) versus FIPS 202 SHA-3, across the common packages.
+    ("const { keccak256, sha3_256 } = require('js-sha3');\n"
+     "import { keccak_512 } from '@noble/hashes/sha3';\n"
+     "import { keccak256 as k2 } from 'ethereum-cryptography/keccak';\n"
+     "import { ethers } from 'ethers';\n"
+     "keccak256(m);\nsha3_256(m);\nkeccak_512(m);\nk2(m);\nethers.keccak256(m);\n",
+     {("ZCB-JS-0039", "Keccak", "256", ""), ("ZCB-JS-0039", "SHA-3", "256", ""),
+      ("ZCB-JS-0039", "Keccak", "512", "")}),
 ]
 
 
@@ -377,6 +385,32 @@ def test_prefilter_skips_files_without_crypto(tmp_path):
 def test_malformed_input_never_raises(source):
     found = det.detect_source(source, "m.js", "js")
     assert all(d["family"] == "MD5" for d in found)
+
+
+def test_a_crypto_parameter_is_taken_for_the_webcrypto_object():
+    """Bindings are file-wide, and a parameter named `crypto` is nearly always a
+    WebCrypto object passed in, so it does not shadow the global (only a
+    var/let/const declaration or an import does)."""
+    found = det.detect_source("function g(crypto) { return crypto.subtle.digest('SHA-1', b) }\n", "p.js", "js")
+    assert [d["family"] for d in found] == ["SHA-1"]
+
+
+@pytest.mark.parametrize("unit", [
+    REQ + "tls.connect({ minVersion: (",             # an unclosed value in an options object
+    REQ + "crypto.createHash(",                       # unclosed calls
+    REQ + "const x = (a as T",                        # an unclosed cast
+])
+def test_unbalanced_brackets_scale_linearly(unit):
+    """Every value-end and cast lookup used to walk to the end of the file, so
+    N unclosed brackets cost O(N²)."""
+    import time
+    timings = []
+    for n in (4000, 16000):
+        start = time.perf_counter()
+        det.detect_source(unit * n, "u.js", "js")
+        timings.append(time.perf_counter() - start)
+    assert timings[1] < 5
+    assert timings[1] < 12 * max(timings[0], 0.01)  # 4x the input: ~4x the time, never ~16x
 
 
 def test_deep_nesting_is_linear():

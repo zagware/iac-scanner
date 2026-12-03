@@ -99,7 +99,12 @@ import importlib
 # Terraform/CloudFormation, crypto libraries from the SCA SBOM, the pqc-strict
 # and cnsa2 policies, per-repo .zagware/cbom-policy.yaml overrides, and a
 # context heuristic for non-security MD5/SHA-1. Still opt-in.
-__version__ = "3.9.0"
+#
+# 3.9.1 hardens CBOM against hostile trees: a per-file time budget for the
+# in-process detectors (ZAGWARE_CBOM_FILE_TIMEOUT), files the detectors could
+# not inspect listed in the comment, safe non-UTF-8 file names, a credential
+# veto in the non-security heuristic, and Keccak as its own family.
+__version__ = "3.9.1"
 
 # Boolean-shaped env vars previously used five different, mutually incompatible
 # parsing conventions (.lower()=="true", .lower()!="false", bare truthiness, and
@@ -265,6 +270,9 @@ _ASSUME_PRIVATE = _env_bool("ZAGWARE_ASSUME_PRIVATE", False)
 _CBOM_ENABLED = _env_bool("ZAGWARE_CBOM_ENABLED", False)
 _THEIA_BIN    = os.environ.get("_ZAGWARE_THEIA_BIN", "/usr/local/bin/cbomkit-theia")
 _CBOM_TIMEOUT = _env_int("ZAGWARE_CBOM_TIMEOUT", 300)
+# Wall-clock budget per file for the in-process detectors. A file that runs
+# past it is skipped and listed as not inspected; it never hangs the scan.
+_CBOM_FILE_TIMEOUT = _env_int("ZAGWARE_CBOM_FILE_TIMEOUT", 10)
 _CBOM_FAIL_ON = os.environ.get("ZAGWARE_CBOM_FAIL_ON", "").strip().lower() or "none"
 _CBOM_POLICY  = os.environ.get("ZAGWARE_CBOM_POLICY", "").strip().lower() or "default"
 _CBOM_FAIL_ON_VALUES = ("none", "broken", "vulnerable")
@@ -2314,6 +2322,13 @@ _CLASSICAL_RANK = {"broken": 3, "deprecated": 2, "unknown": 1, "acceptable": 0}
 # "<N" / ">=N" key or digest bits, "=X" an exact parameter string.
 # "not-applicable" quantum status means the algorithm is already classically
 # broken or deprecated, so its quantum status is moot.
+# Elliptic curves under the 224-bit floor (SP 800-131A Rev.2), by every
+# spelling the detectors emit. Matched case-insensitively.
+_CBOM_WEAK_CURVES = (
+    "P-192", "secp192r1", "prime192v1", "secp192k1", "secp160r1", "secp160r2", "secp160k1",
+    "secp128r1", "secp112r1", "sect163k1", "sect163r1", "sect163r2", "sect131r1", "sect113r1",
+    "brainpoolP160r1", "brainpoolP192r1",
+)
 _CBOM_ALGO_CLASS: dict[str, tuple[tuple[str, str, str], ...]] = {
     # Shor breaks every family in this block. NIST SP 800-131A Rev.2 disallows
     # RSA/DSA/DH below 2048 bits and curves below 224 bits (112-bit security);
@@ -2323,8 +2338,12 @@ _CBOM_ALGO_CLASS: dict[str, tuple[tuple[str, str, str], ...]] = {
     # FIPS 186-5 (2023) no longer approves DSA for generating signatures.
     "DSA":     (("<2048", "broken", "vulnerable"), ("*", "deprecated", "vulnerable")),
     "DH":      (("<2048", "broken", "vulnerable"), ("*", "acceptable", "vulnerable")),
-    "ECDSA":   (("=P-192", "broken", "vulnerable"), ("*", "acceptable", "vulnerable")),
-    "ECDH":    (("=P-192", "broken", "vulnerable"), ("*", "acceptable", "vulnerable")),
+    # Curves below 224 bits, however a detector spells them (P-192, the SEC 2
+    # binary curves sect163*, and the smaller prime/Brainpool curves).
+    "ECDSA":   (*((f"={c}", "broken", "vulnerable") for c in _CBOM_WEAK_CURVES),
+                ("*", "acceptable", "vulnerable")),
+    "ECDH":    (*((f"={c}", "broken", "vulnerable") for c in _CBOM_WEAK_CURVES),
+                ("*", "acceptable", "vulnerable")),
     "EdDSA":   (("*", "acceptable", "vulnerable"),),
     "X25519":  (("*", "acceptable", "vulnerable"),),
     "X448":    (("*", "acceptable", "vulnerable"),),
@@ -2354,6 +2373,10 @@ _CBOM_ALGO_CLASS: dict[str, tuple[tuple[str, str, str], ...]] = {
     "SHA-2":   ((">=384", "acceptable", "resistant"), ("?", "acceptable", "unknown"),
                 ("*", "acceptable", "weakened")),
     "SHA-3":   ((">=384", "acceptable", "resistant"), ("?", "acceptable", "unknown"),
+                ("*", "acceptable", "weakened")),
+    # Pre-standard Keccak (Ethereum's keccak256, Go's LegacyKeccak): the same
+    # permutation as SHA-3 with different padding, so the same strength.
+    "Keccak":  ((">=384", "acceptable", "resistant"), ("?", "acceptable", "unknown"),
                 ("*", "acceptable", "weakened")),
     "BLAKE2":  ((">=384", "acceptable", "resistant"), ("?", "acceptable", "unknown"),
                 ("*", "acceptable", "weakened")),
@@ -2413,6 +2436,7 @@ _CBOM_PRIMITIVE = {
     "Blowfish": "block-cipher", "RC2": "block-cipher", "RC4": "stream-cipher",
     "ChaCha20-Poly1305": "ae", "HMAC": "mac",
     "MD2": "hash", "MD4": "hash", "MD5": "hash", "SHA-1": "hash", "SHA-2": "hash", "SHA-3": "hash",
+    "Keccak": "hash",
 }
 
 # Public-key algorithm OIDs (RFC 8017, RFC 5480, RFC 8410, RFC 3279, FIPS
@@ -2541,14 +2565,15 @@ def _cbom_text(value, limit: int = 200) -> str:
 
 def _cbom_rel_path(location) -> str | None:
     """Repo-relative POSIX path, or None for anything that is not one
-    (absolute, drive-letter, traversing, empty)."""
+    (absolute, traversing, empty). Every detector runs on Linux and reports
+    POSIX paths, so a backslash or a leading `C:` is part of a file name, not
+    a separator or a drive: dropping such names would hide their crypto."""
     if not isinstance(location, str):
         return None
-    p = location.replace("\\", "/").strip()
+    p = location.strip()
     while p.startswith("./"):
         p = p[2:]
-    if (not p or p.startswith("/") or _re.match(r"^[A-Za-z]:", p)
-            or ".." in p.split("/")):
+    if not p or p.startswith("/") or ".." in p.split("/"):
         return None
     return p
 
@@ -2562,14 +2587,16 @@ def _cbom_sim_id(asset_type: str, family: str, parameter: str, file_path: str,
     key = f"cbom:{asset_type}:{family}:{parameter}:{file_path}"
     if extra:
         key += f":{extra}"
-    return hashlib.sha256(key.encode()).hexdigest()
+    # surrogatepass: a path carrying a lone surrogate (a theia location, say)
+    # must hash, not crash the run.
+    return hashlib.sha256(key.encode("utf-8", "surrogatepass")).hexdigest()
 
 
 def _cbom_display(family: str, parameter: str, mode: str = "") -> str:
     if family == "SHA-2" and parameter:
         name = f"SHA-{parameter}"
-    elif family == "SHA-3" and parameter:
-        name = f"SHA3-{parameter}"
+    elif family in ("SHA-3", "Keccak") and parameter:
+        name = f"SHA3-{parameter}" if family == "SHA-3" else f"Keccak-{parameter}"
     elif family in ("TLS", "DTLS", "SSL") and parameter:
         name = f"{family} {parameter}"
     elif family in ("Hybrid-KEM", "EdDSA") and parameter:
@@ -2614,7 +2641,7 @@ def _cbom_finding(*, asset_type: str, primitive: str, family: str, parameter: st
 
 def _cbom_locations(component: dict) -> list[tuple[str, int | None]]:
     """Safe (repo-relative path, line) pairs from a component's occurrences."""
-    out: list[tuple[str, int | None]] = []
+    out: dict[tuple[str, int | None], None] = {}
     occurrences = (component.get("evidence") or {}).get("occurrences") or []
     for o in occurrences if isinstance(occurrences, list) else []:
         if not isinstance(o, dict):
@@ -2624,9 +2651,8 @@ def _cbom_locations(component: dict) -> list[tuple[str, int | None]]:
             continue
         line = o.get("line")
         line = line if isinstance(line, int) and not isinstance(line, bool) and line > 0 else None
-        if (path, line) not in out:
-            out.append((path, line))
-    return out
+        out[(path, line)] = None  # insertion-ordered set: linear in the occurrence count
+    return list(out)
 
 
 def _cbom_spki(value) -> bytes:
@@ -3096,7 +3122,10 @@ def _cbom_library_from_detection(d) -> dict | None:
     like everything else."""
     if not isinstance(d, dict):
         return None
-    path = _cbom_rel_path(str(d.get("file_path") or "").lstrip("/"))
+    # A package the SBOM lists without a manifest location (some Syft
+    # catalogers) stays in the inventory, with an empty path.
+    raw_path = str(d.get("file_path") or "").lstrip("/")
+    path = _cbom_rel_path(raw_path) if raw_path else ""
     name = _cbom_text(d.get("name"), 100)
     ecosystem = _cbom_text(d.get("ecosystem"), 16)
     if path is None or not name or not ecosystem:
@@ -3129,16 +3158,51 @@ def _cbom_library_from_detection(d) -> dict | None:
     }
 
 
+# Files a detector declined, per scan label: [{"file_path", "reason", "detector"}].
+# Reset by run_cbom_scan, filled by the detectors, read through cbom_not_inspected.
+_CBOM_NOT_INSPECTED: dict[str, list[dict]] = {}
+_CBOM_NOT_INSPECTED_REASONS = ("too-large", "parse-error", "time-budget", "unreadable")
+
+
+def _cbom_record_not_inspected(label: str, detector: str, entries) -> None:
+    """Record files *detector* did not inspect: (path, reason) pairs from our
+    own detectors, re-validated like any other path they report."""
+    out = _CBOM_NOT_INSPECTED.setdefault(label, [])
+    for path, reason in entries:
+        path = _cbom_rel_path(path)
+        if path is not None and reason in _CBOM_NOT_INSPECTED_REASONS:
+            out.append({"file_path": path, "reason": reason, "detector": detector})
+
+
+def cbom_not_inspected(label: str) -> list[dict]:
+    """Files the CBOM detectors did not inspect in the last run_cbom_scan for
+    *label*, one entry per (file, reason), sorted by path."""
+    return list(_CBOM_NOT_INSPECTED.get(label, []))
+
+
 def _run_package_detector(name: str, path: str, tmp_dir: str, label: str) -> list[dict]:
     """An in-process source detector from the zagware_cbom package
     (zagware_cbom.<name>_detector: stdlib only, never executes scanned code).
 
     Imported lazily, so a scanner.py copied without its package fails the CBOM
-    scan, which is visible, instead of every scan. Per-file parse errors are
-    the detector's to skip. Anything else it raises propagates."""
+    scan, which is visible, instead of every scan. Each file gets
+    ZAGWARE_CBOM_FILE_TIMEOUT seconds and the whole detector
+    ZAGWARE_CBOM_TIMEOUT: a file over its budget is skipped and recorded as
+    not inspected; a detector over its total is a ScanFailure, because a
+    partial inventory must not pass for a complete one. Anything else the
+    detector raises propagates."""
     detector = _import_cbom_module(f"{name}_detector")
+    common = _import_cbom_module("common")
     literals, globs = _cbom_exclusions()
-    detections = detector.scan(path, lambda rel: _cbom_excluded(rel, literals, globs))
+    stats: dict = {}
+    try:
+        with common.budget(_CBOM_FILE_TIMEOUT, _CBOM_TIMEOUT):
+            detections = detector.scan(path, lambda rel: _cbom_excluded(rel, literals, globs), stats)
+    except common.DeadlineExceeded as exc:
+        raise ScanFailure(
+            f"CBOM: the {name} detector ran past ZAGWARE_CBOM_TIMEOUT ({_CBOM_TIMEOUT}s) for {label} — "
+            "raise it for very large trees. This is NOT 'no findings'.") from exc
+    _cbom_record_not_inspected(label, f"zagware:{name}", stats.get("not_inspected", ()))
     _CBOM_TOOL_VERSIONS[f"zagware-cbom-{name}"] = f"{__version__}+rules.{detector.RULES_VERSION}"
     return [f for f in map(_cbom_from_detection, detections) if f]
 
@@ -3176,9 +3240,11 @@ def _run_go_detector(path: str, tmp_dir: str, label: str) -> list[dict]:
 
     It is our own stdlib-only binary, but it reads attacker-authored trees, so
     it gets the same treatment as theia: a timeout, output on disk, and any
-    output that is not a JSON array is a ScanFailure, never "no findings"."""
+    output that is not a JSON array is a ScanFailure, never "no findings".
+    Its -stats file lists the files it declined (too large, unparseable)."""
     literals, _ = _cbom_exclusions()
-    cmd = [_CRYPTOSCAN_GO_BIN, "-root", "."]
+    stats_path = Path(tmp_dir) / f"cryptoscan_go_{label}.stats.json"
+    cmd = [_CRYPTOSCAN_GO_BIN, "-root", ".", "-stats", str(stats_path)]
     for e in literals:
         cmd += ["-skip", e]
     out_path = Path(tmp_dir) / f"cryptoscan_go_{label}.json"
@@ -3206,6 +3272,13 @@ def _run_go_detector(path: str, tmp_dir: str, label: str) -> list[dict]:
     if not isinstance(detections, list):
         raise ScanFailure(f"CBOM: zagware-cryptoscan-go output for {label} is not a JSON array — "
                           "this is NOT 'no findings'.")
+    try:
+        stats = json.loads(stats_path.read_bytes())
+        declined = [(e["path"], e["reason"]) for e in stats["not_inspected"]]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise ScanFailure(f"CBOM: could not read zagware-cryptoscan-go stats for {label} "
+                          f"({type(exc).__name__}) — this is NOT 'no findings'.") from exc
+    _cbom_record_not_inspected(label, "zagware:go", declined)
     _CBOM_TOOL_VERSIONS["zagware-cryptoscan-go"] = __version__
     return [f for f in map(_cbom_from_detection, detections) if f]
 
@@ -3241,7 +3314,7 @@ def _parse_cbom_policy(text: str) -> dict[str, str | None]:
     typo must not silently leave the policy that the repo asked for off."""
     overrides: dict[str, str | None] = {}
     in_overrides = False
-    for n, raw in enumerate(text.splitlines(), 1):
+    for n, raw in enumerate(text.removeprefix("\ufeff").splitlines(), 1):
         line = raw.split("#", 1)[0].rstrip()
         if not line.strip():
             continue
@@ -3260,6 +3333,8 @@ def _parse_cbom_policy(text: str) -> dict[str, str | None]:
         family = _CBOM_FAMILY_BY_KEY.get(_cbom_key(key))
         if family is None:
             raise ScanFailure(f"CBOM: {where}: unknown algorithm family {key[:40]!r}")
+        if family in overrides:
+            raise ScanFailure(f"CBOM: {where}: {family} is overridden twice")
         severity = value.upper()
         if severity == "NONE":
             overrides[family] = None
@@ -3274,9 +3349,18 @@ def _parse_cbom_policy(text: str) -> dict[str, str | None]:
 def load_cbom_policy(scan_dir: str) -> dict[str, str | None]:
     """Per-repo severity overrides from .zagware/cbom-policy.yaml in *scan_dir*
     (the PR tree in CI, so base and head are judged by the same policy).
-    Read with the suppressions file's symlink and size guards. No file -> {}."""
+    Read with the suppressions file's symlink and size guards. No file -> {}.
+    A file that is there but cannot be read (a symlink, over 1 MiB, not
+    UTF-8) is a ScanFailure like any other malformed policy: ignoring it
+    would silently drop the overrides the repo asked for."""
     text = _safe_read_repo_file(scan_dir, _CBOM_POLICY_FILE)
-    return _parse_cbom_policy(text) if text else {}
+    if text is None:
+        target = Path(scan_dir) / _CBOM_POLICY_FILE
+        if target.is_symlink() or target.exists():
+            raise ScanFailure(f"CBOM: {_CBOM_POLICY_FILE} could not be read (a symlink, outside the "
+                              "repository, over 1 MiB or not UTF-8)")
+        return {}
+    return _parse_cbom_policy(text)
 
 
 def _apply_cbom_policy(findings: list[dict], policy: dict[str, str | None]) -> None:
@@ -3318,12 +3402,16 @@ def run_cbom_scan(path: str, tmp_dir: str, label: str, owned_clone: bool = True,
         escaping = _cbom_prepare_tree(path, owned_clone, literals)
     except OSError as exc:
         raise ScanFailure(f"CBOM: could not walk {label} tree: {exc}") from exc
+
+    def dropped(fp: str) -> bool:
+        return (_cbom_excluded(fp, literals, globs)
+                or any(fp == s or fp.startswith(s + "/") for s in escaping))
+
+    _CBOM_NOT_INSPECTED[label] = []
     merged: dict[str, dict] = {}
     for _name, detector in _CBOM_DETECTORS:
         for f in detector(path, tmp_dir, label):
-            fp = f["file_path"]
-            if (_cbom_excluded(fp, literals, globs)
-                    or any(fp == s or fp.startswith(s + "/") for s in escaping)):
+            if dropped(f["file_path"]):
                 continue
             prev = merged.get(f["similarity_id"])
             if prev is None:
@@ -3335,8 +3423,13 @@ def run_cbom_scan(path: str, tmp_dir: str, label: str, owned_clone: bool = True,
                 prev.pop("context", None)  # one security-relevant use makes the asset security-relevant
     findings = list(merged.values())
     _apply_cbom_policy(findings, policy or {})
-    log.info("CBOM %s: %d asset(s), %d finding(s)", label, len(findings),
-             sum(1 for f in findings if f["severity"]))
+    declined: dict[tuple[str, str], dict] = {}
+    for e in _CBOM_NOT_INSPECTED[label]:
+        if not dropped(e["file_path"]):
+            declined.setdefault((e["file_path"], e["reason"]), e)
+    _CBOM_NOT_INSPECTED[label] = [declined[k] for k in sorted(declined)]
+    log.info("CBOM %s: %d asset(s), %d finding(s), %d file(s) not inspected", label, len(findings),
+             sum(1 for f in findings if f["severity"]), len(declined))
     return findings
 
 
@@ -3372,6 +3465,7 @@ def build_cbom_document(findings: list[dict], meta: dict) -> dict:
     certificateProperties. No key bytes exist in the findings, so none can
     appear here."""
     comps: dict[str, dict] = {}
+    seen_occurrences: set[tuple[str, str, int | None]] = set()
 
     def _component(ref: str, name: str, crypto: dict) -> dict:
         if ref not in comps:
@@ -3467,12 +3561,16 @@ def build_cbom_document(findings: list[dict], meta: dict) -> dict:
             if f.get("severity"):
                 props.append({"name": "zagware:severity", "value": f["severity"]})
         comp.setdefault("properties", props)
+        if not f["file_path"]:
+            continue  # an SBOM package with no manifest location
+        key = (comp["bom-ref"], f["file_path"], f.get("line") if isinstance(f.get("line"), int) else None)
+        if key in seen_occurrences:
+            continue
+        seen_occurrences.add(key)
         occurrence: dict = {"location": f["file_path"]}
-        if isinstance(f.get("line"), int):
-            occurrence["line"] = f["line"]
-        occurrences = comp.setdefault("evidence", {"occurrences": []})["occurrences"]
-        if occurrence not in occurrences:
-            occurrences.append(occurrence)
+        if key[2] is not None:
+            occurrence["line"] = key[2]
+        comp.setdefault("evidence", {"occurrences": []})["occurrences"].append(occurrence)
 
     repo, branch = meta.get("repo") or "unknown", meta.get("branch") or ""
     ids = ",".join(sorted(f["similarity_id"] for f in findings))
@@ -3855,10 +3953,15 @@ def _safe_read_repo_file(scan_dir: str, rel_path: str) -> str | None:
         log.warning("Refusing to read %s: %s", rel_path, exc)
         return None
     try:
-        with os.fdopen(fd, "r", encoding="utf-8") as f:
+        with os.fdopen(fd, "r", encoding="utf-8-sig") as f:
             data = f.read(_MAX_REPO_CONFIG_FILE_SIZE + 1)
     except OSError as exc:
         log.warning("Could not read %s: %s", rel_path, exc)
+        return None
+    except UnicodeDecodeError:
+        # Same as a hostile file: never parsed. Callers that must not ignore
+        # it (load_cbom_policy) check for the file themselves.
+        log.warning("Refusing to parse %s — it is not UTF-8", rel_path)
         return None
     if len(data) > _MAX_REPO_CONFIG_FILE_SIZE:
         log.warning("%s exceeds %d bytes — refusing to parse (truncated or hostile file?)",
@@ -4365,12 +4468,30 @@ def render_secrets_section(
 
 
 _CBOM_README_URL = "https://github.com/zagware/zagware-scanner#cryptography-inventory-cbom"
+_CBOM_NOT_INSPECTED_SHOWN = 10
+
+
+def _cbom_not_inspected_reason(reason: str) -> str:
+    return {
+        "too-large": "over the 1 MiB file size limit",
+        "parse-error": "could not be parsed",
+        "time-budget": f"over the {_CBOM_FILE_TIMEOUT} s per-file time budget",
+        "unreadable": "could not be read",
+    }.get(reason, reason)
+
+
+def cbom_new_not_inspected(base: list[dict], head: list[dict]) -> list[dict]:
+    """Files the head scan could not inspect that the base scan could (or
+    did not have): what this PR adds to the blind spots."""
+    known = {(e["file_path"], e["reason"]) for e in base}
+    return [e for e in head if (e["file_path"], e["reason"]) not in known]
 
 
 def render_cbom_section(
     base_cbom: list[dict] | None, head_cbom: list[dict] | None, novel_cbom: list[dict],
     collapsible: bool = True, suppressed: set[str] | None = None,
     policy: dict[str, str | None] | None = None,
+    not_inspected: list[dict] | None = None,
 ) -> str:
     """Return the CBOM block to append to the PR comment (QUAL-08 outcomes).
 
@@ -4385,6 +4506,9 @@ def render_cbom_section(
     cbom-head.cdx.json artifact. So do crypto libraries from the SBOM. A
     non-default ZAGWARE_CBOM_POLICY or a repo .zagware/cbom-policy.yaml is
     stated under the heading, so a reviewer sees why a severity differs.
+    *not_inspected* lists the files this PR adds to those the detectors could
+    not inspect (cbom_not_inspected, head minus base): their crypto, if any,
+    is missing from the inventory, and a reviewer must be told.
     """
     if not _CBOM_ENABLED:
         return ""
@@ -4427,6 +4551,16 @@ def render_cbom_section(
     if libraries:
         L += [f"> 📚 {libraries} cryptography librar{'y' if libraries == 1 else 'ies'} among this PR's "
               "dependencies (from the SBOM) — see `cbom-head.cdx.json`.", ""]
+    if not_inspected:
+        n = len(not_inspected)
+        L.append(f"> 🚫 **{n} file{'' if n == 1 else 's'} in this PR {'was' if n == 1 else 'were'} not "
+                 "inspected by the CBOM detectors** — any cryptography in "
+                 f"{'it' if n == 1 else 'them'} is missing from this inventory:")
+        for e in not_inspected[:_CBOM_NOT_INSPECTED_SHOWN]:
+            L.append(f"> - `{_cell(e['file_path'])}` — {_cbom_not_inspected_reason(e['reason'])}")
+        if n > _CBOM_NOT_INSPECTED_SHOWN:
+            L.append(f"> - …and {n - _CBOM_NOT_INSPECTED_SHOWN} more — see `cbom-not-inspected.json`.")
+        L.append("")
     if not novel_cbom:
         L += ["✅ **No new risky cryptography introduced by this PR.**", ""]
     else:
@@ -4930,6 +5064,7 @@ def _write_artifacts(
     base_cbom: list[dict] | None = None,
     head_cbom: list[dict] | None = None,
     novel_cbom: list[dict] | None = None,
+    cbom_not_inspected: dict[str, list[dict]] | None = None,
 ) -> None:
     """Write scan evidence to out_dir. Non-fatal: logs warning on any error."""
     try:
@@ -4975,6 +5110,9 @@ def _write_artifacts(
                 doc = build_cbom_document(findings or [], {"repo": meta.get("repo"), "branch": branch})
                 (d / name).write_text(json.dumps(doc, **_J), encoding="utf-8")
             (d / "cbom-new.json").write_text(json.dumps(novel_cbom or [], **_J), encoding="utf-8")
+            (d / "cbom-not-inspected.json").write_text(
+                json.dumps(cbom_not_inspected or {"base": [], "head": [], "new": []}, **_J),
+                encoding="utf-8")
 
         # Rendered PR comment (markdown)
         (d / "pr-comment.md").write_text(comment, encoding="utf-8")
@@ -5274,7 +5412,8 @@ def main() -> int:
             log.error("CBOM scan failed for base branch: %s", exc)
             track_scan_failed(platform.name(), platform.repo(), "cbom_scan")
             return 1
-        timings["cbom_base"] = time.perf_counter() - t0
+        if base_cbom is not None:
+            timings["cbom_base"] = time.perf_counter() - t0  # CBOM off: summary.json unchanged
 
         t0 = time.perf_counter()
         try:
@@ -5283,7 +5422,10 @@ def main() -> int:
             log.error("CBOM scan failed for PR branch: %s", exc)
             track_scan_failed(platform.name(), platform.repo(), "cbom_scan")
             return 1
-        timings["cbom_head"] = time.perf_counter() - t0
+        if head_cbom is not None:
+            timings["cbom_head"] = time.perf_counter() - t0
+        base_declined, head_declined = cbom_not_inspected("base"), cbom_not_inspected("pr")
+        new_declined = cbom_new_not_inspected(base_declined, head_declined)
 
         if _platform_url and _platform_token and (base_cbom is not None or head_cbom is not None):
             t0 = time.perf_counter()
@@ -5416,7 +5558,7 @@ def main() -> int:
         comment += render_cbom_section(
             base_cbom, head_cbom, novel_cbom,
             collapsible=platform.supports_html_details(),
-            suppressed=suppressed_ids, policy=cbom_policy,
+            suppressed=suppressed_ids, policy=cbom_policy, not_inspected=new_declined,
         )
         if platform.supports_interactive_suppression():
             comment += render_suppression_hints(
@@ -5471,6 +5613,8 @@ def main() -> int:
                 "cbom_assets_head":   len(head_cbom or []),
                 "cbom_quantum_vulnerable_head": sum(
                     1 for f in head_cbom or [] if f.get("quantum_status") == "vulnerable"),
+                "cbom_not_inspected_head": len(head_declined),
+                "cbom_not_inspected_new":  len(new_declined),
             })
         _write_artifacts(
             _OUTPUT_DIR, comment,
@@ -5479,6 +5623,7 @@ def main() -> int:
             base_secrets, head_secrets, novel_secrets,
             timings, meta,
             base_cbom=base_cbom, head_cbom=head_cbom, novel_cbom=novel_cbom,
+            cbom_not_inspected={"base": base_declined, "head": head_declined, "new": new_declined},
         )
 
         # ── Print timing summary ──────────────────────────────────────────────
@@ -5491,8 +5636,8 @@ def main() -> int:
             "sca_head":             "  SCA head (Syft+Grype)",
             "secrets_base":         "  Secrets base (betterleaks)",
             "secrets_head":         "  Secrets head (betterleaks)",
-            "cbom_base":            "  CBOM base (CBOMkit-theia)",
-            "cbom_head":            "  CBOM head (CBOMkit-theia)",
+            "cbom_base":            "  CBOM base",
+            "cbom_head":            "  CBOM head",
             "platform_upload_iac":          "  Platform upload (IaC)",
             "platform_upload_sca":          "  Platform upload (SCA)",
             "platform_upload_secrets":      "  Platform upload (Secrets)",
@@ -5596,10 +5741,11 @@ def run_local() -> int:
     Neither the IaC (redacted) nor SCA nor Secrets nor CBOM payloads carry raw secret
     values or key material, so emitting them on stdout is safe.
 
-    CBOM keys (`engines.cbom`, `counts.cbom`, `findings.cbom`, and cbom.json /
-    cbom.cdx.json under ZAGWARE_LOCAL_OUTPUT) appear only when ZAGWARE_CBOM_ENABLED
-    is on, so the output of a CBOM-off run is unchanged. `findings.cbom` holds the
-    risky assets; the full inventory is cbom.cdx.json.
+    CBOM keys (`engines.cbom`, `counts.cbom`, `findings.cbom`, `not_inspected.cbom`,
+    and cbom.json / cbom.cdx.json under ZAGWARE_LOCAL_OUTPUT) appear only when
+    ZAGWARE_CBOM_ENABLED is on, so the output of a CBOM-off run is unchanged.
+    `findings.cbom` holds the risky assets; the full inventory is cbom.cdx.json.
+    `not_inspected.cbom` lists the files the detectors could not inspect.
 
     Gated by ZAGWARE_LOCAL_SCAN=1 in _run_cli(); returns 0 on success, 1 on a fatal
     setup error (bad path). Individual engine failures are recorded per-engine in the
@@ -5668,7 +5814,12 @@ def run_local() -> int:
         # escaping symlinks are respected-and-reported / filtered, never deleted.
         if _CBOM_ENABLED:
             t0 = time.perf_counter()
+            # A bad setting is this engine's error, as in CI, never a silent
+            # fall-back to the defaults.
+            cbom_error = _cbom_config_error()
             try:
+                if cbom_error:
+                    raise ScanFailure(cbom_error)
                 cbom_assets = run_cbom_scan(scan_path, tmp, "local", owned_clone=False,
                                             policy=load_cbom_policy(scan_path)) or []
                 engines["cbom"] = "ok"
@@ -5703,6 +5854,7 @@ def run_local() -> int:
     if _CBOM_ENABLED:
         result["counts"]["cbom"] = len(cbom_findings)
         result["findings"]["cbom"] = cbom_findings
+        result["not_inspected"] = {"cbom": cbom_not_inspected("local")}
 
     # Primary contract: the complete result as one JSON document on stdout.
     sys.stdout.write(json.dumps(result, ensure_ascii=False))

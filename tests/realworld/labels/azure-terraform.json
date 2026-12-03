@@ -1,0 +1,49 @@
+{
+ "repo": "azure-terraform",
+ "commit": "cbd9676cb077290eda88c354f8d1fdcbf53e6c50",
+ "assets": {
+  "quickstart/101-azure-storage-account/main.tf|protocol|TLS 1.2": {
+   "label": "tp"
+  },
+  "quickstart/101-front-door-premium-storage-blobs-private-link/front-door.tf|protocol|TLS 1.2": {
+   "label": "tp"
+  },
+  "quickstart/101-front-door-premium-storage-blobs-private-link/storage-account.tf|protocol|TLS 1.2": {
+   "label": "tp"
+  },
+  "quickstart/101-front-door-standard-premium/app-service.tf|protocol|TLS 1.2": {
+   "label": "tp"
+  },
+  "quickstart/101-standard-service-endpoint-storage/main.tf|protocol|TLS 1.2": {
+   "label": "tp"
+  },
+  "quickstart/201-confidential-vm/main.tf|algorithm|RSA-2048": {
+   "label": "tp"
+  },
+  "quickstart/201-function-app/main.tf|protocol|TLS 1.2": {
+   "label": "tp"
+  },
+  "quickstart/201-vm-disk-encryption-extension/main.tf|algorithm|RSA-2048": {
+   "label": "tp"
+  },
+  "quickstart/201-vmss-disk-encryption-extension/main.tf|algorithm|RSA-3072": {
+   "label": "tp"
+  }
+ },
+ "must_find": [
+  "quickstart/201-vmss-disk-encryption-extension/main.tf|algorithm|RSA-3072",
+  "quickstart/101-azure-storage-account/main.tf|protocol|TLS 1.2"
+ ],
+ "known_misses": [
+  {
+   "where": "quickstart/101-attestation-provider/main.tf:14",
+   "what": "tls_private_key RSA 4096 (also 101-nat-gateway-v2-create/ssh.tf:1, 201-confidential-vm/main.tf:117, 201-vm-disk-encryption-extension/main.tf:149)",
+   "why": "hashicorp/tls resources (tls_private_key algorithm/rsa_bits/ecdsa_curve) are not in rules/iac.json"
+  },
+  {
+   "where": "quickstart/201-web-app-postgres-keyvault/mysql.tf:14",
+   "what": "azurerm_mysql_server with ssl_enforcement_enabled = false / ssl_minimal_tls_version_enforced = \"TLSEnforcementDisabled\" (plaintext MySQL allowed)",
+   "why": "ZCB-IAC-0014 maps TLS version values only; the disabled value reports nothing"
+  }
+ ]
+}

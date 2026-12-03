@@ -1,0 +1,194 @@
+{
+  "repo": "badssl",
+  "commit": "bfc80f7c2bf0873e2fdc9ba79f38a5afd93570fb",
+  "assets": {
+    "certs/sets/prod/pregen/chain/backup/wildcard-sha256-rsa2048-embeded-sct.crt|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/fallback.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/old/subdomain-sha384.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/old/subdomain-sha512.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/old/wildcard-incomplete-chain.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/old/wildcard-main-old.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/old/wildcard-main-old.pem|certificate|RSA-4096": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/subdomain-1000-sans.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/subdomain-10000-sans.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/subdomain-captive-portal.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/subdomain-dsdtestprovider.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/subdomain-edellroot.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/subdomain-extended-validation.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/subdomain-invalid-expected-sct.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/subdomain-no-common-name.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/subdomain-no-common-name.pem|certificate|RSA-4096": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/subdomain-no-sct.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/subdomain-no-subject.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/subdomain-no-subject.pem|certificate|RSA-4096": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/subdomain-preloaded-expect-ct.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/subdomain-revoked.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/subdomain-superfish.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/subdomain-xn--n1aae7f7o.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/subdomain-xn--n1aae7f7o.pem|certificate|RSA-4096": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/wildcard-ecc256.pem|certificate|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/wildcard-ecc256.pem|certificate|ECDSA-P-384": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/wildcard-ecc384.pem|certificate|ECDSA-P-384": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/wildcard-expired.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/wildcard-expired.pem|certificate|RSA-4096": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/wildcard-incomplete-chain.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/wildcard-preloaded-expect-ct.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/wildcard-rsa2048.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/wildcard-rsa4096.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/wildcard-rsa4096.pem|certificate|RSA-4096": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/wildcard-rsa8192.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/wildcard-rsa8192.pem|certificate|RSA-8192": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/wildcard-self-signed.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/wildcard-sha1-2016.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/wildcard-sha1-2017.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/wildcard-sha1-intermediate.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/wildcard-sha384.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/sets/prod/pregen/chain/wildcard-sha512.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/src/crt/ca-dsdtestprovider.crt|certificate|RSA-4096": {
+      "label": "tp"
+    },
+    "certs/src/crt/ca-edellroot.crt|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/src/crt/ca-mitm-software.crt|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/src/crt/ca-preact-cli.crt|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/src/crt/ca-superfish.crt|certificate|RSA-1024": {
+      "label": "tp"
+    },
+    "certs/src/crt/ca-webpack-dev-server.crt|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/src/key/ca-dsdtestprovider.key|related-crypto-material|RSA-4096": {
+      "label": "tp"
+    },
+    "certs/src/key/ca-edellroot.key|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/src/key/ca-mitm-software.key|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/src/key/ca-preact-cli.key|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "certs/src/key/ca-superfish.key|related-crypto-material|RSA-1024": {
+      "label": "tp"
+    },
+    "certs/src/key/ca-webpack-dev-server.key|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    }
+  },
+  "must_find": [
+    "certs/src/crt/ca-superfish.crt|certificate|RSA-1024",
+    "certs/src/key/ca-superfish.key|related-crypto-material|RSA-1024",
+    "certs/sets/prod/pregen/chain/wildcard-sha1-2016.pem|certificate|RSA-2048",
+    "certs/sets/prod/pregen/chain/wildcard-rsa8192.pem|certificate|RSA-8192",
+    "certs/sets/prod/pregen/chain/wildcard-ecc256.pem|certificate|ECDSA-P-256",
+    "certs/sets/prod/pregen/chain/wildcard-ecc384.pem|certificate|ECDSA-P-384",
+    "certs/src/crt/ca-edellroot.crt|certificate|RSA-2048"
+  ],
+  "known_misses": [
+    {
+      "where": "certs/src/dhparam/dh-composite.pem:1",
+      "what": "PEM DH PARAMETERS (composite and small-subgroup groups, plus certs/sets/*/pregen/dhparam/dh2048..dh32768.pem)",
+      "why": "the key-file detector has no rule for 'BEGIN DH PARAMETERS'; deliberately broken DH groups are invisible"
+    },
+    {
+      "where": "nginx-includes/ssl-v2.conf:6",
+      "what": "ssl_protocols SSLv2 / SSLv3 (ssl-v3.conf:6), TLSv1/1.1 and cipher strings with RC4/3DES/NULL (tls-defaults.conf:8-9, and 9 more *.conf)",
+      "why": "no detector parses nginx ssl_protocols / ssl_ciphers directives"
+    },
+    {
+      "where": "certs/sets/prod/pregen/chain/wildcard-sha1-intermediate.pem",
+      "what": "chain files with several certificates of the same key type collapse to one file|certificate|RSA-2048 key",
+      "why": "label-key granularity, not a scanner miss: the scanner reports each cert, the harness key cannot tell a SHA-256 leaf from a SHA-1 intermediate in the same file"
+    }
+  ]
+}

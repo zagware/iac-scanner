@@ -1,0 +1,303 @@
+{
+  "repo": "paramiko",
+  "commit": "0e9ccb91e0f9a68f2587233d523ad7fe46e730fe",
+  "assets": {
+    "paramiko/config.py|algorithm|SHA-1": {
+      "label": "tp-nonsecurity",
+      "note": "%C token for ssh_config: SHA-1 of host/port/user only names a ControlPath, not a security control"
+    },
+    "paramiko/ecdsakey.py|algorithm|ECDSA": {
+      "label": "tp"
+    },
+    "paramiko/ed25519key.py|algorithm|Ed25519": {
+      "label": "tp"
+    },
+    "paramiko/ed25519key.py|algorithm|bcrypt": {
+      "label": "tp"
+    },
+    "paramiko/hostkeys.py|algorithm|HMAC-SHA-1": {
+      "label": "tp"
+    },
+    "paramiko/hostkeys.py|algorithm|SHA-1": {
+      "label": "fp",
+      "note": "sha1().digest_size only sizes the salt (:294, :299) and sha1 is the HMAC digestmod (:300, already reported as HMAC-SHA-1 MEDIUM); bare SHA-1 HIGH is a duplicate with the wrong severity"
+    },
+    "paramiko/kex_curve25519.py|algorithm|SHA-256": {
+      "label": "tp"
+    },
+    "paramiko/kex_curve25519.py|algorithm|X25519": {
+      "label": "tp"
+    },
+    "paramiko/kex_ecdh_nist.py|algorithm|ECDH": {
+      "label": "tp"
+    },
+    "paramiko/kex_ecdh_nist.py|algorithm|ECDSA": {
+      "label": "tp"
+    },
+    "paramiko/kex_ecdh_nist.py|algorithm|SHA-256": {
+      "label": "tp"
+    },
+    "paramiko/kex_ecdh_nist.py|algorithm|SHA-384": {
+      "label": "tp"
+    },
+    "paramiko/kex_ecdh_nist.py|algorithm|SHA-512": {
+      "label": "tp"
+    },
+    "paramiko/kex_gex.py|algorithm|SHA-256": {
+      "label": "tp"
+    },
+    "paramiko/kex_group14.py|algorithm|SHA-256": {
+      "label": "tp"
+    },
+    "paramiko/kex_group16.py|algorithm|SHA-512": {
+      "label": "tp"
+    },
+    "paramiko/kex_mlkem.py|algorithm|ML-KEM-768": {
+      "label": "tp"
+    },
+    "paramiko/kex_mlkem.py|algorithm|SHA-256": {
+      "label": "tp"
+    },
+    "paramiko/kex_mlkem.py|algorithm|X25519": {
+      "label": "tp"
+    },
+    "paramiko/packet.py|algorithm|HMAC": {
+      "label": "tp"
+    },
+    "paramiko/pkey.py|algorithm|AES": {
+      "label": "tp",
+      "note": "OpenSSH private-key decryption; mode comes from the cipher table, so no mode is right"
+    },
+    "paramiko/pkey.py|algorithm|MD5": {
+      "label": "tp",
+      "note": "legacy MD5 host-key fingerprint (PKey.get_fingerprint)"
+    },
+    "paramiko/pkey.py|algorithm|SHA-256": {
+      "label": "tp"
+    },
+    "paramiko/pkey.py|algorithm|bcrypt": {
+      "label": "tp"
+    },
+    "paramiko/rsakey.py|algorithm|RSA": {
+      "label": "tp"
+    },
+    "paramiko/sftp_server.py|algorithm|MD5": {
+      "label": "tp-nonsecurity",
+      "note": "SFTP check-file extension: file checksum offered to the client, not a security control"
+    },
+    "paramiko/sftp_server.py|algorithm|SHA-1": {
+      "label": "tp-nonsecurity",
+      "note": "SFTP check-file extension: file checksum offered to the client, not a security control"
+    },
+    "paramiko/transport.py|algorithm|HMAC-MD5": {
+      "label": "tp",
+      "note": "SSH MAC table: the hash class is the HMAC digest (hmac-* algorithms)."
+    },
+    "paramiko/transport.py|algorithm|HMAC-SHA-1": {
+      "label": "tp",
+      "note": "SSH MAC table: the hash class is the HMAC digest (hmac-* algorithms)."
+    },
+    "paramiko/transport.py|algorithm|HMAC-SHA-256": {
+      "label": "tp",
+      "note": "SSH MAC table: the hash class is the HMAC digest (hmac-* algorithms)."
+    },
+    "paramiko/transport.py|algorithm|HMAC-SHA-512": {
+      "label": "tp",
+      "note": "SSH MAC table: the hash class is the HMAC digest (hmac-* algorithms)."
+    },
+    "paramiko/transport.py|algorithm|SHA-1": {
+      "label": "tp",
+      "note": "Fallback kex exchange hash (hash_algo = sha1) for engines that name none: a real SHA-1 use in key derivation."
+    },
+    "tests/_support/ecdsa-256.key|related-crypto-material|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "tests/_support/ed25519.key|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "tests/_support/ed448.key|related-crypto-material|Ed448": {
+      "label": "tp"
+    },
+    "tests/_support/rsa-lonely.key|related-crypto-material|RSA-1024": {
+      "label": "tp"
+    },
+    "tests/_support/rsa-passphrased.key|related-crypto-material|RSA-3072": {
+      "label": "tp"
+    },
+    "tests/_support/rsa.key|related-crypto-material|RSA-1024": {
+      "label": "tp"
+    },
+    "tests/_util.py|algorithm|Ed25519": {
+      "label": "tp"
+    },
+    "tests/_util.py|algorithm|RSA": {
+      "label": "tp"
+    },
+    "tests/agent.py|algorithm|RSA": {
+      "label": "tp"
+    },
+    "tests/auth.py|algorithm|Ed25519": {
+      "label": "tp"
+    },
+    "tests/auth.py|algorithm|RSA": {
+      "label": "tp"
+    },
+    "tests/badhash_key1.ed25519.key|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "tests/badhash_key2.ed25519.key|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "tests/conftest.py|algorithm|RSA": {
+      "label": "tp"
+    },
+    "tests/pkey.py|algorithm|Ed25519": {
+      "label": "tp"
+    },
+    "tests/pkey.py|algorithm|RSA": {
+      "label": "tp"
+    },
+    "tests/test_client.py|algorithm|ECDSA": {
+      "label": "tp"
+    },
+    "tests/test_client.py|algorithm|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "tests/test_client.py|algorithm|Ed25519": {
+      "label": "tp"
+    },
+    "tests/test_client.py|algorithm|RSA": {
+      "label": "tp"
+    },
+    "tests/test_client.py|algorithm|RSA-2048": {
+      "label": "tp"
+    },
+    "tests/test_ecdsa_384.key|related-crypto-material|ECDSA-P-384": {
+      "label": "tp"
+    },
+    "tests/test_ecdsa_384_openssh.key|related-crypto-material|ECDSA-P-384": {
+      "label": "tp"
+    },
+    "tests/test_ecdsa_521.key|related-crypto-material|ECDSA-P-521": {
+      "label": "tp"
+    },
+    "tests/test_ed25519-funky-padding.key|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "tests/test_ed25519-funky-padding_password.key|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "tests/test_ed25519_password.key|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "tests/test_hostkeys.py|algorithm|Ed25519": {
+      "label": "tp"
+    },
+    "tests/test_hostkeys.py|algorithm|RSA": {
+      "label": "tp"
+    },
+    "tests/test_hostkeys.py|related-crypto-material|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "tests/test_hostkeys.py|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "tests/test_kex.py|algorithm|RSA": {
+      "label": "tp"
+    },
+    "tests/test_kex.py|algorithm|X25519": {
+      "label": "tp"
+    },
+    "tests/test_packetizer.py|algorithm|AES-CBC": {
+      "label": "tp"
+    },
+    "tests/test_packetizer.py|algorithm|SHA-1": {
+      "label": "fp",
+      "note": "sha1 passed as the packetizer MAC digest (set_outbound_cipher(..., sha1, 12, key)) = HMAC-SHA1-96, reported as bare SHA-1 HIGH"
+    },
+    "tests/test_pkey.py|algorithm|ECDSA": {
+      "label": "tp"
+    },
+    "tests/test_pkey.py|algorithm|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "tests/test_pkey.py|algorithm|ECDSA-P-384": {
+      "label": "tp"
+    },
+    "tests/test_pkey.py|algorithm|ECDSA-P-521": {
+      "label": "tp"
+    },
+    "tests/test_pkey.py|algorithm|Ed25519": {
+      "label": "tp"
+    },
+    "tests/test_pkey.py|algorithm|MD5": {
+      "label": "tp",
+      "note": "util.generate_key_bytes(md5, ...) = OpenSSL legacy EVP_BytesToKey KDF for PEM keys"
+    },
+    "tests/test_pkey.py|algorithm|RSA": {
+      "label": "tp"
+    },
+    "tests/test_pkey.py|algorithm|RSA-4096": {
+      "label": "tp"
+    },
+    "tests/test_pkey.py|related-crypto-material|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "tests/test_pkey.py|related-crypto-material|ECDSA-P-384": {
+      "label": "tp"
+    },
+    "tests/test_pkey.py|related-crypto-material|ECDSA-P-521": {
+      "label": "tp"
+    },
+    "tests/test_pkey.py|related-crypto-material|RSA-1024": {
+      "label": "tp"
+    },
+    "tests/test_pkey.py|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "tests/test_rsa.key.pub|related-crypto-material|RSA-1024": {
+      "label": "tp"
+    },
+    "tests/test_rsa_openssh.key|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "tests/test_rsa_openssh_nopad.key|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "tests/test_ssh_exception.py|algorithm|RSA-2048": {
+      "label": "tp"
+    },
+    "tests/test_transport.py|algorithm|RSA": {
+      "label": "tp"
+    },
+    "tests/test_util.py|algorithm|SHA-1": {
+      "label": "tp",
+      "note": "util.generate_key_bytes(sha1, ...) legacy key derivation"
+    }
+  },
+  "must_find": [
+    "paramiko/kex_curve25519.py|algorithm|X25519",
+    "paramiko/kex_ecdh_nist.py|algorithm|ECDH",
+    "paramiko/hostkeys.py|algorithm|HMAC-SHA-1",
+    "paramiko/pkey.py|algorithm|bcrypt",
+    "tests/_support/rsa.key|related-crypto-material|RSA-1024",
+    "tests/test_packetizer.py|algorithm|AES-CBC"
+  ],
+  "known_misses": [
+    {
+      "where": "paramiko/transport.py:231",
+      "what": "SSH cipher table: aes128/192/256-ctr, aes128/192/256-cbc, 3des-cbc (algorithms.AES / TripleDES with modes.CTR/CBC) and aes128/256-gcm (aead.AESGCM, :273)",
+      "why": "algorithm classes stored as dict values ({\"class\": algorithms.AES, \"mode\": modes.CTR}) are not calls, so the Python detector never sees them; 3DES-CBC (weak) is missed entirely"
+    },
+    {
+      "where": "paramiko/kex_group14.py:42",
+      "what": "finite-field DH (MODP group 14, 2048-bit) via pow(G, x, P); likewise kex_group16.py and kex_gex.py",
+      "why": "hand-rolled modular exponentiation with a literal prime is not recognised as DH"
+    },
+    {
+      "where": "paramiko/rsakey.py:171",
+      "what": "RSA PKCS#1 v1.5 signing (key.sign(data, padding.PKCS1v15(), hash))",
+      "why": "no rule for RSA sign/verify with padding objects"
+    }
+  ]
+}

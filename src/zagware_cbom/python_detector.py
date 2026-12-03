@@ -28,7 +28,8 @@ import typing
 from collections.abc import Callable
 from pathlib import Path
 
-from .common import ASSET_TYPES, FAMILIES, MAX_FILE_BYTES, PRIMITIVES, finalize, walk
+from .common import (ASSET_TYPES, FAMILIES, MAX_FILE_BYTES, PARSE_ERROR, PRIMITIVES, finalize, not_inspected,
+                     run_file, walk)
 
 DETECTOR = "zagware:python"
 
@@ -545,11 +546,16 @@ def _entry(node: ast.expr, table: _Table | None, scope: _Scope) -> dict | None:
 
 _CONTEXT_FAMILIES = frozenset({"MD5", "SHA-1"})
 _SINK_WORDS = frozenset({"cache", "etag", "checksum", "dedup", "dedupe"})
-# A name that also says any of these is never a non-security sink.
-_VETO_WORDS = frozenset({"password", "passwd", "pwd", "secret", "token", "signature", "sig",
-                         "auth", "salt", "hmac", "nonce", "credential"})
+# Credential words: a name that says any of these is never a sink, and a
+# digest whose input or enclosing function says one is never non-security.
+# "key" alone is deliberately absent (``cache_key`` is the canonical sink).
+_VETO_WORDS = frozenset({"password", "passwd", "pwd", "passphrase", "pass", "secret", "token",
+                         "credential", "credentials", "creds", "auth", "session", "private",
+                         "privkey", "apikey", "otp", "pin", "signature", "sig", "sign",
+                         "signing", "hmac", "nonce", "salt"})
 _WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 _DIGEST_METHODS = frozenset({"digest", "hexdigest"})
+_METADATA_ATTRS = frozenset({"digest_size", "block_size", "name"})
 _HEADER_SETTERS = frozenset({"set", "add", "setdefault", "set_header", "add_header"})
 _CONTAINER_METHODS = frozenset({"get", "set", "add", "setdefault", "pop", "discard"})
 _SCOPE_NODES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef, ast.Module)
@@ -564,6 +570,20 @@ def _word(word: str) -> str:
     return word
 
 
+def _words(name: str) -> set[str]:
+    """Lower-cased words of an identifier (snake_case, camelCase, digits),
+    plus each adjacent pair joined (``ETag`` -> ``etag``, ``api_key`` ->
+    ``apikey``); a plural ``s`` on a sink word is dropped."""
+    words = _WORD.findall(name)
+    candidates = {_word(w) for w in words}
+    candidates.update(_word(a + b) for a, b in zip(words, words[1:]))
+    return candidates
+
+
+def _credential(name: object) -> bool:
+    return type(name) is str and len(name) <= _MAX_STR_LITERAL and not _words(name).isdisjoint(_VETO_WORDS)
+
+
 def _matches(name: object) -> bool:
     """True when an identifier or literal key names a cache/ETag/checksum/
     dedupe value: one of its words (split on non-alphanumerics and camelCase;
@@ -571,9 +591,7 @@ def _matches(name: object) -> bool:
     ignored) is a sink word and none is a veto word."""
     if type(name) is not str or len(name) > _MAX_STR_LITERAL:
         return False
-    words = _WORD.findall(name)
-    candidates = {_word(w) for w in words}
-    candidates.update(_word(a + b) for a, b in zip(words, words[1:]))
+    candidates = _words(name)
     return not candidates.isdisjoint(_SINK_WORDS) and candidates.isdisjoint(_VETO_WORDS)
 
 
@@ -589,8 +607,14 @@ class _Flow:
     """Decides whether an MD5/SHA-1 call is non-security. Heuristic, and
     deliberately conservative: anything not listed here means "no context".
 
-    * ``usedforsecurity=False`` as a literal keyword: non-security. Any other
+    * ``usedforsecurity=False`` as a literal keyword: non-security, even when
+      the input is credential-named: it is the developer's explicit API
+      declaration, so it wins over the name heuristics below. Any other
       ``usedforsecurity`` value: never non-security.
+    * Credential veto: never non-security when an enclosing function is
+      credential-named (``def hash_password``) or the digest's input (call
+      arguments, ``h.update(...)`` arguments, and the values assigned to
+      names read there, transitively) mentions a credential word.
     * Otherwise the call's value (through ``.digest()``/``.hexdigest()`` and
       f-string interpolation) must reach at least one sink and nothing else.
       Sinks: assignment to an attribute named like a sink (``self.etag =``);
@@ -610,12 +634,15 @@ class _Flow:
       sink-named variable is a sink itself (unused is fine); any other
       variable needs at least one read reaching a sink."""
 
-    __slots__ = ("tree", "parents", "names")
+    __slots__ = ("tree", "parents", "names", "memo")
 
     def __init__(self, tree: ast.Module) -> None:
         self.tree = tree
         self.parents: dict[ast.AST, ast.AST] | None = None
         self.names: dict[ast.AST, dict[str, list]] = {}
+        # (scope, name, depth) -> verdict; keeps a name read k times per hop
+        # from costing k**depth.
+        self.memo: dict[tuple, int] = {}
 
     def non_security(self, call: ast.Call) -> bool:
         for keyword in call.keywords:
@@ -625,7 +652,103 @@ class _Flow:
         if self.parents is None:
             self.parents = {child: node for node in ast.walk(self.tree)
                             for child in ast.iter_child_nodes(node)}
+        current = self.parents.get(call)
+        while current is not None:
+            if type(current) in _FUNCS and _credential(current.name):  # type: ignore[attr-defined]
+                return False
+            current = self.parents.get(current)
+        inputs = list(call.args)
+        inputs.extend(k.value for k in call.keywords)
+        if self._tainted(inputs, call):
+            return False
         return self._value(call, 0) == _SINK
+
+    def _index(self, scope: ast.AST) -> dict[str, list]:
+        index = self.names.get(scope)
+        if index is None:
+            index = self.names[scope] = _name_index(scope)
+        return index
+
+    def _tainted(self, exprs: list, at: ast.AST) -> bool:
+        """True when any of ``exprs`` (or a value assigned to a name read in
+        them, followed within the scope of ``at``) names a credential."""
+        scope = self._scope(at)
+        index = self._index(scope) if scope is not None else {}
+        seen: set[str] = set()
+        todo = list(exprs)
+        while todo:
+            for node in ast.walk(todo.pop()):
+                kind = type(node)
+                if kind is ast.Name:
+                    name = node.id  # type: ignore[attr-defined]
+                    if name in seen:
+                        continue
+                    seen.add(name)
+                    if _credential(name):
+                        return True
+                    entry = index.get(name)
+                    if entry is not None:
+                        for store in entry[3]:
+                            value = getattr(self.parents.get(store), "value", None)  # type: ignore[union-attr]
+                            if value is not None and value is not store:
+                                todo.append(value)
+                elif kind is ast.Attribute and _credential(node.attr):  # type: ignore[attr-defined]
+                    return True
+        return False
+
+    def hmac_table_value(self, ref: ast.AST) -> bool:
+        """True for a constructor reference that is a value in a dict literal
+        under a string key naming HMAC, directly or one table up (paramiko's
+        ``{"hmac-sha1": {"class": sha1, "size": 20}}``): the hash there is an
+        HMAC digest, not a bare hash."""
+        if self.parents is None:
+            self.parents = {child: node for node in ast.walk(self.tree)
+                            for child in ast.iter_child_nodes(node)}
+        node = ref
+        for _ in range(2):
+            table = self.parents.get(node)
+            if type(table) is not ast.Dict:
+                return False
+            for key, value in zip(table.keys, table.values):  # type: ignore[attr-defined]
+                if value is node and type(key) is ast.Constant and isinstance(key.value, str) \
+                        and "hmac" in key.value.lower():  # type: ignore[attr-defined]
+                    return True
+            node = table
+        return False
+
+    def metadata_only(self, call: ast.Call, used: list[int]) -> bool:
+        """True for a fresh hash object that never hashes anything and is
+        only read for ``.digest_size``/``.block_size``/``.name`` (paramiko's
+        ``os.urandom(sha1().digest_size)``): no data argument (arguments the
+        rule consumed, such as ``hashlib.new``'s name, and
+        ``usedforsecurity`` don't count), and either that attribute read
+        directly or a once-bound name whose every read is such an attribute."""
+        if any(id(a) not in used for a in call.args):
+            return False
+        for keyword in call.keywords:
+            if keyword.arg != "usedforsecurity" and id(keyword.value) not in used:
+                return False
+        if self.parents is None:
+            self.parents = {child: node for node in ast.walk(self.tree)
+                            for child in ast.iter_child_nodes(node)}
+        parents = self.parents
+        parent = parents.get(call)
+        if type(parent) is ast.Attribute:
+            return parent.attr in _METADATA_ATTRS  # type: ignore[attr-defined]
+        if type(parent) is not ast.Assign or len(parent.targets) != 1:  # type: ignore[attr-defined]
+            return False
+        target = parent.targets[0]  # type: ignore[attr-defined]
+        scope = self._scope(parent)
+        if type(target) is not ast.Name or scope is None:
+            return False
+        stores, uses, bad, _ = self._index(scope).get(target.id, (0, (), True, ()))
+        if bad or stores != 1 or not uses:
+            return False
+        for use in uses:
+            attribute = parents.get(use)
+            if type(attribute) is not ast.Attribute or attribute.attr not in _METADATA_ATTRS:  # type: ignore[attr-defined]
+                return False
+        return True
 
     def _scope(self, node: ast.AST) -> ast.AST | None:
         parents = self.parents
@@ -649,6 +772,8 @@ class _Flow:
                     continue
                 if (attr == "update" and type(node) is ast.Name
                         and type(parents.get(grand)) is ast.Expr):  # type: ignore[union-attr]
+                    if self._tainted([*grand.args, *(k.value for k in grand.keywords)], grand):  # type: ignore[union-attr]
+                        return _REJECT
                     return _NEUTRAL
                 return _REJECT
             if kind is ast.FormattedValue:
@@ -714,13 +839,18 @@ class _Flow:
         scope = self._scope(target)
         if scope is None:
             return _REJECT
-        index = self.names.get(scope)
-        if index is None:
-            index = self.names[scope] = _name_index(scope)
-        stores, uses, bad = index.get(target.id, (0, (), True))
+        key = (scope, target.id, depth)
+        result = self.memo.get(key)
+        if result is not None:
+            return result
+        result = self.memo[key] = self._name_uncached(scope, target.id, depth)
+        return result
+
+    def _name_uncached(self, scope: ast.AST, name: str, depth: int) -> int:
+        stores, uses, bad, _ = self._index(scope).get(name, (0, (), True, ()))
         if bad or stores != 1:
             return _REJECT
-        sink = _matches(target.id)
+        sink = _matches(name)
         for use in uses:
             result = self._value(use, depth + 1)
             if result == _REJECT:
@@ -730,7 +860,7 @@ class _Flow:
 
 
 def _name_index(scope: ast.AST) -> dict[str, list]:
-    """name -> [stores, loads, bad] over ``scope``'s whole subtree (nested
+    """name -> [stores, loads, bad, store nodes] over ``scope``'s whole subtree (nested
     scopes included, which only ever makes the heuristic more conservative);
     ``bad`` marks names also bound or declared some other way."""
     index: dict[str, list] = {}
@@ -738,7 +868,7 @@ def _name_index(scope: ast.AST) -> dict[str, list]:
     def info(name: str) -> list:
         entry = index.get(name)
         if entry is None:
-            entry = index[name] = [0, [], False]
+            entry = index[name] = [0, [], False, []]
         return entry
 
     for node in ast.walk(scope):
@@ -750,6 +880,7 @@ def _name_index(scope: ast.AST) -> dict[str, list]:
                 entry[1].append(node)
             elif ctx is ast.Store:
                 entry[0] += 1
+                entry[3].append(node)
             else:
                 entry[2] = True
         elif kind is ast.Global or kind is ast.Nonlocal:
@@ -802,6 +933,9 @@ def _apply(rule: _Rule, node: ast.expr, canonical: str, evidence: str, scope: _S
                     continue
             patches = [{t: e[s] for t, s in arg.fields.items()} for e in entries]
             variants = [{**v, **p} for v in variants for p in patches]
+    if (type(node) is ast.Call and all(v["primitive"] == "hash" for v in variants)
+            and flow.metadata_only(node, used)):  # type: ignore[arg-type]
+        return
     emitted = False
     line = node.lineno
     for v in variants:
@@ -822,6 +956,19 @@ def _apply(rule: _Rule, node: ast.expr, canonical: str, evidence: str, scope: _S
         consumed.update(used)
 
 
+# The hashlib-constructor rule, whose references in an HMAC table are HMACs.
+_HASH_RULE = "ZCB-PY-0001"
+
+
+def _hash_name(family: str, parameter: str) -> str:
+    """A digest's display name as HMAC's parameter: SHA-256, SHA3-384, SHA-1, MD5."""
+    if family == "SHA-2" and parameter:
+        return f"SHA-{parameter}"
+    if family == "SHA-3" and parameter:
+        return f"SHA3-{parameter}"
+    return family
+
+
 def detect_source(tree: ast.Module, file_path: str) -> list[dict]:
     """Detections for one parsed module (unsorted, may contain duplicates)."""
     out: list[dict] = []
@@ -839,7 +986,11 @@ def detect_source(tree: ast.Module, file_path: str) -> list[dict]:
         canonical = _canonical(qualname)
         rule = (_CALL_RULES if is_call else _REF_RULES).get(canonical)
         if rule is not None:
+            first = len(out)
             _apply(rule, node, canonical, qualname, scope, consumed, out, file_path, flow)
+            if not is_call and rule.id == _HASH_RULE and flow.hmac_table_value(node):
+                for d in out[first:]:
+                    d.update(family="HMAC", primitive="mac", parameter=_hash_name(d["family"], d["parameter"]))
     return out
 
 
@@ -859,13 +1010,19 @@ def scan(root: str, is_excluded: Callable[[str], bool], stats: dict | None = Non
     for rel, data in walk(root, is_excluded, lambda name: name.endswith(".py"), counts):
         if not _PREFILTER.search(data):
             continue
-        try:
-            tree = ast.parse(data, filename="<scanned>")
-            counts["files_parsed"] += 1
-            found.extend(detect_source(tree, rel))
-        except (SyntaxError, ValueError, RecursionError, MemoryError):
-            counts["parse_errors"] += 1
-            _log.debug("cbom python: skipped unparsable file %s", rel)
+        found.extend(run_file(counts, rel, lambda: _analyse(data, rel, counts)))
     if stats is not None:
         stats.update(counts)
     return finalize(found)
+
+
+def _analyse(data: bytes, rel: str, counts: dict) -> list[dict]:
+    try:
+        tree = ast.parse(data, filename="<scanned>")
+        counts["files_parsed"] += 1
+        return detect_source(tree, rel)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        counts["parse_errors"] += 1
+        not_inspected(counts, rel, PARSE_ERROR)
+        _log.debug("cbom python: skipped unparsable file %s", rel)
+        return []

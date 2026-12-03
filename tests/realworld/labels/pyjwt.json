@@ -1,0 +1,122 @@
+{
+  "repo": "pyjwt",
+  "commit": "0d231bfe088fc9af9a102ad04533daa50cbb2ac5",
+  "assets": {
+    "jwt/algorithms.py|algorithm|ECDSA": {
+      "label": "tp"
+    },
+    "jwt/algorithms.py|algorithm|Ed25519": {
+      "label": "tp"
+    },
+    "jwt/algorithms.py|algorithm|Ed448": {
+      "label": "tp"
+    },
+    "jwt/algorithms.py|algorithm|HMAC": {
+      "label": "tp"
+    },
+    "jwt/algorithms.py|algorithm|SHA-256": {
+      "label": "tp"
+    },
+    "jwt/algorithms.py|algorithm|SHA-384": {
+      "label": "tp"
+    },
+    "jwt/algorithms.py|algorithm|SHA-512": {
+      "label": "tp"
+    },
+    "tests/keys/testkey2_rsa.pub.pem|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "tests/keys/testkey_ec.priv|related-crypto-material|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "tests/keys/testkey_ec.pub|related-crypto-material|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "tests/keys/testkey_ec_secp192r1.priv|related-crypto-material|ECDSA-P-192": {
+      "label": "tp"
+    },
+    "tests/keys/testkey_ec_ssh.pub|related-crypto-material|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "tests/keys/testkey_ed25519.pem|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "tests/keys/testkey_ed25519.pub.pem|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "tests/keys/testkey_ed25519.pub|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "tests/keys/testkey_ed25519|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "tests/keys/testkey_pkcs1.pub.pem|related-crypto-material|RSA-1024": {
+      "label": "tp"
+    },
+    "tests/keys/testkey_rsa.cer|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "tests/keys/testkey_rsa.priv|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "tests/keys/testkey_rsa.pub|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "tests/test_advisory.py|related-crypto-material|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "tests/test_advisory.py|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "tests/test_algorithms.py|algorithm|ECDSA-P-256": {
+      "label": "tp",
+      "note": "ES256 requested in jwt.encode; ES256 is ECDSA P-256 by definition (the test passes a P-384 key to provoke InvalidKeyError)"
+    },
+    "tests/test_algorithms.py|algorithm|HMAC-SHA-256": {
+      "label": "tp"
+    },
+    "tests/test_algorithms.py|algorithm|RSA-1024": {
+      "label": "tp"
+    },
+    "tests/test_api_jws.py|algorithm|HMAC-SHA-256": {
+      "label": "tp"
+    },
+    "tests/test_jwks_client.py|algorithm|RSA": {
+      "label": "tp"
+    },
+    "tests/test_jwt.py|algorithm|HMAC-SHA-256": {
+      "label": "tp"
+    }
+  },
+  "must_find": [
+    "jwt/algorithms.py|algorithm|HMAC",
+    "jwt/algorithms.py|algorithm|ECDSA",
+    "jwt/algorithms.py|algorithm|Ed25519",
+    "jwt/algorithms.py|algorithm|SHA-256",
+    "tests/keys/testkey_ec_secp192r1.priv|related-crypto-material|ECDSA-P-192",
+    "tests/keys/testkey_pkcs1.pub.pem|related-crypto-material|RSA-1024",
+    "tests/test_algorithms.py|algorithm|RSA-1024"
+  ],
+  "known_misses": [
+    {
+      "where": "jwt/algorithms.py:683",
+      "what": "RSA PKCS#1 v1.5 signatures (key.sign(msg, padding.PKCS1v15(), hash)) for RS256/384/512",
+      "why": "Python detector has no rule for cryptography's RSAPrivateKey.sign/verify with padding.PKCS1v15(); RSA appears only when a key is generated"
+    },
+    {
+      "where": "jwt/algorithms.py:921",
+      "what": "RSASSA-PSS (padding.PSS(mgf=padding.MGF1(...))) for PS256/384/512",
+      "why": "no rule for cryptography padding.PSS / MGF1"
+    },
+    {
+      "where": "jwt/algorithms.py:508",
+      "what": "hashes.SHA256/SHA384/SHA512 class attributes used as RSA/EC signature hashes",
+      "why": "cryptography.hazmat.primitives.hashes.SHA* referenced without a call are not reported (hashlib equivalents at :320 are)"
+    },
+    {
+      "where": "jwt/algorithms.py:159",
+      "what": "ECAlgorithm(SHA256, SECP256R1) / SECP256K1 / SECP384R1 / SECP521R1 curve bindings",
+      "why": "curve classes passed as constructor arguments are not resolved, so jwt/algorithms.py reports ECDSA without a curve and secp256k1 (ES256K) is never inventoried"
+    }
+  ]
+}

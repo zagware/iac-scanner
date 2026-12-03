@@ -1,0 +1,114 @@
+{
+ "repo": "jwt-dotnet",
+ "commit": "25df621b950220035996ffb5fccf3a3d30828ee4",
+ "assets": {
+  "src/JWT/Algorithms/ES256Algorithm.cs|algorithm|SHA-256": {
+   "label": "tp"
+  },
+  "src/JWT/Algorithms/ES384Algorithm.cs|algorithm|SHA-384": {
+   "label": "tp"
+  },
+  "src/JWT/Algorithms/ES512Algorithm.cs|algorithm|SHA-512": {
+   "label": "tp"
+  },
+  "src/JWT/Algorithms/HMACSHA256Algorithm.cs|algorithm|HMAC-SHA-256": {
+   "label": "tp"
+  },
+  "src/JWT/Algorithms/HMACSHA256Algorithm.cs|algorithm|SHA-256": {
+   "label": "tp"
+  },
+  "src/JWT/Algorithms/HMACSHA384Algorithm.cs|algorithm|HMAC-SHA-384": {
+   "label": "tp"
+  },
+  "src/JWT/Algorithms/HMACSHA384Algorithm.cs|algorithm|SHA-384": {
+   "label": "tp"
+  },
+  "src/JWT/Algorithms/HMACSHA512Algorithm.cs|algorithm|HMAC-SHA-512": {
+   "label": "tp"
+  },
+  "src/JWT/Algorithms/HMACSHA512Algorithm.cs|algorithm|SHA-512": {
+   "label": "tp"
+  },
+  "src/JWT/Algorithms/RS1024Algorithm.cs|algorithm|SHA-512": {
+   "label": "tp"
+  },
+  "src/JWT/Algorithms/RS2048Algorithm.cs|algorithm|SHA-512": {
+   "label": "tp"
+  },
+  "src/JWT/Algorithms/RS256Algorithm.cs|algorithm|SHA-256": {
+   "label": "tp"
+  },
+  "src/JWT/Algorithms/RS384Algorithm.cs|algorithm|SHA-384": {
+   "label": "tp"
+  },
+  "src/JWT/Algorithms/RS4096Algorithm.cs|algorithm|SHA-512": {
+   "label": "tp"
+  },
+  "src/JWT/Algorithms/RS512Algorithm.cs|algorithm|SHA-512": {
+   "label": "tp"
+  },
+  "tests/JWT.Tests.Common/Algorithms/ECDSAAlgorithmFactoryTests.cs|algorithm|ECDSA-P-256": {
+   "label": "tp"
+  },
+  "tests/JWT.Tests.Common/Algorithms/ECDSAAlgorithmFactoryTests.cs|algorithm|ECDSA-P-384": {
+   "label": "tp"
+  },
+  "tests/JWT.Tests.Common/Algorithms/ECDSAAlgorithmTests.cs|algorithm|ECDSA": {
+   "label": "tp"
+  },
+  "tests/JWT.Tests.Common/Algorithms/ECDSAAlgorithmTests.cs|algorithm|ECDSA-P-256": {
+   "label": "tp"
+  },
+  "tests/JWT.Tests.Common/Algorithms/ECDSAAlgorithmTests.cs|algorithm|ECDSA-P-384": {
+   "label": "tp"
+  },
+  "tests/JWT.Tests.Common/Algorithms/ECDSAAlgorithmTests.cs|algorithm|ECDSA-P-521": {
+   "label": "tp"
+  },
+  "tests/JWT.Tests.Common/Algorithms/RSAlgorithmFactoryTests.cs|algorithm|RSA-1024": {
+   "label": "tp"
+  },
+  "tests/JWT.Tests.Common/Algorithms/RSAlgorithmTests.cs|algorithm|RSA-1024": {
+   "label": "tp"
+  },
+  "tests/JWT.Tests.Common/Builder/JwtBuilderEncodeTests.cs|algorithm|ECDSA-P-256": {
+   "label": "tp"
+  },
+  "tests/JWT.Tests.Common/Models/TestData.cs|algorithm|RSA": {
+   "label": "tp"
+  },
+  "tests/JWT.Tests.Common/WycheproofTests.cs|algorithm|ECDSA": {
+   "label": "tp"
+  },
+  "tests/JWT.Tests.Common/WycheproofTests.cs|algorithm|ECDSA-P-256": {
+   "label": "tp"
+  },
+  "tests/JWT.Tests.Common/WycheproofTests.cs|algorithm|ECDSA-P-384": {
+   "label": "tp"
+  },
+  "tests/JWT.Tests.Common/WycheproofTests.cs|algorithm|ECDSA-P-521": {
+   "label": "tp"
+  },
+  "tests/JWT.Tests.Common/WycheproofTests.cs|algorithm|RSA": {
+   "label": "tp"
+  }
+ },
+ "must_find": [
+  "src/JWT/Algorithms/HMACSHA256Algorithm.cs|algorithm|HMAC-SHA-256",
+  "src/JWT/Algorithms/HMACSHA512Algorithm.cs|algorithm|HMAC-SHA-512",
+  "src/JWT/Algorithms/ES256Algorithm.cs|algorithm|SHA-256",
+  "tests/JWT.Tests.Common/Algorithms/RSAlgorithmTests.cs|algorithm|RSA-1024"
+ ],
+ "known_misses": [
+  {
+   "where": "src/JWT/Algorithms/RSAlgorithm.cs:60",
+   "what": "RSA PKCS#1 v1.5 signing/verification (RSA.SignData(..., RSASignaturePadding.Pkcs1)) behind RS256/384/512 and RS1024/2048/4096",
+   "why": "SignData/VerifyData on an RSA-typed field are not rules; only the HashAlgorithmName is reported"
+  },
+  {
+   "where": "src/JWT/Algorithms/ECDSAAlgorithm.cs:64",
+   "what": "ECDSA signing (ECDsa.SignData) behind ES256/384/512",
+   "why": "SignData/VerifyData on an ECDsa-typed field are not rules; no ECDSA asset in src/"
+  }
+ ]
+}

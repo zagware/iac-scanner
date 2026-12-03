@@ -61,8 +61,8 @@ func hashes(data, out []byte, size int) {
 	xsha3.ShakeSum256(out, data) // want ZCB-GO-0013|SHA-3||
 	xsha3.NewCShake128(nil, nil) // want ZCB-GO-0013|SHA-3||
 	xsha3.NewCShake256(nil, nil) // want ZCB-GO-0013|SHA-3||
-	xsha3.NewLegacyKeccak256()   // want ZCB-GO-0014|SHA-3|256|
-	xsha3.NewLegacyKeccak512()   // want ZCB-GO-0015|SHA-3|512|
+	xsha3.NewLegacyKeccak256()   // want ZCB-GO-0014|Keccak|256|
+	xsha3.NewLegacyKeccak512()   // want ZCB-GO-0015|Keccak|512|
 	md4.New()                    // want ZCB-GO-0050|MD4||
 	ripemd160.New()              // want ZCB-GO-0051|RIPEMD-160||
 	blake2b.Sum256(data)         // want ZCB-GO-0065|BLAKE2|256|

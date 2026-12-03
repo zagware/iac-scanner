@@ -1,0 +1,181 @@
+{
+  "repo": "jjwt",
+  "commit": "fb71496164c71442d08adec4571d9616ed5e1b8d",
+  "assets": {
+    "api/pom.xml|library|JJWT": {
+      "label": "fp",
+      "note": "deps detector reports the jjwt project's own module as a third-party crypto dependency: this pom declares no io.jsonwebtoken dependency (Syft lists the pom's own artifact)"
+    },
+    "bom/pom.xml|library|JJWT": {
+      "label": "tp-nonsecurity",
+      "note": "intra-project dependency on a sibling jjwt module; true, but the repo's own modules are not a third-party crypto dependency"
+    },
+    "extensions/gson/pom.xml|library|JJWT": {
+      "label": "tp-nonsecurity",
+      "note": "intra-project dependency on a sibling jjwt module; true, but the repo's own modules are not a third-party crypto dependency"
+    },
+    "extensions/jackson/pom.xml|library|JJWT": {
+      "label": "tp-nonsecurity",
+      "note": "intra-project dependency on a sibling jjwt module; true, but the repo's own modules are not a third-party crypto dependency"
+    },
+    "extensions/orgjson/pom.xml|library|JJWT": {
+      "label": "tp-nonsecurity",
+      "note": "intra-project dependency on a sibling jjwt module; true, but the repo's own modules are not a third-party crypto dependency"
+    },
+    "extensions/pom.xml|library|JJWT": {
+      "label": "fp",
+      "note": "deps detector reports the jjwt project's own module as a third-party crypto dependency: this pom declares no io.jsonwebtoken dependency (Syft lists the pom's own artifact)"
+    },
+    "impl/pom.xml|library|Bouncy Castle": {
+      "label": "tp",
+      "note": "bcprov/bcpkix test-scope dependency (provider for EdDSA/XDH tests)"
+    },
+    "impl/pom.xml|library|JJWT": {
+      "label": "tp-nonsecurity",
+      "note": "intra-project dependency on a sibling jjwt module; true, but the repo's own modules are not a third-party crypto dependency"
+    },
+    "impl/src/main/java/io/jsonwebtoken/impl/security/ECCurve.java|algorithm|ECDSA": {
+      "label": "tp",
+      "note": "new ECGenParameterSpec(jcaName) resolves NIST curve parameters used by ES* signatures (and ECDH-ES); curve is a variable, so no parameter is right"
+    },
+    "impl/src/main/java/io/jsonwebtoken/impl/security/EcSignatureAlgorithm.java|algorithm|ECDSA": {
+      "label": "tp"
+    },
+    "impl/src/main/java/io/jsonwebtoken/impl/security/Randoms.java|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/ES256.crt.pem|certificate|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/ES256.pkcs8.pem|related-crypto-material|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/ES256.pub.pem|related-crypto-material|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/ES384.crt.pem|certificate|ECDSA-P-384": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/ES384.pkcs8.pem|related-crypto-material|ECDSA-P-384": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/ES384.pub.pem|related-crypto-material|ECDSA-P-384": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/ES512.crt.pem|certificate|ECDSA-P-521": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/ES512.pkcs8.pem|related-crypto-material|ECDSA-P-521": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/ES512.pub.pem|related-crypto-material|ECDSA-P-521": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/Ed25519.pkcs8.pem|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/Ed25519.pub.pem|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/Ed448.pkcs8.pem|related-crypto-material|Ed448": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/Ed448.pub.pem|related-crypto-material|Ed448": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/PS256.pkcs8.pem|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/PS256.pub.pem|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/PS384.pkcs8.pem|related-crypto-material|RSA-3072": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/PS384.pub.pem|related-crypto-material|RSA-3072": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/PS512.pkcs8.pem|related-crypto-material|RSA-4096": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/PS512.pub.pem|related-crypto-material|RSA-4096": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/RS256.crt.pem|certificate|RSA-2048": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/RS256.pkcs8.pem|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/RS256.pub.pem|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/RS384.crt.pem|certificate|RSA-3072": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/RS384.pkcs8.pem|related-crypto-material|RSA-3072": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/RS384.pub.pem|related-crypto-material|RSA-3072": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/RS512.crt.pem|certificate|RSA-4096": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/RS512.pkcs8.pem|related-crypto-material|RSA-4096": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/RS512.pub.pem|related-crypto-material|RSA-4096": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/X25519.pkcs8.pem|related-crypto-material|X25519": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/X25519.pub.pem|related-crypto-material|X25519": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/X448.pkcs8.pem|related-crypto-material|X448": {
+      "label": "tp"
+    },
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/X448.pub.pem|related-crypto-material|X448": {
+      "label": "tp"
+    },
+    "pom.xml|library|JJWT": {
+      "label": "tp-nonsecurity",
+      "note": "intra-project dependency on a sibling jjwt module; true, but the repo's own modules are not a third-party crypto dependency"
+    },
+    "tdjar/pom.xml|library|JJWT": {
+      "label": "tp-nonsecurity",
+      "note": "intra-project dependency on a sibling jjwt module; true, but the repo's own modules are not a third-party crypto dependency"
+    }
+  },
+  "must_find": [
+    "impl/src/main/java/io/jsonwebtoken/impl/security/EcSignatureAlgorithm.java|algorithm|ECDSA",
+    "impl/src/main/java/io/jsonwebtoken/impl/security/Randoms.java|algorithm|CSPRNG",
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/RS512.crt.pem|certificate|RSA-4096",
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/X448.pkcs8.pem|related-crypto-material|X448",
+    "impl/src/test/resources/io/jsonwebtoken/impl/security/Ed448.pub.pem|related-crypto-material|Ed448"
+  ],
+  "known_misses": [
+    {
+      "where": "impl/src/main/java/io/jsonwebtoken/impl/security/JcaTemplate.java:440",
+      "what": "every JCA engine (Cipher/KeyFactory/SecretKeyFactory/KeyGenerator/KeyPairGenerator/KeyAgreement/MessageDigest/Signature/Mac.getInstance(jcaName)) is called with a variable",
+      "why": "JVM detector resolves only literal getInstance arguments; jjwt's algorithm names are constructor arguments elsewhere"
+    },
+    {
+      "where": "impl/src/main/java/io/jsonwebtoken/impl/security/GcmAesAeadAlgorithm.java:39",
+      "what": "\"AES/GCM/NoPadding\" (A128GCM/A192GCM/A256GCM), also AesGcmKeyAlgorithm.java:42",
+      "why": "string constant assigned to a field, then used through JcaTemplate; not resolved"
+    },
+    {
+      "where": "impl/src/main/java/io/jsonwebtoken/impl/security/DefaultMacAlgorithm.java:77",
+      "what": "\"HmacSHA\" + bits (HS256/384/512), HmacAesAeadAlgorithm.java:68 (A*CBC-HS*)",
+      "why": "concatenated JCA names are not resolved"
+    },
+    {
+      "where": "impl/src/main/java/io/jsonwebtoken/impl/security/",
+      "what": "RSA-OAEP / RSA1_5 key wrap, AES-KW, PBES2-HS*+A*KW, ECDH-ES, RSASSA-PSS, EdDSA (Jwts.KEY / Jwts.SIG registries)",
+      "why": "same root cause: algorithm identifiers live in registry constants, never in literal getInstance calls"
+    }
+  ]
+}

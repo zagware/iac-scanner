@@ -22,15 +22,15 @@ The scanner gives the assets it normalises from theia's output fixed ids:
 | `ZCB-TLS-0002` | `theia:opensslconf` | Each `Groups` (or `Curves`) entry in `openssl.cnf`, once theia reports it (the pinned v1.1.2 does not) |
 | `ZCB-CFG-0001` | `theia:opensslconf` | `default_md` in `openssl.cnf` |
 
-**458 rules in total**, plus the crypto-library map at the end.
+**462 detection rules in total**, plus a map of 183 crypto libraries at the end (inventory only, not rules).
 
 ## Python (`zagware:python`)
 
-73 rules, from [`src/zagware_cbom/rules/python.json`](../../src/zagware_cbom/rules/python.json).
+76 rules, from [`src/zagware_cbom/rules/python.json`](../../src/zagware_cbom/rules/python.json).
 
 | Rule | Matches | Asset | Description |
 |---|---|---|---|
-| `ZCB-PY-0001` | `hashlib.md5`, `hashlib.sha1`, `hashlib.sha224`, `hashlib.sha256`, `hashlib.sha384`, `hashlib.sha512`, `hashlib.sha3_224`, `hashlib.sha3_256`, `hashlib.sha3_384`, `hashlib.sha3_512`, `hashlib.shake_128`, `hashlib.shake_256`, `hashlib.blake2b`, `hashlib.blake2s` | algorithm · hash | hashlib named constructors (called, or passed as a function reference). |
+| `ZCB-PY-0001` | `hashlib.md5`, `hashlib.sha1`, `hashlib.sha224`, `hashlib.sha256`, `hashlib.sha384`, `hashlib.sha512`, `hashlib.sha3_224`, `hashlib.sha3_256`, `hashlib.sha3_384`, `hashlib.sha3_512`, `hashlib.shake_128`, `hashlib.shake_256`, `hashlib.blake2b`, `hashlib.blake2s` | algorithm · hash | hashlib named constructors, called or passed as a function reference (a reference is a real use of the hash: pyjwt's `SHA256 = hashlib.sha256`, paramiko's `hash_algo = sha256`). A reference that is a value in a table under a key naming HMAC (paramiko's `{"hmac-sha1": {"class": sha1}}`) is reported as HMAC with that digest. A hash object only read for its size or name is not a use. |
 | `ZCB-PY-0002` | `hashlib.new` | algorithm · hash | hashlib.new(name): digest from the name argument; a non-literal name is not reported. |
 | `ZCB-PY-0003` | `hashlib.pbkdf2_hmac` | algorithm · kdf / PBKDF2 | hashlib.pbkdf2_hmac(hash_name, ...): PBKDF2 with the named HMAC digest. |
 | `ZCB-PY-0004` | `hashlib.scrypt` | algorithm · kdf / scrypt | hashlib.scrypt. |
@@ -80,8 +80,8 @@ The scanner gives the assets it normalises from theia's output fixed ids:
 | `ZCB-PY-0048` | `nacl.secret.Aead` | algorithm · ae / ChaCha20-Poly1305 | PyNaCl Aead: XChaCha20-Poly1305 (IETF); no XChaCha family in the vocabulary, reported as ChaCha20-Poly1305 (same classification). |
 | `ZCB-PY-0049` | `nacl.public.Box`, `nacl.public.SealedBox`, `nacl.public.PrivateKey`, `nacl.public.PrivateKey.generate`, `nacl.public.PublicKey` | algorithm · key-agree / X25519 | PyNaCl public-key Box/SealedBox/keys: X25519 key agreement (the box cipher XSalsa20-Poly1305 is not reported separately). |
 | `ZCB-PY-0050` | `nacl.signing.SigningKey`, `nacl.signing.SigningKey.generate`, `nacl.signing.VerifyKey` | algorithm · signature / EdDSA | PyNaCl signing keys: Ed25519. |
-| `ZCB-PY-0051` | `nacl.pwhash.str`, `nacl.pwhash.argon2id.str`, `nacl.pwhash.argon2id.kdf`, `nacl.pwhash.argon2i.str`, `nacl.pwhash.argon2i.kdf` | algorithm · kdf / Argon2 | PyNaCl Argon2 password hashing (nacl.pwhash.str defaults to argon2id). |
-| `ZCB-PY-0052` | `nacl.pwhash.scryptsalsa208sha256.str`, `nacl.pwhash.scryptsalsa208sha256.kdf`, `nacl.pwhash.scryptsalsa208sha256_str`, `nacl.pwhash.kdf_scryptsalsa208sha256` | algorithm · kdf / scrypt | PyNaCl scrypt password hashing. |
+| `ZCB-PY-0051` | `nacl.pwhash.str`, `nacl.pwhash.argon2id.str`, `nacl.pwhash.argon2id.kdf`, `nacl.pwhash.argon2i.str`, `nacl.pwhash.argon2i.kdf`, `nacl.pwhash.argon2id.verify`, `nacl.pwhash.argon2i.verify` | algorithm · kdf / Argon2 | PyNaCl Argon2 password hashing (nacl.pwhash.str defaults to argon2id). |
+| `ZCB-PY-0052` | `nacl.pwhash.scryptsalsa208sha256.str`, `nacl.pwhash.scryptsalsa208sha256.kdf`, `nacl.pwhash.scryptsalsa208sha256_str`, `nacl.pwhash.kdf_scryptsalsa208sha256`, `nacl.pwhash.scryptsalsa208sha256.verify`, `nacl.pwhash.scryptsalsa208sha256_str_verify`, `nacl.pwhash.scrypt.kdf`, `nacl.pwhash.scrypt.str`, `nacl.pwhash.scrypt.verify` | algorithm · kdf / scrypt | PyNaCl scrypt password hashing. |
 | `ZCB-PY-0053` | `nacl.hash.sha256`, `nacl.hash.sha512`, `nacl.hash.blake2b` | algorithm · hash | PyNaCl nacl.hash digests. |
 | `ZCB-PY-0054` | `nacl.utils.random` | algorithm · drbg / CSPRNG | PyNaCl nacl.utils.random (libsodium CSPRNG). |
 | `ZCB-PY-0055` | `jwt.encode` | algorithm · varies | PyJWT jwt.encode(payload, key, algorithm): algorithm defaults to HS256. |
@@ -103,6 +103,9 @@ The scanner gives the assets it normalises from theia's output fixed ids:
 | `ZCB-PY-0071` | `OpenSSL.SSL.SSL3_VERSION`, `OpenSSL.SSL.TLS1_VERSION`, `OpenSSL.SSL.TLS1_1_VERSION`, `OpenSSL.SSL.TLS1_2_VERSION`, `OpenSSL.SSL.TLS1_3_VERSION` | protocol · other | pyOpenSSL SSL.\*_VERSION constants (set_min/max_proto_version). |
 | `ZCB-PY-0072` | `bcrypt.hashpw`, `bcrypt.checkpw`, `bcrypt.kdf` | algorithm · kdf / bcrypt | bcrypt password hashing. |
 | `ZCB-PY-0073` | `rsa.newkeys` | algorithm · pke / RSA | python-rsa rsa.newkeys(nbits). |
+| `ZCB-PY-0074` | `Crypto.Hash.keccak.new` | algorithm · hash / Keccak | pycryptodome Crypto.Hash.keccak.new(digest_bits=N): pre-standard Keccak (not FIPS 202 SHA-3). |
+| `ZCB-PY-0075` | `cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM768PrivateKey.generate`, `cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM768PrivateKey.from_seed_bytes`, `cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM768PublicKey.from_public_bytes` | algorithm · kem / ML-KEM | cryptography ML-KEM-768 keys (cryptography &gt;= 47). |
+| `ZCB-PY-0076` | `cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM1024PrivateKey.generate`, `cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM1024PrivateKey.from_seed_bytes`, `cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM1024PublicKey.from_public_bytes` | algorithm · kem / ML-KEM | cryptography ML-KEM-1024 keys (cryptography &gt;= 47). |
 
 ## Go (`zagware:go`)
 
@@ -123,8 +126,8 @@ The scanner gives the assets it normalises from theia's output fixed ids:
 | `ZCB-GO-0011` | `crypto/sha3.New384`, `crypto/sha3.Sum384`, `golang.org/x/crypto/sha3.New384`, `golang.org/x/crypto/sha3.Sum384` | algorithm · hash / SHA-3 | SHA3-384 digest. |
 | `ZCB-GO-0012` | `crypto/sha3.New512`, `crypto/sha3.Sum512`, `golang.org/x/crypto/sha3.New512`, `golang.org/x/crypto/sha3.Sum512` | algorithm · hash / SHA-3 | SHA3-512 digest. |
 | `ZCB-GO-0013` | `crypto/sha3.NewSHAKE128`, `crypto/sha3.NewSHAKE256`, `crypto/sha3.SumSHAKE128`, `crypto/sha3.SumSHAKE256`, `crypto/sha3.NewCSHAKE128`, `crypto/sha3.NewCSHAKE256`, `golang.org/x/crypto/sha3.NewShake128`, `golang.org/x/crypto/sha3.NewShake256`, `golang.org/x/crypto/sha3.ShakeSum128`, `golang.org/x/crypto/sha3.ShakeSum256`, `golang.org/x/crypto/sha3.NewCShake128`, `golang.org/x/crypto/sha3.NewCShake256` | algorithm · hash / SHA-3 | SHAKE/cSHAKE extendable-output functions; output length is caller-chosen, so no digest-bit parameter. |
-| `ZCB-GO-0014` | `golang.org/x/crypto/sha3.NewLegacyKeccak256` | algorithm · hash / SHA-3 | Pre-standard Keccak-256 (Ethereum); SHA-3 family with the original padding. |
-| `ZCB-GO-0015` | `golang.org/x/crypto/sha3.NewLegacyKeccak512` | algorithm · hash / SHA-3 | Pre-standard Keccak-512; SHA-3 family with the original padding. |
+| `ZCB-GO-0014` | `golang.org/x/crypto/sha3.NewLegacyKeccak256` | algorithm · hash / Keccak | Pre-standard Keccak-256 (Ethereum keccak256): original padding, not FIPS 202 SHA3-256. |
+| `ZCB-GO-0015` | `golang.org/x/crypto/sha3.NewLegacyKeccak512` | algorithm · hash / Keccak | Pre-standard Keccak-512: original padding, not FIPS 202 SHA3-512. |
 | `ZCB-GO-0016` | `crypto/des.NewCipher` | algorithm · block-cipher / DES | Single DES block cipher. |
 | `ZCB-GO-0017` | `crypto/des.NewTripleDESCipher` | algorithm · block-cipher / 3DES | Triple DES (TDEA) block cipher. |
 | `ZCB-GO-0018` | `crypto/rc4.NewCipher` | algorithm · stream-cipher / RC4 | RC4 stream cipher. |
@@ -234,7 +237,7 @@ The scanner gives the assets it normalises from theia's output fixed ids:
 
 ## JavaScript and TypeScript (`zagware:js`)
 
-38 rules, from [`src/zagware_cbom/rules/js.json`](../../src/zagware_cbom/rules/js.json).
+39 rules, from [`src/zagware_cbom/rules/js.json`](../../src/zagware_cbom/rules/js.json).
 
 | Rule | Matches | Asset | Description |
 |---|---|---|---|
@@ -271,11 +274,12 @@ The scanner gives the assets it normalises from theia's output fixed ids:
 | `ZCB-JS-0031` | `forge.pki.ed25519.generateKeyPair`, `forge.ed25519.generateKeyPair` | algorithm · signature / EdDSA | node-forge forge.pki.ed25519.generateKeyPair(). |
 | `ZCB-JS-0032` | `forge.random.getBytes`, `forge.random.getBytesSync` | algorithm · drbg / CSPRNG | node-forge forge.random.getBytes / getBytesSync (forge's Fortuna-based CSPRNG). |
 | `ZCB-JS-0033` | `forge.pkcs5.pbkdf2` | algorithm · kdf / PBKDF2 | node-forge forge.pkcs5.pbkdf2(password, salt, iterations, keyLength, md): md defaults to SHA-1. |
-| `ZCB-JS-0034` | `CryptoJS.MD5`, `CryptoJS.SHA1`, `CryptoJS.SHA224`, `CryptoJS.SHA256`, `CryptoJS.SHA384`, `CryptoJS.SHA512`, `CryptoJS.SHA3`, `CryptoJS.RIPEMD160`, `CryptoJS.algo.MD5.create`, `CryptoJS.algo.SHA1.create`, `CryptoJS.algo.SHA224.create`, `CryptoJS.algo.SHA256.create`, `CryptoJS.algo.SHA384.create`, `CryptoJS.algo.SHA512.create`, `CryptoJS.algo.SHA3.create`, `CryptoJS.algo.RIPEMD160.create` | algorithm · hash | crypto-js digests: CryptoJS.MD5 / SHA1 / SHA224 / SHA256 / SHA384 / SHA512 / SHA3 / RIPEMD160 and CryptoJS.algo.&lt;alg&gt;.create(). SHA3 reads { outputLength }. |
+| `ZCB-JS-0034` | `CryptoJS.MD5`, `CryptoJS.SHA1`, `CryptoJS.SHA224`, `CryptoJS.SHA256`, `CryptoJS.SHA384`, `CryptoJS.SHA512`, `CryptoJS.SHA3`, `CryptoJS.RIPEMD160`, `CryptoJS.algo.MD5.create`, `CryptoJS.algo.SHA1.create`, `CryptoJS.algo.SHA224.create`, `CryptoJS.algo.SHA256.create`, `CryptoJS.algo.SHA384.create`, `CryptoJS.algo.SHA512.create`, `CryptoJS.algo.SHA3.create`, `CryptoJS.algo.RIPEMD160.create` | algorithm · hash | crypto-js digests: CryptoJS.MD5 / SHA1 / SHA224 / SHA256 / SHA384 / SHA512 / SHA3 / RIPEMD160 and CryptoJS.algo.&lt;alg&gt;.create(). SHA3 is pre-standard Keccak (512-bit default) and reads { outputLength }. |
 | `ZCB-JS-0035` | `CryptoJS.HmacMD5`, `CryptoJS.HmacSHA1`, `CryptoJS.HmacSHA224`, `CryptoJS.HmacSHA256`, `CryptoJS.HmacSHA384`, `CryptoJS.HmacSHA512`, `CryptoJS.HmacSHA3`, `CryptoJS.HmacRIPEMD160` | algorithm · mac / HMAC | crypto-js HMAC helpers: CryptoJS.HmacMD5 / HmacSHA1 / HmacSHA256 / ... |
 | `ZCB-JS-0036` | `CryptoJS.AES.encrypt`, `CryptoJS.AES.decrypt`, `CryptoJS.DES.encrypt`, `CryptoJS.DES.decrypt`, `CryptoJS.TripleDES.encrypt`, `CryptoJS.TripleDES.decrypt`, `CryptoJS.RC4.encrypt`, `CryptoJS.RC4.decrypt`, `CryptoJS.RC4Drop.encrypt`, `CryptoJS.RC4Drop.decrypt`, `CryptoJS.Blowfish.encrypt`, `CryptoJS.Blowfish.decrypt` | algorithm · varies | crypto-js ciphers: CryptoJS.AES / DES / TripleDES / RC4 / RC4Drop / Blowfish .encrypt / .decrypt; { mode: CryptoJS.mode.X } in the options (default CBC). Rabbit is not in the vocabulary. |
 | `ZCB-JS-0037` | `CryptoJS.PBKDF2` | algorithm · kdf / PBKDF2 | crypto-js CryptoJS.PBKDF2(password, salt, { hasher }): the default hasher changed from SHA-1 to SHA-256 in crypto-js 4.2, so without a hasher the digest is left unknown. |
 | `ZCB-JS-0038` | `bcrypt.hash`, `bcrypt.hashSync`, `bcrypt.genSalt`, `bcrypt.genSaltSync`, `bcrypt.compare`, `bcrypt.compareSync`, `bcryptjs.hash`, `bcryptjs.hashSync`, `bcryptjs.genSalt`, `bcryptjs.genSaltSync`, `bcryptjs.compare`, `bcryptjs.compareSync` | algorithm · kdf / bcrypt | bcrypt / bcryptjs password hashing: hash, hashSync, genSalt, genSaltSync, compare, compareSync. |
+| `ZCB-JS-0039` | `jssha3.keccak224`, `jssha3.keccak224.hex`, `jssha3.keccak224.create`, `jssha3.keccak224.update`, `jssha3.keccak_224`, `jssha3.keccak_224.hex`, `jssha3.keccak_224.create`, `jssha3.keccak_224.update`, `jssha3.sha3_224`, `jssha3.sha3_224.hex`, `jssha3.sha3_224.create`, `jssha3.sha3_224.update`, `noble.sha3.keccak_224`, `noble.sha3.keccak_224.create`, `noble.sha3.sha3_224`, `noble.sha3.sha3_224.create`, `ethcrypto.keccak.keccak224`, `jssha3.keccak256`, `jssha3.keccak256.hex`, `jssha3.keccak256.create`, `jssha3.keccak256.update`, `jssha3.keccak_256`, `jssha3.keccak_256.hex`, `jssha3.keccak_256.create`, `jssha3.keccak_256.update`, `jssha3.sha3_256`, `jssha3.sha3_256.hex`, `jssha3.sha3_256.create`, `jssha3.sha3_256.update`, `noble.sha3.keccak_256`, `noble.sha3.keccak_256.create`, `noble.sha3.sha3_256`, `noble.sha3.sha3_256.create`, `ethcrypto.keccak.keccak256`, `jssha3.keccak384`, `jssha3.keccak384.hex`, `jssha3.keccak384.create`, `jssha3.keccak384.update`, `jssha3.keccak_384`, `jssha3.keccak_384.hex`, `jssha3.keccak_384.create`, `jssha3.keccak_384.update`, `jssha3.sha3_384`, `jssha3.sha3_384.hex`, `jssha3.sha3_384.create`, `jssha3.sha3_384.update`, `noble.sha3.keccak_384`, `noble.sha3.keccak_384.create`, `noble.sha3.sha3_384`, `noble.sha3.sha3_384.create`, `ethcrypto.keccak.keccak384`, `jssha3.keccak512`, `jssha3.keccak512.hex`, `jssha3.keccak512.create`, `jssha3.keccak512.update`, `jssha3.keccak_512`, `jssha3.keccak_512.hex`, `jssha3.keccak_512.create`, `jssha3.keccak_512.update`, `jssha3.sha3_512`, `jssha3.sha3_512.hex`, `jssha3.sha3_512.create`, `jssha3.sha3_512.update`, `noble.sha3.keccak_512`, `noble.sha3.keccak_512.create`, `noble.sha3.sha3_512`, `noble.sha3.sha3_512.create`, `ethcrypto.keccak.keccak512`, `jssha3.shake128`, `noble.sha3.shake128`, `jssha3.shake256`, `noble.sha3.shake256`, `ethers.keccak256`, `ethers.utils.keccak256` | algorithm · hash | Keccak and SHA-3 digest functions of js-sha3 (keccak256, keccak_256, sha3_256, ..., and their .hex/.create/.update forms), @noble/hashes/sha3 (keccak_256, sha3_256, ...), ethereum-cryptography/keccak (keccak256, ...) and ethers (keccak256, utils.keccak256). keccak\* is pre-standard Keccak (Ethereum), sha3_\* is FIPS 202 SHA-3. |
 
 ## C# and .NET (`zagware:csharp`)
 
@@ -328,10 +332,10 @@ The scanner gives the assets it normalises from theia's output fixed ids:
 | `ZCB-RS-0006` | `ring::pbkdf2` | kdf / PBKDF2 | ring::pbkdf2 algorithms: PBKDF2 with the HMAC digest. |
 | `ZCB-RS-0007` | `ring::hkdf` | kdf / HKDF | ring::hkdf algorithms: HKDF with the HMAC digest. |
 | `ZCB-RS-0008` | `ring::rand` | drbg / CSPRNG | ring::rand::SystemRandom: the OS CSPRNG (inventory). |
-| `ZCB-RS-0009` | `rustls::version` | varies | rustls protocol versions (rustls::version::TLS12/TLS13), as passed to with_protocol_versions / builder_with_protocol_versions. |
+| `ZCB-RS-0009` | `rustls::version` | varies | rustls protocol versions (rustls::version::TLS12/TLS13), only as arguments of with_protocol_versions / builder_with_protocol_versions (ClientConfig::, ServerConfig::), directly or through a local const/static/let slice passed to them. A bare reference (a comparison, a match arm) configures nothing. |
 | `ZCB-RS-0010` | `rustls::cipher_suite` | varies | rustls cipher suites (rustls::cipher_suite and the ring / aws-lc-rs provider modules): the bulk cipher. rustls ships no broken suites. |
 | `ZCB-RS-0011` | `rustls::kx_group`, `rustls_post_quantum` | varies | rustls key-exchange groups (kx_group modules of the ring and aws-lc-rs providers, rustls-post-quantum). Hybrid ML-KEM groups are Hybrid-KEM with the TLS group name. |
-| `ZCB-RS-0012` | `md5`, `md4`, `md2`, `sha1`, `sha1_smol`, `sha2`, `sha3`, `blake2`, `ripemd`, `ripemd160` | varies | RustCrypto and standalone hash crates: md-5 / md5 (both import as md5), md4, md2, sha1, sha1_smol, sha2, sha3, blake2, ripemd, ripemd160. |
+| `ZCB-RS-0012` | `md5`, `md4`, `md2`, `sha1`, `sha1_smol`, `sha2`, `sha3`, `blake2`, `ripemd`, `ripemd160`, `tiny_keccak` | varies | RustCrypto and standalone hash crates: md-5 / md5 (both import as md5), md4, md2, sha1, sha1_smol, sha2, sha3, blake2, ripemd, ripemd160, tiny-keccak (2.x types and 1.x free functions). Pre-standard Keccak (sha3::Keccak\*, tiny_keccak::Keccak, Ethereum's keccak256) is family Keccak; FIPS 202 SHA-3 stays SHA-3. |
 | `ZCB-RS-0013` | `hmac` | mac / HMAC | hmac::Hmac&lt;D&gt; / SimpleHmac&lt;D&gt;: HMAC with the digest from the generic argument (Hmac::&lt;Sha1&gt;, type X = Hmac&lt;Sha256&gt;); the digest is not reported again. |
 | `ZCB-RS-0014` | `aes`, `des`, `rc2`, `rc4`, `blowfish`, `cast5`, `twofish`, `chacha20`, `salsa20` | varies | RustCrypto block and stream ciphers used directly. No mode is assumed: a mode wrapper around the cipher (ZCB-RS-0016) reports it instead. |
 | `ZCB-RS-0015` | `aes_gcm`, `aes_gcm_siv`, `chacha20poly1305`, `crypto_secretbox`, `xsalsa20poly1305` | varies | RustCrypto AEADs with a fixed algorithm: aes-gcm, aes-gcm-siv, chacha20poly1305, crypto_secretbox / xsalsa20poly1305. |
@@ -545,7 +549,7 @@ The scanner gives the assets it normalises from theia's output fixed ids:
 | `ZCB-IAC-0005` | `aws_lb_listener.ssl_policy`, `aws_alb_listener.ssl_policy`, `AWS::ElasticLoadBalancingV2::Listener.SslPolicy` | protocol · varies | ALB/NLB listener security policy (aws_lb_listener / aws_alb_listener ssl_policy, AWS::ElasticLoadBalancingV2::Listener SslPolicy) -&gt; its minimum TLS version, plus the hybrid ML-KEM groups of PQ policies. An HTTPS or TLS listener without a policy gets ELBSecurityPolicy-2016-08 (TLS 1.0), the default for listeners not created in the console. |
 | `ZCB-IAC-0006` | `aws_load_balancer_policy.policy_attribute`, `aws_lb_ssl_negotiation_policy.attribute`, `AWS::ElasticLoadBalancing::LoadBalancer.Policies.Attributes` | protocol · varies | Classic ELB predefined policy referenced by an SSL negotiation policy (Reference-Security-Policy attribute of aws_load_balancer_policy / aws_lb_ssl_negotiation_policy / AWS::ElasticLoadBalancing::LoadBalancer Policies) -&gt; its minimum TLS version. |
 | `ZCB-IAC-0007` | `aws_load_balancer_policy.policy_attribute`, `aws_lb_ssl_negotiation_policy.attribute`, `AWS::ElasticLoadBalancing::LoadBalancer.Policies.Attributes` | protocol · varies | Classic ELB custom SSL negotiation policy protocol attributes set to true (Protocol-SSLv3, Protocol-TLSv1, Protocol-TLSv1.1, Protocol-TLSv1.2): one protocol asset per enabled protocol. |
-| `ZCB-IAC-0008` | `aws_cloudfront_distribution.viewer_certificate.minimum_protocol_version`, `AWS::CloudFront::Distribution.DistributionConfig.ViewerCertificate.MinimumProtocolVersion` | protocol · varies | CloudFront viewer security policy (viewer_certificate.minimum_protocol_version, ViewerCertificate.MinimumProtocolVersion) -&gt; its minimum protocol. Terraform's default when the attribute is omitted is TLSv1 (TLS 1.0). |
+| `ZCB-IAC-0008` | `aws_cloudfront_distribution.viewer_certificate.minimum_protocol_version`, `AWS::CloudFront::Distribution.DistributionConfig.ViewerCertificate.MinimumProtocolVersion` | protocol · varies | CloudFront viewer security policy (viewer_certificate.minimum_protocol_version, ViewerCertificate.MinimumProtocolVersion) -&gt; its minimum protocol. When the attribute is omitted the policy is TLSv1 (TLS 1.0) in both Terraform and CloudFormation: Terraform documents 'Default: TLSv1' (aws_cloudfront_distribution, viewer_certificate.minimum_protocol_version); AWS documents ViewerCertificate as optional in DistributionConfig, a distribution without it (or with CloudFrontDefaultCertificate: true) serves the \*.cloudfront.net certificate, and then 'CloudFront automatically sets the security policy to TLSv1 regardless of the value that you set here' (AWS::CloudFront::Distribution ViewerCertificate, MinimumProtocolVersion). An explicit value is reported as written. No default is assumed when a block on the path is an intrinsic (!If, Fn::If, Ref). |
 | `ZCB-IAC-0009` | `aws_cloudfront_distribution.origin.custom_origin_config.origin_ssl_protocols`, `AWS::CloudFront::Distribution.DistributionConfig.Origins.CustomOriginConfig.OriginSSLProtocols` | protocol · varies | CloudFront custom origin protocols (origin.custom_origin_config.origin_ssl_protocols, Origins[].CustomOriginConfig.OriginSSLProtocols): one protocol asset per listed protocol. |
 | `ZCB-IAC-0010` | `aws_api_gateway_domain_name.security_policy`, `aws_apigatewayv2_domain_name.domain_name_configuration.security_policy`, `AWS::ApiGateway::DomainName.SecurityPolicy`, `AWS::ApiGateway::DomainNameV2.SecurityPolicy`, `AWS::ApiGatewayV2::DomainName.DomainNameConfigurations.SecurityPolicy` | protocol · varies | API Gateway custom domain security policy (aws_api_gateway_domain_name security_policy, aws_apigatewayv2_domain_name domain_name_configuration.security_policy, AWS::ApiGateway::DomainName / DomainNameV2 SecurityPolicy, AWS::ApiGatewayV2::DomainName DomainNameConfigurations) -&gt; its minimum TLS version. |
 | `ZCB-IAC-0011` | `aws_opensearch_domain.domain_endpoint_options.tls_security_policy`, `aws_elasticsearch_domain.domain_endpoint_options.tls_security_policy`, `AWS::OpenSearchService::Domain.DomainEndpointOptions.TLSSecurityPolicy`, `AWS::Elasticsearch::Domain.DomainEndpointOptions.TLSSecurityPolicy` | protocol · varies | OpenSearch / Elasticsearch domain endpoint TLS security policy -&gt; its minimum TLS version. |
@@ -561,7 +565,7 @@ The scanner gives the assets it normalises from theia's output fixed ids:
 
 ## Crypto libraries in dependencies (`zagware:deps`, `ZCB-DEP-0001`)
 
-130 packages, from [`src/zagware_cbom/rules/libraries.json`](../../src/zagware_cbom/rules/libraries.json). A package found in the SCA engine's SBOM becomes an inventory-only `library` asset; it never has a severity. A trailing `*` matches by prefix.
+183 packages, from [`src/zagware_cbom/rules/libraries.json`](../../src/zagware_cbom/rules/libraries.json). A package found in the SCA engine's SBOM becomes an inventory-only `library` asset; it never has a severity. A trailing `*` matches by prefix.
 
 | Ecosystem | Package | Library | Provides | Note |
 |---|---|---|---|---|
@@ -613,6 +617,31 @@ The scanner gives the assets it normalises from theia's output fixed ids:
 | npm | `aes-js` | aes-js | AES |  |
 | npm | `secp256k1` | secp256k1 | ECDSA |  |
 | npm | `@peculiar/webcrypto` | @peculiar/webcrypto | RSA, ECDSA, AES |  |
+| npm | `jsencrypt` | JSEncrypt | RSA | RSA PKCS#1 v1.5 encryption and signatures only. |
+| npm | `@aws-crypto/sha256-*` | @aws-crypto SHA-256 (AWS SDK) | SHA-2, HMAC |  |
+| npm | `@aws-crypto/sha1-browser` | @aws-crypto/sha1-browser | SHA-1, HMAC |  |
+| npm | `@aws-crypto/client-*` | AWS Encryption SDK for JavaScript | AES, HKDF, ECDSA |  |
+| npm | `@aws-crypto/encrypt-*` | AWS Encryption SDK for JavaScript | AES, HKDF, ECDSA |  |
+| npm | `@aws-crypto/decrypt-*` | AWS Encryption SDK for JavaScript | AES, HKDF, ECDSA |  |
+| npm | `@aws-crypto/material-management*` | AWS Encryption SDK for JavaScript | AES, HKDF, ECDSA |  |
+| npm | `@aws-crypto/raw-aes-keyring-*` | AWS Encryption SDK raw AES keyring | AES |  |
+| npm | `@aws-crypto/raw-rsa-keyring-*` | AWS Encryption SDK raw RSA keyring | RSA |  |
+| npm | `@aws-crypto/hkdf-node` | @aws-crypto/hkdf-node | HKDF |  |
+| npm | `@noble/secp256k1` | @noble/secp256k1 | ECDSA |  |
+| npm | `@noble/ed25519` | @noble/ed25519 | EdDSA |  |
+| npm | `hash.js` | hash.js | SHA-1, SHA-2, RIPEMD-160, HMAC |  |
+| npm | `create-hash` | create-hash | MD5, SHA-1, SHA-2, RIPEMD-160 |  |
+| npm | `create-hmac` | create-hmac | HMAC |  |
+| npm | `pbkdf2` | pbkdf2 (browserify) | PBKDF2 |  |
+| npm | `browserify-aes` | browserify-aes | AES |  |
+| npm | `ethereum-cryptography` | ethereum-cryptography | Keccak, SHA-2, ECDSA, AES, scrypt, PBKDF2 |  |
+| npm | `keccak` | keccak | Keccak, SHA-3 |  |
+| npm | `js-sha512` | js-sha512 | SHA-2 |  |
+| npm | `js-md5` | js-md5 | MD5 |  |
+| npm | `node-jose` | node-jose | HMAC, RSA, ECDSA, AES |  |
+| npm | `pkijs` | PKI.js | RSA, ECDSA, AES |  |
+| npm | `bcrypt-nodejs` | bcrypt-nodejs | bcrypt | Deprecated by its author; use bcrypt or bcryptjs. |
+| npm | `jws` | jws | HMAC, RSA, ECDSA |  |
 | maven | `org.bouncycastle:*` | Bouncy Castle | RSA, ECDSA, AES, 3DES, ML-KEM, ML-DSA, SLH-DSA |  |
 | maven | `com.google.crypto.tink:*` | Tink | AES, ECDSA, HMAC |  |
 | maven | `io.jsonwebtoken:*` | JJWT | HMAC, RSA, ECDSA |  |
@@ -636,6 +665,9 @@ The scanner gives the assets it normalises from theia's output fixed ids:
 | golang | `github.com/tink-crypto/tink-go*` | Tink | AES, ECDSA, HMAC |  |
 | golang | `github.com/google/tink/go` | Tink (legacy module path) | AES, ECDSA, HMAC |  |
 | golang | `github.com/open-quantum-safe/liboqs-go` | liboqs-go (Open Quantum Safe) | ML-KEM, ML-DSA |  |
+| golang | `filippo.io/hpke` | filippo.io/hpke | ML-KEM, Hybrid-KEM, X25519, ECDH, AES, ChaCha20-Poly1305, HKDF |  |
+| golang | `filippo.io/nistec` | filippo.io/nistec | ECDSA, ECDH |  |
+| golang | `filippo.io/edwards25519` | filippo.io/edwards25519 | EdDSA, X25519 |  |
 | cargo | `ring` | ring | RSA, ECDSA, EdDSA, X25519, AES, ChaCha20-Poly1305, SHA-2 |  |
 | cargo | `rustls` | rustls | TLS |  |
 | cargo | `aws-lc-rs` | aws-lc-rs | RSA, ECDSA, AES, ML-KEM |  |
@@ -645,6 +677,25 @@ The scanner gives the assets it normalises from theia's output fixed ids:
 | cargo | `p384` | p384 (RustCrypto) | ECDSA, ECDH |  |
 | cargo | `k256` | k256 (RustCrypto) | ECDSA |  |
 | cargo | `ed25519-dalek` | ed25519-dalek | EdDSA |  |
+| cargo | `curve25519-dalek` | curve25519-dalek | X25519, EdDSA | Curve25519 / Ristretto group arithmetic underneath x25519-dalek and ed25519-dalek. |
+| cargo | `boring` | boring (BoringSSL bindings) | RSA, ECDSA, EdDSA, X25519, AES, ChaCha20-Poly1305, SHA-2, TLS, Hybrid-KEM |  |
+| cargo | `boring-sys` | boring-sys (BoringSSL) | RSA, ECDSA, EdDSA, X25519, AES, ChaCha20-Poly1305, SHA-2, TLS, Hybrid-KEM |  |
+| cargo | `mbedtls` | mbedtls (Mbed TLS bindings) | RSA, ECDSA, ECDH, AES, ChaCha20-Poly1305, SHA-2, TLS |  |
+| cargo | `mbedtls-sys-auto` | mbedtls-sys-auto (Mbed TLS) | RSA, ECDSA, ECDH, AES, ChaCha20-Poly1305, SHA-2, TLS |  |
+| cargo | `openssl-sys` | openssl-sys (OpenSSL FFI) | RSA, ECDSA, AES, 3DES, MD5, TLS |  |
+| cargo | `native-tls` | native-tls | TLS |  |
+| cargo | `rustls-post-quantum` | rustls-post-quantum | Hybrid-KEM |  |
+| cargo | `p521` | p521 (RustCrypto) | ECDSA, ECDH |  |
+| cargo | `ecdsa` | ecdsa (RustCrypto) | ECDSA |  |
+| cargo | `hkdf` | hkdf (RustCrypto) | HKDF |  |
+| cargo | `chacha20` | chacha20 (RustCrypto) | ChaCha20 |  |
+| cargo | `crypto_box` | crypto_box (RustCrypto) | X25519, XSalsa20-Poly1305 |  |
+| cargo | `blake2` | blake2 (RustCrypto) | BLAKE2 |  |
+| cargo | `blake3` | blake3 |  | BLAKE3 hash, keyed hash and KDF (no BLAKE3 family in the classification vocabulary). |
+| cargo | `tiny-keccak` | tiny-keccak | Keccak, SHA-3 |  |
+| cargo | `sha-1` | sha-1 (RustCrypto, old name) | SHA-1 | Renamed to sha1. |
+| cargo | `ripemd` | ripemd (RustCrypto) | RIPEMD-160 |  |
+| cargo | `rust-crypto` | rust-crypto | AES, DES, RC4, MD5, SHA-1, SHA-2, Blowfish, ChaCha20 | Unmaintained since 2016, with known vulnerabilities; use the RustCrypto crates or ring. |
 | cargo | `x25519-dalek` | x25519-dalek | X25519 |  |
 | cargo | `aes` | aes (RustCrypto) | AES |  |
 | cargo | `aes-gcm` | aes-gcm (RustCrypto) | AES |  |
@@ -655,7 +706,7 @@ The scanner gives the assets it normalises from theia's output fixed ids:
 | cargo | `md5` | md5 | MD5 |  |
 | cargo | `sha1` | sha1 (RustCrypto) | SHA-1 |  |
 | cargo | `sha2` | sha2 (RustCrypto) | SHA-2 |  |
-| cargo | `sha3` | sha3 (RustCrypto) | SHA-3 |  |
+| cargo | `sha3` | sha3 (RustCrypto) | SHA-3, Keccak |  |
 | cargo | `hmac` | hmac (RustCrypto) | HMAC |  |
 | cargo | `pbkdf2` | pbkdf2 (RustCrypto) | PBKDF2 |  |
 | cargo | `argon2` | argon2 (RustCrypto) | Argon2 |  |
@@ -678,6 +729,7 @@ The scanner gives the assets it normalises from theia's output fixed ids:
 | gem | `argon2` | argon2 | Argon2 |  |
 | gem | `lockbox` | Lockbox | AES, XSalsa20-Poly1305 |  |
 | gem | `attr_encrypted` | attr_encrypted | AES |  |
+| gem | `rotp` | ROTP (HOTP/TOTP) | HMAC |  |
 | composer | `phpseclib/phpseclib` | phpseclib | RSA, AES, DES, 3DES, RC4 |  |
 | composer | `defuse/php-encryption` | defuse/php-encryption | AES, HMAC |  |
 | composer | `firebase/php-jwt` | firebase/php-jwt | HMAC, RSA, ECDSA, EdDSA |  |
@@ -685,6 +737,11 @@ The scanner gives the assets it normalises from theia's output fixed ids:
 | composer | `web-token/*` | JWT Framework (web-token) | HMAC, RSA, ECDSA, AES |  |
 | composer | `paragonie/sodium_compat` | sodium_compat | X25519, EdDSA, XSalsa20-Poly1305 |  |
 | composer | `paragonie/halite` | Halite | XSalsa20-Poly1305, Argon2 |  |
+| composer | `robrichards/xmlseclibs` | xmlseclibs (XML Signature / Encryption) | RSA, AES, 3DES, SHA-1, SHA-2, HMAC |  |
+| composer | `phpseclib/mcrypt_compat` | mcrypt_compat | AES, DES, 3DES, Blowfish, RC4 | Emulates the removed mcrypt extension (legacy ciphers and modes). |
+| composer | `namshi/jose` | namshi/jose | HMAC, RSA, ECDSA | Abandoned by its maintainers. |
+| composer | `spomky-labs/otphp` | OTPHP | HMAC |  |
+| composer | `paragonie/paseto` | PASETO (paragonie) | EdDSA, ECDSA, RSA, AES, HMAC |  |
 | nuget | `bouncycastle.cryptography` | Bouncy Castle (.NET) | RSA, ECDSA, AES, 3DES, ML-KEM, ML-DSA |  |
 | nuget | `portable.bouncycastle` | Portable.BouncyCastle | RSA, ECDSA, AES, 3DES | Superseded by BouncyCastle.Cryptography. |
 | nuget | `bouncycastle` | BouncyCastle (legacy package) | RSA, ECDSA, AES, 3DES | Unmaintained package id; superseded by BouncyCastle.Cryptography. |

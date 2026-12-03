@@ -259,6 +259,56 @@
           "primitive": "signature",
           "parameter": "brainpoolP512r1"
         },
+        "sect163k1": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "sect163k1"
+        },
+        "sect163r2": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "sect163r2"
+        },
+        "sect233k1": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "sect233k1"
+        },
+        "sect233r1": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "sect233r1"
+        },
+        "sect283k1": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "sect283k1"
+        },
+        "sect283r1": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "sect283r1"
+        },
+        "sect409k1": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "sect409k1"
+        },
+        "sect409r1": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "sect409r1"
+        },
+        "sect571k1": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "sect571k1"
+        },
+        "sect571r1": {
+          "family": "ECDSA",
+          "primitive": "signature",
+          "parameter": "sect571r1"
+        },
         "ed25519": {
           "family": "EdDSA",
           "primitive": "signature",
@@ -310,7 +360,17 @@
         "cryptography.hazmat.primitives.asymmetric.ec.SECP256K1": "secp256k1",
         "cryptography.hazmat.primitives.asymmetric.ec.BrainpoolP256R1": "brainpoolp256r1",
         "cryptography.hazmat.primitives.asymmetric.ec.BrainpoolP384R1": "brainpoolp384r1",
-        "cryptography.hazmat.primitives.asymmetric.ec.BrainpoolP512R1": "brainpoolp512r1"
+        "cryptography.hazmat.primitives.asymmetric.ec.BrainpoolP512R1": "brainpoolp512r1",
+        "cryptography.hazmat.primitives.asymmetric.ec.SECT163K1": "sect163k1",
+        "cryptography.hazmat.primitives.asymmetric.ec.SECT163R2": "sect163r2",
+        "cryptography.hazmat.primitives.asymmetric.ec.SECT233K1": "sect233k1",
+        "cryptography.hazmat.primitives.asymmetric.ec.SECT233R1": "sect233r1",
+        "cryptography.hazmat.primitives.asymmetric.ec.SECT283K1": "sect283k1",
+        "cryptography.hazmat.primitives.asymmetric.ec.SECT283R1": "sect283r1",
+        "cryptography.hazmat.primitives.asymmetric.ec.SECT409K1": "sect409k1",
+        "cryptography.hazmat.primitives.asymmetric.ec.SECT409R1": "sect409r1",
+        "cryptography.hazmat.primitives.asymmetric.ec.SECT571K1": "sect571k1",
+        "cryptography.hazmat.primitives.asymmetric.ec.SECT571R1": "sect571r1"
       }
     },
     "cipher_mode": {
@@ -745,7 +805,7 @@
   "rules": [
     {
       "id": "ZCB-PY-0001",
-      "note": "hashlib named constructors (called, or passed as a function reference).",
+      "note": "hashlib named constructors, called or passed as a function reference (a reference is a real use of the hash: pyjwt's `SHA256 = hashlib.sha256`, paramiko's `hash_algo = sha256`). A reference that is a value in a table under a key naming HMAC (paramiko's `{\"hmac-sha1\": {\"class\": sha1}}`) is reported as HMAC with that digest. A hash object only read for its size or name is not a use.",
       "on": [
         "call",
         "ref"
@@ -1676,7 +1736,9 @@
         "nacl.pwhash.argon2id.str",
         "nacl.pwhash.argon2id.kdf",
         "nacl.pwhash.argon2i.str",
-        "nacl.pwhash.argon2i.kdf"
+        "nacl.pwhash.argon2i.kdf",
+        "nacl.pwhash.argon2id.verify",
+        "nacl.pwhash.argon2i.verify"
       ],
       "asset_type": "algorithm",
       "primitive": "kdf",
@@ -1689,7 +1751,12 @@
         "nacl.pwhash.scryptsalsa208sha256.str",
         "nacl.pwhash.scryptsalsa208sha256.kdf",
         "nacl.pwhash.scryptsalsa208sha256_str",
-        "nacl.pwhash.kdf_scryptsalsa208sha256"
+        "nacl.pwhash.kdf_scryptsalsa208sha256",
+        "nacl.pwhash.scryptsalsa208sha256.verify",
+        "nacl.pwhash.scryptsalsa208sha256_str_verify",
+        "nacl.pwhash.scrypt.kdf",
+        "nacl.pwhash.scrypt.str",
+        "nacl.pwhash.scrypt.verify"
       ],
       "asset_type": "algorithm",
       "primitive": "kdf",
@@ -2083,6 +2150,50 @@
           }
         }
       ]
+    },
+    {
+      "id": "ZCB-PY-0074",
+      "note": "pycryptodome Crypto.Hash.keccak.new(digest_bits=N): pre-standard Keccak (not FIPS 202 SHA-3).",
+      "symbols": [
+        "Crypto.Hash.keccak.new"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "hash",
+      "family": "Keccak",
+      "args": [
+        {
+          "kw": "digest_bits",
+          "fields": {
+            "parameter": "value"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ZCB-PY-0075",
+      "note": "cryptography ML-KEM-768 keys (cryptography >= 47).",
+      "symbols": [
+        "cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM768PrivateKey.generate",
+        "cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM768PrivateKey.from_seed_bytes",
+        "cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM768PublicKey.from_public_bytes"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "kem",
+      "family": "ML-KEM",
+      "parameter": "768"
+    },
+    {
+      "id": "ZCB-PY-0076",
+      "note": "cryptography ML-KEM-1024 keys (cryptography >= 47).",
+      "symbols": [
+        "cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM1024PrivateKey.generate",
+        "cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM1024PrivateKey.from_seed_bytes",
+        "cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM1024PublicKey.from_public_bytes"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "kem",
+      "family": "ML-KEM",
+      "parameter": "1024"
     }
   ]
 }

@@ -1,0 +1,243 @@
+{
+ "repo": "jsonwebtoken",
+ "commit": "3b6f68fcd21311143bbeb83e78e3a6001cc15ae5",
+ "assets": {
+  "benches/jwt.rs|algorithm|HMAC-SHA-256": {
+   "label": "tp"
+  },
+  "examples/custom_header.rs|algorithm|HMAC-SHA-512": {
+   "label": "tp"
+  },
+  "examples/custom_time.rs|algorithm|HMAC-SHA-256": {
+   "label": "tp"
+  },
+  "examples/ed25519.rs|algorithm|CSPRNG": {
+   "label": "tp"
+  },
+  "examples/ed25519.rs|algorithm|Ed25519": {
+   "label": "tp"
+  },
+  "examples/validation.rs|algorithm|HMAC-SHA-256": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/ecdsa.rs|algorithm|CSPRNG": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/ecdsa.rs|algorithm|ECDSA-P-256": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/ecdsa.rs|algorithm|ECDSA-P-384": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/ecdsa.rs|algorithm|SHA-256": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/ecdsa.rs|algorithm|SHA-384": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/eddsa.rs|algorithm|Ed25519": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/hmac.rs|algorithm|HMAC-SHA-256": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/hmac.rs|algorithm|HMAC-SHA-384": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/hmac.rs|algorithm|HMAC-SHA-512": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/mod.rs|algorithm|ECDSA-P-256": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/mod.rs|algorithm|ECDSA-P-384": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/mod.rs|algorithm|Ed25519": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/mod.rs|algorithm|RSA": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/mod.rs|algorithm|SHA-256": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/mod.rs|algorithm|SHA-384": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/mod.rs|algorithm|SHA-512": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/rsa.rs|algorithm|CSPRNG": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/rsa.rs|algorithm|RSA-2048": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/rsa.rs|algorithm|SHA-256": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/rsa.rs|algorithm|SHA-384": {
+   "label": "tp"
+  },
+  "src/crypto/aws_lc/rsa.rs|algorithm|SHA-512": {
+   "label": "tp"
+  },
+  "src/crypto/rust_crypto/ecdsa.rs|algorithm|ECDSA-P-256": {
+   "label": "tp"
+  },
+  "src/crypto/rust_crypto/ecdsa.rs|algorithm|ECDSA-P-384": {
+   "label": "tp"
+  },
+  "src/crypto/rust_crypto/eddsa.rs|algorithm|Ed25519": {
+   "label": "tp"
+  },
+  "src/crypto/rust_crypto/hmac.rs|algorithm|HMAC-SHA-256": {
+   "label": "tp"
+  },
+  "src/crypto/rust_crypto/hmac.rs|algorithm|HMAC-SHA-384": {
+   "label": "tp"
+  },
+  "src/crypto/rust_crypto/hmac.rs|algorithm|HMAC-SHA-512": {
+   "label": "tp"
+  },
+  "src/crypto/rust_crypto/mod.rs|algorithm|ECDSA-P-256": {
+   "label": "tp"
+  },
+  "src/crypto/rust_crypto/mod.rs|algorithm|ECDSA-P-384": {
+   "label": "tp"
+  },
+  "src/crypto/rust_crypto/mod.rs|algorithm|Ed25519": {
+   "label": "tp"
+  },
+  "src/crypto/rust_crypto/mod.rs|algorithm|SHA-256": {
+   "label": "tp"
+  },
+  "src/crypto/rust_crypto/mod.rs|algorithm|SHA-384": {
+   "label": "tp"
+  },
+  "src/crypto/rust_crypto/mod.rs|algorithm|SHA-512": {
+   "label": "tp"
+  },
+  "src/crypto/rust_crypto/rsa.rs|algorithm|RSA": {
+   "label": "tp"
+  },
+  "src/crypto/rust_crypto/rsa.rs|algorithm|SHA-256": {
+   "label": "tp"
+  },
+  "src/crypto/rust_crypto/rsa.rs|algorithm|SHA-384": {
+   "label": "tp"
+  },
+  "src/crypto/rust_crypto/rsa.rs|algorithm|SHA-512": {
+   "label": "tp"
+  },
+  "tests/dangerous.rs|algorithm|RSA": {
+   "label": "tp"
+  },
+  "tests/ecdsa/mod.rs|algorithm|ECDSA-P-256": {
+   "label": "tp"
+  },
+  "tests/ecdsa/mod.rs|algorithm|ECDSA-P-384": {
+   "label": "tp"
+  },
+  "tests/ecdsa/private_ecdsa_key.pem|related-crypto-material|ECDSA-P-256": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/ecdsa/private_jwtio.pem|related-crypto-material|ECDSA-P-384": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/ecdsa/private_jwtio_pkcs8.pem|related-crypto-material|ECDSA-P-384": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/ecdsa/public_ecdsa_key.pem|related-crypto-material|ECDSA-P-256": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/ecdsa/public_jwtio.pem|related-crypto-material|ECDSA-P-384": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/eddsa/mod.rs|algorithm|Ed25519": {
+   "label": "tp"
+  },
+  "tests/eddsa/private_ed25519_key.pem|related-crypto-material|Ed25519": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/eddsa/private_ed448_key.pem|related-crypto-material|Ed448": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/eddsa/public_ed25519_key.pem|related-crypto-material|Ed25519": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/header/cert_chain.pem|certificate|RSA-1024": {
+   "label": "tp",
+   "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+  },
+  "tests/header/cert_chain.pem|certificate|RSA-2048": {
+   "label": "tp",
+   "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+  },
+  "tests/hmac.rs|algorithm|HMAC-SHA-256": {
+   "label": "tp"
+  },
+  "tests/hmac.rs|algorithm|RSA": {
+   "label": "tp"
+  },
+  "tests/missing_provider.rs|algorithm|HMAC-SHA-256": {
+   "label": "tp"
+  },
+  "tests/rsa/certificate_jwtio.crt|certificate|RSA-2048": {
+   "label": "tp",
+   "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+  },
+  "tests/rsa/certificate_rsa_key_pkcs1.crt|certificate|RSA-2048": {
+   "label": "tp",
+   "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+  },
+  "tests/rsa/certificate_rsa_key_pkcs8.crt|certificate|RSA-2048": {
+   "label": "tp",
+   "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+  },
+  "tests/rsa/mod.rs|algorithm|RSA": {
+   "label": "tp"
+  },
+  "tests/rsa/private_jwtio.pem|related-crypto-material|RSA-2048": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/rsa/private_rsa_key_pkcs1.pem|related-crypto-material|RSA-2048": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/rsa/private_rsa_key_pkcs8.pem|related-crypto-material|RSA-2048": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/rsa/public_jwtio.pem|related-crypto-material|RSA-2048": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/rsa/public_rsa_key_pkcs1.pem|related-crypto-material|RSA-2048": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/rsa/public_rsa_key_pkcs8.pem|related-crypto-material|RSA-2048": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  }
+ },
+ "must_find": [
+  "src/crypto/rust_crypto/hmac.rs|algorithm|HMAC-SHA-256",
+  "src/crypto/aws_lc/ecdsa.rs|algorithm|ECDSA-P-256",
+  "src/crypto/rust_crypto/eddsa.rs|algorithm|Ed25519",
+  "src/crypto/aws_lc/rsa.rs|algorithm|RSA-2048",
+  "tests/header/cert_chain.pem|certificate|RSA-1024"
+ ],
+ "known_misses": []
+}
