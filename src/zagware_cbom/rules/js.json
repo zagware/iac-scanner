@@ -43,7 +43,13 @@
     "crypto-js/mode-cfb": "CryptoJS.mode.CFB",
     "crypto-js/mode-ofb": "CryptoJS.mode.OFB",
     "crypto-js/mode-ctr": "CryptoJS.mode.CTR",
-    "crypto-js/mode-ctr-gladman": "CryptoJS.mode.CTRGladman"
+    "crypto-js/mode-ctr-gladman": "CryptoJS.mode.CTRGladman",
+    "js-sha3": "jssha3",
+    "@noble/hashes/sha3": "noble.sha3",
+    "@noble/hashes/sha3.js": "noble.sha3",
+    "ethereum-cryptography/keccak": "ethcrypto.keccak",
+    "ethereum-cryptography/keccak.js": "ethcrypto.keccak",
+    "ethers": "ethers"
   },
   "globals": {
     "crypto": "crypto",
@@ -55,7 +61,8 @@
   "aliases": {
     "crypto.webcrypto.subtle": "subtle",
     "crypto.subtle": "subtle",
-    "crypto.webcrypto": "crypto"
+    "crypto.webcrypto": "crypto",
+    "ethers.ethers": "ethers"
   },
   "fluent": {
     "jose.SignJWT()": [
@@ -96,7 +103,7 @@
   },
   "tables": {
     "hash": {
-      "note": "Digest algorithms. Strings are matched after lower-casing and dropping non-alphanumerics (\"SHA-256\" == \"sha256\"), so OpenSSL/Node names ('sha512-256', 'RSA-SHA256', 'sha256WithRSAEncryption'), WebCrypto names ('SHA-256') and JWK-style names share one key. Symbols are crypto-js and node-forge digest objects. crypto-js SHA3 is Keccak with a 512-bit default output.",
+      "note": "Digest algorithms. Strings are matched after lower-casing and dropping non-alphanumerics (\"SHA-256\" == \"sha256\"), so OpenSSL/Node names ('sha512-256', 'RSA-SHA256', 'sha256WithRSAEncryption'), WebCrypto names ('SHA-256') and JWK-style names share one key. Symbols are crypto-js and node-forge digest objects. crypto-js SHA3 is pre-standard Keccak (512-bit default output), as are keccak* of js-sha3, @noble/hashes, ethereum-cryptography and ethers; their sha3_* are FIPS 202 SHA-3.",
       "entries": {
         "md2": {
           "family": "MD2",
@@ -182,6 +189,30 @@
           "parameter": "512",
           "display": "SHA3-512"
         },
+        "keccak224": {
+          "family": "Keccak",
+          "primitive": "hash",
+          "parameter": "224",
+          "display": "Keccak-224"
+        },
+        "keccak256": {
+          "family": "Keccak",
+          "primitive": "hash",
+          "parameter": "256",
+          "display": "Keccak-256"
+        },
+        "keccak384": {
+          "family": "Keccak",
+          "primitive": "hash",
+          "parameter": "384",
+          "display": "Keccak-384"
+        },
+        "keccak512": {
+          "family": "Keccak",
+          "primitive": "hash",
+          "parameter": "512",
+          "display": "Keccak-512"
+        },
         "shake128": {
           "family": "SHA-3",
           "primitive": "hash",
@@ -265,7 +296,7 @@
         "CryptoJS.SHA256": "sha256",
         "CryptoJS.SHA384": "sha384",
         "CryptoJS.SHA512": "sha512",
-        "CryptoJS.SHA3": "sha3512",
+        "CryptoJS.SHA3": "keccak512",
         "CryptoJS.RIPEMD160": "ripemd160",
         "CryptoJS.HmacMD5": "md5",
         "CryptoJS.HmacSHA1": "sha1",
@@ -273,7 +304,7 @@
         "CryptoJS.HmacSHA256": "sha256",
         "CryptoJS.HmacSHA384": "sha384",
         "CryptoJS.HmacSHA512": "sha512",
-        "CryptoJS.HmacSHA3": "sha3512",
+        "CryptoJS.HmacSHA3": "keccak512",
         "CryptoJS.HmacRIPEMD160": "ripemd160",
         "CryptoJS.algo.MD5": "md5",
         "CryptoJS.algo.SHA1": "sha1",
@@ -281,7 +312,7 @@
         "CryptoJS.algo.SHA256": "sha256",
         "CryptoJS.algo.SHA384": "sha384",
         "CryptoJS.algo.SHA512": "sha512",
-        "CryptoJS.algo.SHA3": "sha3512",
+        "CryptoJS.algo.SHA3": "keccak512",
         "CryptoJS.algo.RIPEMD160": "ripemd160",
         "CryptoJS.algo.MD5.create": "md5",
         "CryptoJS.algo.SHA1.create": "sha1",
@@ -289,7 +320,7 @@
         "CryptoJS.algo.SHA256.create": "sha256",
         "CryptoJS.algo.SHA384.create": "sha384",
         "CryptoJS.algo.SHA512.create": "sha512",
-        "CryptoJS.algo.SHA3.create": "sha3512",
+        "CryptoJS.algo.SHA3.create": "keccak512",
         "CryptoJS.algo.RIPEMD160.create": "ripemd160",
         "forge.md.md5.create": "md5",
         "forge.md.sha1.create": "sha1",
@@ -303,7 +334,81 @@
         "forge.sha1.create": "sha1",
         "forge.sha256.create": "sha256",
         "forge.sha384.create": "sha384",
-        "forge.sha512.create": "sha512"
+        "forge.sha512.create": "sha512",
+        "jssha3.keccak224": "keccak224",
+        "jssha3.keccak224.hex": "keccak224",
+        "jssha3.keccak224.create": "keccak224",
+        "jssha3.keccak224.update": "keccak224",
+        "jssha3.keccak_224": "keccak224",
+        "jssha3.keccak_224.hex": "keccak224",
+        "jssha3.keccak_224.create": "keccak224",
+        "jssha3.keccak_224.update": "keccak224",
+        "jssha3.sha3_224": "sha3224",
+        "jssha3.sha3_224.hex": "sha3224",
+        "jssha3.sha3_224.create": "sha3224",
+        "jssha3.sha3_224.update": "sha3224",
+        "noble.sha3.keccak_224": "keccak224",
+        "noble.sha3.keccak_224.create": "keccak224",
+        "noble.sha3.sha3_224": "sha3224",
+        "noble.sha3.sha3_224.create": "sha3224",
+        "ethcrypto.keccak.keccak224": "keccak224",
+        "jssha3.keccak256": "keccak256",
+        "jssha3.keccak256.hex": "keccak256",
+        "jssha3.keccak256.create": "keccak256",
+        "jssha3.keccak256.update": "keccak256",
+        "jssha3.keccak_256": "keccak256",
+        "jssha3.keccak_256.hex": "keccak256",
+        "jssha3.keccak_256.create": "keccak256",
+        "jssha3.keccak_256.update": "keccak256",
+        "jssha3.sha3_256": "sha3256",
+        "jssha3.sha3_256.hex": "sha3256",
+        "jssha3.sha3_256.create": "sha3256",
+        "jssha3.sha3_256.update": "sha3256",
+        "noble.sha3.keccak_256": "keccak256",
+        "noble.sha3.keccak_256.create": "keccak256",
+        "noble.sha3.sha3_256": "sha3256",
+        "noble.sha3.sha3_256.create": "sha3256",
+        "ethcrypto.keccak.keccak256": "keccak256",
+        "jssha3.keccak384": "keccak384",
+        "jssha3.keccak384.hex": "keccak384",
+        "jssha3.keccak384.create": "keccak384",
+        "jssha3.keccak384.update": "keccak384",
+        "jssha3.keccak_384": "keccak384",
+        "jssha3.keccak_384.hex": "keccak384",
+        "jssha3.keccak_384.create": "keccak384",
+        "jssha3.keccak_384.update": "keccak384",
+        "jssha3.sha3_384": "sha3384",
+        "jssha3.sha3_384.hex": "sha3384",
+        "jssha3.sha3_384.create": "sha3384",
+        "jssha3.sha3_384.update": "sha3384",
+        "noble.sha3.keccak_384": "keccak384",
+        "noble.sha3.keccak_384.create": "keccak384",
+        "noble.sha3.sha3_384": "sha3384",
+        "noble.sha3.sha3_384.create": "sha3384",
+        "ethcrypto.keccak.keccak384": "keccak384",
+        "jssha3.keccak512": "keccak512",
+        "jssha3.keccak512.hex": "keccak512",
+        "jssha3.keccak512.create": "keccak512",
+        "jssha3.keccak512.update": "keccak512",
+        "jssha3.keccak_512": "keccak512",
+        "jssha3.keccak_512.hex": "keccak512",
+        "jssha3.keccak_512.create": "keccak512",
+        "jssha3.keccak_512.update": "keccak512",
+        "jssha3.sha3_512": "sha3512",
+        "jssha3.sha3_512.hex": "sha3512",
+        "jssha3.sha3_512.create": "sha3512",
+        "jssha3.sha3_512.update": "sha3512",
+        "noble.sha3.keccak_512": "keccak512",
+        "noble.sha3.keccak_512.create": "keccak512",
+        "noble.sha3.sha3_512": "sha3512",
+        "noble.sha3.sha3_512.create": "sha3512",
+        "ethcrypto.keccak.keccak512": "keccak512",
+        "jssha3.shake128": "shake128",
+        "noble.sha3.shake128": "shake128",
+        "jssha3.shake256": "shake256",
+        "noble.sha3.shake256": "shake256",
+        "ethers.keccak256": "keccak256",
+        "ethers.utils.keccak256": "keccak256"
       }
     },
     "sign_key": {
@@ -1996,7 +2101,7 @@
     },
     {
       "id": "ZCB-JS-0034",
-      "note": "crypto-js digests: CryptoJS.MD5 / SHA1 / SHA224 / SHA256 / SHA384 / SHA512 / SHA3 / RIPEMD160 and CryptoJS.algo.<alg>.create(). SHA3 reads { outputLength }.",
+      "note": "crypto-js digests: CryptoJS.MD5 / SHA1 / SHA224 / SHA256 / SHA384 / SHA512 / SHA3 / RIPEMD160 and CryptoJS.algo.<alg>.create(). SHA3 is pre-standard Keccak (512-bit default) and reads { outputLength }.",
       "symbols": [
         "CryptoJS.MD5",
         "CryptoJS.SHA1",
@@ -2032,7 +2137,7 @@
             "parameter": "value"
           },
           "when_family": [
-            "SHA-3"
+            "Keccak"
           ]
         }
       ]
@@ -2144,6 +2249,95 @@
       "asset_type": "algorithm",
       "primitive": "kdf",
       "family": "bcrypt"
+    },
+    {
+      "id": "ZCB-JS-0039",
+      "note": "Keccak and SHA-3 digest functions of js-sha3 (keccak256, keccak_256, sha3_256, ..., and their .hex/.create/.update forms), @noble/hashes/sha3 (keccak_256, sha3_256, ...), ethereum-cryptography/keccak (keccak256, ...) and ethers (keccak256, utils.keccak256). keccak* is pre-standard Keccak (Ethereum), sha3_* is FIPS 202 SHA-3.",
+      "symbols": [
+        "jssha3.keccak224",
+        "jssha3.keccak224.hex",
+        "jssha3.keccak224.create",
+        "jssha3.keccak224.update",
+        "jssha3.keccak_224",
+        "jssha3.keccak_224.hex",
+        "jssha3.keccak_224.create",
+        "jssha3.keccak_224.update",
+        "jssha3.sha3_224",
+        "jssha3.sha3_224.hex",
+        "jssha3.sha3_224.create",
+        "jssha3.sha3_224.update",
+        "noble.sha3.keccak_224",
+        "noble.sha3.keccak_224.create",
+        "noble.sha3.sha3_224",
+        "noble.sha3.sha3_224.create",
+        "ethcrypto.keccak.keccak224",
+        "jssha3.keccak256",
+        "jssha3.keccak256.hex",
+        "jssha3.keccak256.create",
+        "jssha3.keccak256.update",
+        "jssha3.keccak_256",
+        "jssha3.keccak_256.hex",
+        "jssha3.keccak_256.create",
+        "jssha3.keccak_256.update",
+        "jssha3.sha3_256",
+        "jssha3.sha3_256.hex",
+        "jssha3.sha3_256.create",
+        "jssha3.sha3_256.update",
+        "noble.sha3.keccak_256",
+        "noble.sha3.keccak_256.create",
+        "noble.sha3.sha3_256",
+        "noble.sha3.sha3_256.create",
+        "ethcrypto.keccak.keccak256",
+        "jssha3.keccak384",
+        "jssha3.keccak384.hex",
+        "jssha3.keccak384.create",
+        "jssha3.keccak384.update",
+        "jssha3.keccak_384",
+        "jssha3.keccak_384.hex",
+        "jssha3.keccak_384.create",
+        "jssha3.keccak_384.update",
+        "jssha3.sha3_384",
+        "jssha3.sha3_384.hex",
+        "jssha3.sha3_384.create",
+        "jssha3.sha3_384.update",
+        "noble.sha3.keccak_384",
+        "noble.sha3.keccak_384.create",
+        "noble.sha3.sha3_384",
+        "noble.sha3.sha3_384.create",
+        "ethcrypto.keccak.keccak384",
+        "jssha3.keccak512",
+        "jssha3.keccak512.hex",
+        "jssha3.keccak512.create",
+        "jssha3.keccak512.update",
+        "jssha3.keccak_512",
+        "jssha3.keccak_512.hex",
+        "jssha3.keccak_512.create",
+        "jssha3.keccak_512.update",
+        "jssha3.sha3_512",
+        "jssha3.sha3_512.hex",
+        "jssha3.sha3_512.create",
+        "jssha3.sha3_512.update",
+        "noble.sha3.keccak_512",
+        "noble.sha3.keccak_512.create",
+        "noble.sha3.sha3_512",
+        "noble.sha3.sha3_512.create",
+        "ethcrypto.keccak.keccak512",
+        "jssha3.shake128",
+        "noble.sha3.shake128",
+        "jssha3.shake256",
+        "noble.sha3.shake256",
+        "ethers.keccak256",
+        "ethers.utils.keccak256"
+      ],
+      "asset_type": "algorithm",
+      "primitive": "hash",
+      "self": {
+        "table": "hash",
+        "fields": [
+          "family",
+          "parameter"
+        ]
+      }
     }
   ]
 }

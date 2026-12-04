@@ -1,0 +1,61 @@
+# CBOM real-world validation — scans the pinned repositories in
+# tests/realworld/corpus.json with the scanner image built from this commit and
+# compares every reported asset with the hand-written labels
+# (tests/realworld/README.md). Fails on an unlabelled asset, a missing
+# must_find, a labelled tp that disappeared, or an fp rate above max_fp_rate.
+
+name: CBOM real-world validation
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"  # Mondays 04:17 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cbom-realworld-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  realworld:
+    name: Real-world corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build core image (no push)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: core
+          push: false
+          tags: zagware-scanner:realworld
+          load: true
+
+      - name: Scan and compare the corpus
+        # The repo is mounted read-only and the scanner is imported from it
+        # (--src /repo/src), so the tool, corpus and labels are this commit's.
+        # The image supplies python, git, syft, theia and the Go detector at
+        # their default paths. The container fetches the corpus itself.
+        run: |
+          mkdir -p out
+          docker run --rm \
+            -u "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "$PWD:/repo:ro" -v "$PWD/out:/out" \
+            --entrypoint python3 zagware-scanner:realworld \
+            /repo/tools/cbom_realworld.py --src /repo/src --cache /tmp/cbom-realworld \
+              --check --json /out/cbom-realworld.json
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cbom-realworld-report
+          path: out/cbom-realworld.json
+          if-no-files-found: warn

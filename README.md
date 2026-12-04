@@ -669,7 +669,7 @@ suppressions, artifacts and platform upload as the other engines.
 | PHP (`*.php` `*.phtml` `*.inc`) | `zagware:php`: in-process tokenizer | `md5()`, `hash('sha1')`, `openssl_*` (cipher names, `openssl_pkey_new` sizes), `password_hash`, `mcrypt_*`, `sodium_*`, cURL/stream TLS versions, php-jwt, lcobucci/jwt, phpseclib |
 | Ruby (`*.rb` `*.rake` `*.gemspec`) | `zagware:ruby`: in-process tokenizer | `Digest::MD5`, `OpenSSL::Cipher.new('des-ede3')`, `OpenSSL::PKey::RSA.new(1024)`, `OpenSSL::HMAC`, PBKDF2/HKDF/scrypt, `ssl_version`/`min_version`, JWT gem, bcrypt, RbNaCl, Rails encryptors and digest settings |
 | Terraform, CloudFormation, ARM | `zagware:iac`: HCL/JSON/YAML-subset reader | KMS key specs, ACM/Private CA key algorithms, ELB/ALB/CloudFront/API Gateway/OpenSearch TLS policies (by their minimum version), Azure Key Vault keys and minimum TLS settings, GCP KMS algorithms and SSL policies |
-| Dependencies (the SCA engine's SBOM) | `zagware:deps`: curated map of 130 crypto libraries | One inventory-only `library` asset per crypto library you depend on (e.g. PyCrypto, crypto-js, Bouncy Castle), never a finding. Needs SCA on |
+| Dependencies (the SCA engine's SBOM) | `zagware:deps`: curated map of 183 crypto libraries | One inventory-only `library` asset per crypto library you depend on (e.g. PyCrypto, crypto-js, Bouncy Castle), never a finding. Needs SCA on |
 
 Key sizes, curves, digests and modes are read from **literal** arguments (`key_size=1024`,
 `ec.SECP256R1()`, `AES.MODE_ECB`, `make([]byte, 16)`, `initialize(1024)`, `{ modulusLength: 1024 }`).
@@ -680,12 +680,15 @@ every rule has a test.
 
 **Detailed documentation** is in [`docs/cbom/`](docs/cbom/README.md): how a scan works,
 [per-language support](docs/cbom/language-support.md) (name resolution, values read, assumed
-defaults, known gaps), the full [classification table](docs/cbom/classification.md), and the
-[rule catalogue](docs/cbom/rules.md).
+defaults, known gaps), the full [classification table](docs/cbom/classification.md), the
+[rule catalogue](docs/cbom/rules.md), and the [real-world validation](docs/cbom/validation.md):
+99.7% precision across 1,286 hand-labelled assets in 27 open-source repositories.
 
-Not yet: Swift, Bicep, and crypto chosen by framework configuration rather than code. Generated
-bundles you commit (for example a `dist/` directory) are scanned like any other source; exclude them
-with `ZAGWARE_EXCLUDE_PATHS`.
+Not yet: Swift, Bicep, Helm/Kubernetes manifests, Terraform modules (a `module` block's inputs are
+not followed into the module), and crypto chosen by framework configuration rather than code
+(Spring Security password encoders, ASP.NET Core Data Protection, Laravel's `Crypt`/`Hash`,
+Rails credentials). Generated bundles you commit (for example a `dist/` directory) are scanned like
+any other source; exclude them with `ZAGWARE_EXCLUDE_PATHS`.
 
 > ⚠️ **This is an inventory, not proof of absence.** Static detection cannot see cryptography chosen
 > at runtime, loaded from configuration, behind reflection, or inside native libraries. A clean
@@ -697,11 +700,11 @@ with `ZAGWARE_EXCLUDE_PATHS`.
 |---|---|---|
 | RSA, DH (≥2048 bits), ECDSA/ECDH (P-224 and up), EdDSA, X25519/X448, ElGamal | acceptable | **vulnerable** |
 | DSA (≥2048 bits): FIPS 186-5 no longer approves it for new signatures | deprecated | **vulnerable** |
-| RSA/DSA/DH below 2048 bits, P-192 | **broken** | **vulnerable** |
+| RSA/DSA/DH below 2048 bits, curves below 224 bits (P-192, `sect163k1`…) | **broken** | **vulnerable** |
 | ML-KEM, ML-DSA, SLH-DSA, LMS, XMSS, FN-DSA, hybrid KEMs (e.g. `X25519MLKEM768`) | acceptable | resistant |
-| AES-256, ChaCha20(-Poly1305), XSalsa20-Poly1305, SHA-384/512, SHA3-384/512, BLAKE2b, HMAC-SHA-256+ | acceptable | resistant |
+| AES-256, ChaCha20(-Poly1305), XSalsa20-Poly1305, SHA-384/512, SHA3-384/512, Keccak-384/512, BLAKE2b, HMAC-SHA-256+ | acceptable | resistant |
 | PBKDF2, HKDF, scrypt, Argon2, bcrypt, an OS CSPRNG (`secrets`, `crypto/rand`, `SecureRandom`, `crypto.randomBytes`) | acceptable | resistant |
-| AES-128/192, SHA-256, SHA3-256, BLAKE2s | acceptable | weakened (CNSA 2.0 wants 256-bit) |
+| AES-128/192, SHA-256, SHA3-256, Keccak-256 (Ethereum's `keccak256`), BLAKE2s | acceptable | weakened (CNSA 2.0 wants 256-bit) |
 | MD5, MD4, SHA-1, DES, 3DES, RC2, RC4, ECB mode, an unsigned JWT (`alg: none`) | **broken** | — |
 | Blowfish, CAST5, RIPEMD-160, HMAC-MD5, HMAC-SHA-1, PBKDF2/HKDF over MD5 | deprecated | — |
 | TLS ≤1.1, SSLv2/v3 | **broken** | — |
@@ -723,7 +726,8 @@ worse of its key and its signature digest, so an RSA-2048 certificate signed wit
 | anything unknown | INFO | INFO | INFO |
 | acceptable and quantum-resistant | not a finding — counted in the comment, listed in `cbom-head.cdx.json` | same | same |
 
-`ZAGWARE_MIN_SEVERITY` applies to CBOM findings exactly as it does to IaC.
+`ZAGWARE_MIN_SEVERITY` applies to CBOM findings exactly as it does to IaC, and a finding below it is
+never gated either.
 
 **Per-repository overrides.** A `.zagware/cbom-policy.yaml` in the PR branch sets the severity of
 whole algorithm families. It applies to both branches, and the comment states it:
@@ -735,15 +739,29 @@ overrides:
 ```
 
 Family names are those in the [classification table](docs/cbom/classification.md#family-vocabulary).
-An unknown family or severity is a configuration error, never ignored. The file is read with the
-same symlink and size guards as `suppressions.yaml`. Overrides change severity, not status, so
-`ZAGWARE_CBOM_FAIL_ON=broken` still gates an overridden MD5 unless it is set to `none` or
-suppressed.
+An unknown family or severity, a family listed twice, or a file that cannot be read (a symlink,
+over 1 MiB, not UTF-8) is a configuration error, never ignored. The file is read with the same
+symlink and size guards as `suppressions.yaml`.
+
+Overrides change severity, not status, and `ZAGWARE_CBOM_FAIL_ON` gates on status. So
+`ZAGWARE_CBOM_FAIL_ON=broken` still gates an MD5 overridden to `LOW`, with three exceptions: an
+override to `none` makes it inventory only, a severity below `ZAGWARE_MIN_SEVERITY` makes it no
+finding at all, and a suppression removes it. Because the file comes from the PR branch, a pull
+request can change it: review it like `suppressions.yaml`.
 
 **Non-security hashing (heuristic).** In Python and Go, an MD5 or SHA-1 digest whose result only
 feeds ETags, cache keys, checksums or dedupe keys, or a Python `hashlib` call with
 `usedforsecurity=False`, is reported at INFO and marked "likely non-security use (heuristic)". It
-never gates. One security-relevant use of the same digest in the file keeps the asset HIGH.
+never gates. One security-relevant use of the same digest in the file keeps the asset HIGH, and so
+does a credential-like name in the digest's input or the enclosing function (`password`, `token`,
+`secret`, `session`, `salt`…). It reads names, so the author of the code decides its outcome:
+`usedforsecurity=False` on a password hash hides it from the gate, and only review catches that.
+
+**Files that were not inspected.** A file over 1 MiB, one that does not parse, and one whose
+analysis runs past `ZAGWARE_CBOM_FILE_TIMEOUT` (10 s) is skipped, so any cryptography in it is
+missing from the inventory. The comment lists the files a PR adds to that set, with the reason,
+and `cbom-not-inspected.json` has the full lists for both branches. A detector that runs past
+`ZAGWARE_CBOM_TIMEOUT` in total fails the scan rather than report a partial inventory.
 
 **Gating.** While CBOM is in beta its findings **never** count toward `ZAGWARE_FAIL_ON_NEW`. Opt in
 to blocking with `ZAGWARE_CBOM_FAIL_ON`: `broken` fails the build on net-new classically broken
@@ -779,12 +797,12 @@ it is never silently misread as the opposite of what you intended.
 | `ZAGWARE_PLATFORM_TOKEN` | — | API token (`gtp_…`) from **Settings → API Tokens**. Required for dashboard upload. |
 | `ZAGWARE_MIN_SEVERITY` | all | Minimum severity to report: `CRITICAL` `HIGH` `MEDIUM` `LOW` `INFO` `TRACE`. Findings below this level are excluded from both scan and PR comment. |
 | `ZAGWARE_FAIL_ON_NEW` | `false` | Exit 1 when the PR introduces new findings, blocking the merge. Counts IaC, SCA **and Secrets** findings in one total: IaC/SCA findings count only at or above `ZAGWARE_MIN_SEVERITY`, while new secrets always count — betterleaks has no severity, so `ZAGWARE_MIN_SEVERITY` never filters them. CBOM findings never count here; see `ZAGWARE_CBOM_FAIL_ON`. |
-| `ZAGWARE_EXCLUDE_PATHS` | `.git` | Comma-separated paths or globs to exclude from IaC scanning. |
+| `ZAGWARE_EXCLUDE_PATHS` | `.git` | Comma-separated paths or globs to exclude from IaC and CBOM scanning. |
 | `ZAGWARE_SCA_ENABLED` | `true` | Set `false` to skip Grype dependency scanning entirely. |
 | `ZAGWARE_SECRETS_ENABLED` | `true` | Set `false` to skip betterleaks secrets scanning entirely. |
 | `ZAGWARE_CBOM_ENABLED` | `false` | Set `true` to run the [cryptography inventory (CBOM)](#cryptography-inventory-cbom) engine (beta). Off, it adds nothing to the comment, artifacts or exit code. |
-| `ZAGWARE_CBOM_FAIL_ON` | `none` | CBOM's own gate: `none`, `broken` (exit 1 on net-new classically broken crypto) or `vulnerable` (also on net-new quantum-vulnerable crypto). Independent of `ZAGWARE_FAIL_ON_NEW`. Any other value stops the run with a configuration error. |
-| `ZAGWARE_CBOM_POLICY` | `default` | Severity policy for CBOM findings: `default`, `pqc-strict` (quantum-vulnerable → MEDIUM, weakened → LOW) or `cnsa2` (quantum-vulnerable → HIGH, weakened → MEDIUM). See [severity](#cryptography-inventory-cbom). Any other value stops the run with a configuration error. Per-repo family overrides go in `.zagware/cbom-policy.yaml`. |
+| `ZAGWARE_CBOM_FAIL_ON` | `none` | CBOM's own gate: `none`, `broken` (exit 1 on net-new classically broken crypto) or `vulnerable` (also on net-new quantum-vulnerable crypto). Independent of `ZAGWARE_FAIL_ON_NEW`. Any other value stops a CI run with a configuration error; in a [local scan](#local-scanning) it is reported as the CBOM engine's error. |
+| `ZAGWARE_CBOM_POLICY` | `default` | Severity policy for CBOM findings: `default`, `pqc-strict` (quantum-vulnerable → MEDIUM, weakened → LOW) or `cnsa2` (quantum-vulnerable → HIGH, weakened → MEDIUM). See [severity](#cryptography-inventory-cbom). Any other value stops a CI run with a configuration error; in a local scan it is reported as the CBOM engine's error. Per-repo family overrides go in `.zagware/cbom-policy.yaml`. |
 | `ZAGWARE_SCA_REACHABILITY` | `true` | Set `false` to skip advisory reachability enrichment (govulncheck / npm audit / osv-scanner) and upload plain Grype findings only. Disabling it removes the extra scan time and image runtimes those tools need. |
 | `ZAGWARE_ENRICH_TIMEOUT` | `150` | Per-tool wall-clock budget (seconds) for each reachability enricher. A tool that exceeds it is abandoned and its findings stay plain Grype matches — enrichment never blocks or fails the scan. |
 | `ZAGWARE_SECRETS_FAIL_ON_PUBLIC` | `true` | Exit 1 when a new secret is found in a **public** repository, regardless of `ZAGWARE_FAIL_ON_NEW`. Betterleaks has no severity to gate on, so repo visibility is the priority signal instead. |
@@ -833,9 +851,10 @@ hide a real IaC misconfiguration.
 | `ZAGWARE_LOCAL_OUTPUT` | `/out` | Directory for the local report. May be absolute — unlike `ZAGWARE_OUTPUT_DIR` this is operator-supplied, with no pull-request content able to redirect it. |
 | `ZAGWARE_IAC_ENABLED` | `true` | Set `false` to skip KICS IaC scanning in a local scan. Local-mode only — the CI flow always runs IaC. Pairs with `ZAGWARE_SCA_ENABLED` and `ZAGWARE_SECRETS_ENABLED`, which apply to both modes. |
 
-With `ZAGWARE_CBOM_ENABLED=true`, the local result also carries `engines.cbom`, `counts.cbom` and
-`findings.cbom` (the risky assets), and `ZAGWARE_LOCAL_OUTPUT` gains `cbom.json` plus the full
-inventory as `cbom.cdx.json`. With it off, the local output is unchanged.
+With `ZAGWARE_CBOM_ENABLED=true`, the local result also carries `engines.cbom`, `counts.cbom`,
+`findings.cbom` (the risky assets) and `not_inspected.cbom` (files the detectors skipped, with the
+reason), and `ZAGWARE_LOCAL_OUTPUT` gains `cbom.json` plus the full inventory as `cbom.cdx.json`.
+With it off, the local output is unchanged.
 
 ### Debugging & advanced
 
@@ -843,7 +862,8 @@ inventory as `cbom.cdx.json`. With it off, the local output is unchanged.
 |---|---|---|
 | `ZAGWARE_DEBUG` | `false` | Set `true` for debug-level log output — the most useful first step when a scan behaves unexpectedly. |
 | `ZAGWARE_SCAN_TIMEOUT` | `600` | Seconds allowed for a single KICS invocation, per branch (so a full run allows up to 2×). Raise it for large monorepos — exceeding it is reported as an explicit scanner failure, not as "no findings". |
-| `ZAGWARE_CBOM_TIMEOUT` | `300` | Seconds allowed for one CBOMkit-theia run, per branch. Exceeding it is a scanner failure, not "no findings". |
+| `ZAGWARE_CBOM_TIMEOUT` | `300` | Seconds allowed per branch for each CBOM detector run: CBOMkit-theia, `zagware-cryptoscan-go`, and each in-process detector. Exceeding it is a scanner failure, not "no findings". |
+| `ZAGWARE_CBOM_FILE_TIMEOUT` | `10` | Seconds an in-process CBOM detector may spend on one file. A file over it is skipped and listed as not inspected, so a hostile file cannot hang the scan. `0` turns the per-file limit off. |
 | `ZAGWARE_SCANNER_BIN` | `/usr/local/bin/kics` | Path to the KICS binary. Override only in a [self-hosted](#self-hosting) build. |
 | `ZAGWARE_SYFT_BIN` | `/usr/bin/syft` | Path to the Syft binary (SBOM generation). Override only in a self-hosted build. |
 | `ZAGWARE_GRYPE_BIN` | `/usr/bin/grype` | Path to the Grype binary (dependency vulnerabilities). Override only in a self-hosted build. |
@@ -875,8 +895,9 @@ or not the platform integration is configured, and fourteen when `ZAGWARE_CBOM_E
 | `cbom-base.cdx.json` | *CBOM only.* CycloneDX 1.6 cryptography inventory of the base branch — every asset, risky or not |
 | `cbom-head.cdx.json` | *CBOM only.* CycloneDX 1.6 cryptography inventory of the PR branch |
 | `cbom-new.json` | *CBOM only.* Net-new risky crypto findings introduced by this PR (asset, family, parameter, classical/quantum status, severity) — `[].similarity_id` for suppression ids |
+| `cbom-not-inspected.json` | *CBOM only.* Files the detectors could not inspect (over 1 MiB, unparseable, over the per-file time budget), as `base`, `head` and `new` lists with the reason |
 | `pr-comment.md` | The rendered markdown comment posted to the PR |
-| `summary.json` | Metadata (repo, branches, PR number, repo visibility), per-engine base/head/new finding counts (plus `cbom_assets_head` and `cbom_quantum_vulnerable_head` when CBOM ran), and per-phase timings in seconds. Contains no `similarity_id` — use the `*-new.json` files above for suppression ids. |
+| `summary.json` | Metadata (repo, branches, PR number, repo visibility), per-engine base/head/new finding counts (CBOM adds `cbom_base_findings`, `cbom_head_findings`, `cbom_new_findings`, `cbom_assets_head`, `cbom_quantum_vulnerable_head`, `cbom_not_inspected_head` and `cbom_not_inspected_new` when it ran), and per-phase timings in seconds. Contains no `similarity_id` — use the `*-new.json` files above for suppression ids. |
 
 Each of the four example CI files ([GitHub Actions](examples/github-actions.yml),
 [GitLab CI](examples/gitlab-ci.yml), [Bitbucket Pipelines](examples/bitbucket-pipelines.yml),

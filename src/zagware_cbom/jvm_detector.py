@@ -20,14 +20,15 @@ tables or small integer literals.
 """
 from __future__ import annotations
 
+import bisect
 import hashlib
 import json
 import re
 from collections.abc import Callable
 from pathlib import Path
 
-from .clike import Token, literal, match, tokenize
-from .common import ASSET_TYPES, FAMILIES, MAX_FILE_BYTES, PRIMITIVES, finalize, walk
+from .clike import Token, closing, literal, next_index, partners, tokenize
+from .common import ASSET_TYPES, FAMILIES, MAX_FILE_BYTES, PRIMITIVES, finalize, run_file, walk
 
 DETECTOR = "zagware:jvm"
 
@@ -307,6 +308,8 @@ class _Source:
     def __init__(self, toks: list[Token], file_path: str, lang: str) -> None:
         self.t = toks
         self.n = len(toks)
+        self.pair = partners(toks)
+        self.nexts: dict[str, list[int]] = {}
         self.path = file_path
         self.kotlin = lang == "kotlin"
         self.out: list[dict] = []
@@ -322,6 +325,17 @@ class _Source:
 
     def tok(self, k: int) -> Token | None:
         return self.t[k] if 0 <= k < self.n else None
+
+    def match(self, k: int) -> int:
+        """Index of the bracket closing the one at ``k``, or -1."""
+        return closing(self.t, self.pair, k)
+
+    def next_punct(self, value: str, k: int) -> int:
+        """First index >= ``k`` of a ``value`` punct token (``n`` if none)."""
+        found = self.nexts.get(value)
+        if found is None:
+            found = self.nexts[value] = next_index(self.t, value)
+        return found[k]
 
     # ---- file-level facts ------------------------------------------------
 
@@ -430,22 +444,22 @@ class _Source:
 
     def args(self, open_i: int) -> tuple[list[tuple[int, int]], int]:
         """Top-level argument ranges [start, end) inside the bracket at ``open_i``."""
-        close = match(self.t, open_i)
+        close = self.match(open_i)
         if close < 0:
             return [], -1
+        t, pair = self.t, self.pair
         out: list[tuple[int, int]] = []
-        start, depth = open_i + 1, 0
-        for k in range(open_i + 1, close):
-            tok = self.t[k]
-            if tok.kind != "punct":
-                continue
-            if tok.value in "([{":
-                depth += 1
-            elif tok.value in ")]}":
-                depth -= 1
-            elif tok.value == "," and depth == 0:
-                out.append((start, k))
-                start = k + 1
+        start = k = open_i + 1
+        while k < close:
+            tok = t[k]
+            if tok.kind == "punct":
+                if tok.value in "([{":
+                    k = pair[k] + 1  # every bracket inside a matched pair has a partner
+                    continue
+                if tok.value == ",":
+                    out.append((start, k))
+                    start = k + 1
+            k += 1
         if start < close:
             out.append((start, close))
         return out, close
@@ -466,7 +480,7 @@ class _Source:
         for k in range(s, e):
             tok = self.t[k]
             if tok.kind == "punct" and tok.value in "([{":
-                if tok.value == "(" and k > s and self.t[k - 1].kind == "ident" and match(self.t, k) == e - 1:
+                if tok.value == "(" and k > s and self.t[k - 1].kind == "ident" and self.match(k) == e - 1:
                     return k - 1
                 return None
         return None
@@ -521,7 +535,7 @@ class _Source:
         if tok is None:
             return None
         if tok.kind == "ident" and _is(self.tok(s + 1), "("):
-            close = match(self.t, s + 1)
+            close = self.match(s + 1)
             return (s, close + 1) if close > 0 else None
         return (s, s + 1)
 
@@ -618,7 +632,7 @@ class _Source:
         fun = self.tok(close + 2)
         if fun is None or fun.kind != "ident" or fun.value not in _SCOPE_FUNS or not _is(self.tok(close + 3), "{"):
             return
-        end = match(self.t, close + 3)
+        end = self.match(close + 3)
         for k in range(close + 4, end if end > 0 else close + 4):
             tok = self.t[k]
             if tok.kind != "ident" or tok.value not in gen.rule.init_methods or not _is(self.tok(k + 1), "("):
@@ -648,10 +662,9 @@ class _Source:
             if tok is None or tok.kind != "ident":
                 return
             receiver = tok.value
-        gen = None
-        for cand in self.generators.get(receiver, ()):
-            if cand.pos < i:
-                gen = cand
+        cands = self.generators.get(receiver, ())
+        found = bisect.bisect_left(cands, i, key=lambda g: g.pos)  # appended in source order
+        gen = cands[found - 1] if found else None
         if gen is None or parts[-1] not in gen.rule.init_methods:
             return
         args, _ = self.args(i + 1)
@@ -680,9 +693,10 @@ class _Source:
         tok = self.t[rng[0]]
         if rng[1] - rng[0] == 1 and tok.kind == "ident":
             bound = None
-            for pos, det in self.specs.get(tok.value, ()):
-                if pos < rng[0]:
-                    bound = det
+            specs = self.specs.get(tok.value, ())
+            found = bisect.bisect_left(specs, rng[0], key=lambda p: p[0])  # appended in source order
+            if found:
+                bound = specs[found - 1][1]
             if bound is not None:
                 self.dropped.add(id(bound))
                 return bound["parameter"]
@@ -761,18 +775,14 @@ class _Source:
         elems: list[tuple[int, int]] = []
         head = t[s]
         if head.kind == "ident" and head.value == "new":
-            for k in range(s, e):
-                if _is(t[k], "{"):
-                    if match(t, k) == e - 1:
-                        elems, _ = self.args(k)
-                    break
+            k = self.next_punct("{", s)
+            if k < e and self.match(k) == e - 1:
+                elems, _ = self.args(k)
         elif head.kind == "ident" and head.value == "arrayOf":
             k = s + 1
             if _is(self.tok(k), "<"):
-                while k < e and not _is(t[k], ">"):
-                    k += 1
-                k += 1
-            if k < e and _is(t[k], "(") and match(t, k) == e - 1:
+                k = min(self.next_punct(">", k), e) + 1
+            if k < e and _is(t[k], "(") and self.match(k) == e - 1:
                 elems, _ = self.args(k)
         else:
             elems = [rng]
@@ -969,7 +979,7 @@ def scan(root: str, is_excluded: Callable[[str], bool], stats: dict | None = Non
             counts["files_prefiltered"] += 1
             continue
         counts["files_parsed"] += 1
-        found.extend(detect_source(data.decode("utf-8", errors="replace"), rel, lang))
+        found.extend(run_file(counts, rel, lambda: detect_source(data.decode("utf-8", errors="replace"), rel, lang)))
     if stats is not None:
         stats.update(counts)
     return finalize(found)

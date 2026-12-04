@@ -81,8 +81,19 @@ POSITIVE: list[tuple[str, set[Key]]] = [
      {("ZCB-RS-0011", "Hybrid-KEM", "X25519MLKEM768", ""), ("ZCB-RS-0011", "ECDH", "P-256", "")}),
     (_rs("use md5::{Md5, Digest};", "Md5::digest(x);\nmd5::compute(x);\nsha2::Sha224::new();\n"
                                      "sha3::Keccak256::new();\nblake2::Blake2b512::new();\nripemd::Ripemd160::new();"),
-     {("ZCB-RS-0012", "MD5", "", ""), ("ZCB-RS-0012", "SHA-2", "224", ""), ("ZCB-RS-0012", "SHA-3", "256", ""),
+     {("ZCB-RS-0012", "MD5", "", ""), ("ZCB-RS-0012", "SHA-2", "224", ""), ("ZCB-RS-0012", "Keccak", "256", ""),
       ("ZCB-RS-0012", "BLAKE2", "512", ""), ("ZCB-RS-0012", "RIPEMD-160", "", "")}),
+    (_rs("use tiny_keccak::{Hasher, Keccak, Sha3};",
+         "let k = Keccak::v256();\nlet s = Sha3::v512();\ntiny_keccak::keccak512(b\"x\");\n"
+         "sha3::Sha3_256::new();\nsha3::Keccak384::new();"),
+     {("ZCB-RS-0012", "Keccak", "256", ""), ("ZCB-RS-0012", "SHA-3", "512", ""), ("ZCB-RS-0012", "Keccak", "512", ""),
+      ("ZCB-RS-0012", "SHA-3", "256", ""), ("ZCB-RS-0012", "Keccak", "384", "")}),
+    ("use rustls::version::{TLS12, TLS13};\nuse rustls::ServerConfig;\n"
+     "static VERSIONS: &[&rustls::SupportedProtocolVersion] = &[&TLS13];\n"
+     "fn f() {\nlet legacy: Vec<&rustls::SupportedProtocolVersion> = vec![&TLS12];\n"
+     "ServerConfig::builder_with_protocol_versions(VERSIONS);\n"
+     "rustls::ClientConfig::builder().with_protocol_versions(&legacy);\n}\n",
+     {("ZCB-RS-0009", "TLS", "1.3", ""), ("ZCB-RS-0009", "TLS", "1.2", "")}),
     (_rs("use hmac::Hmac;\nuse sha2::Sha256;\ntype H = Hmac<Sha256>;", "Hmac::<md5::Md5>::new_from_slice(k);"),
      {("ZCB-RS-0013", "HMAC", "SHA-256", ""), ("ZCB-RS-0013", "HMAC", "MD5", "")}),
     (_rs("use des::Des;", "Des::new(k);\naes::Aes192::new(k);\nrc4::Rc4::new(k);\nblowfish::Blowfish::new(k);"),
@@ -281,6 +292,11 @@ NEGATIVE = {
                                 "MessageDigest::from_name(\"x" + "x" * 100 + "\");\n}\n",
     "unresolvable cipher in a mode wrapper": "use cbc::Encryptor;\nfn f() { Encryptor::<C>::new(k); ecb::Decryptor::new(k); }\n",
     "macro names": "fn f() { md5!(x); sha2::Sha256!(y); }\n",
+    "rustls versions outside the version calls": (
+        "use rustls::version::{TLS12, TLS13};\nconst UNUSED: &[&rustls::SupportedProtocolVersion] = &[&TLS12];\n"
+        "fn f(c: &Conn) {\nif c.protocol_version() == Some(rustls::version::TLS13.version) {}\n"
+        "let all = [&TLS12, &TLS13];\nlog(&rustls::version::TLS12);\n"
+        "rustls::ClientConfig::builder().with_safe_defaults();\n}\n"),
 }
 
 
@@ -372,6 +388,14 @@ def test_malformed_input_never_raises():
         for cut in range(0, len(src) + 1, 7):
             det.detect_source(src[:cut], "x.rs")
             det.detect_source(MD5 + src[:cut], "x.rs")
+
+
+def test_scan_survives_garbage_files(tmp_path):
+    (tmp_path / "bad.rs").write_bytes(b"use md5::Md5;\n\xff\xfe\x00" + b"{[(" * 5000 + b"Md5::new(\"")
+    (tmp_path / "trunc.rs").write_bytes(b"use rustls::version::TLS13;\nfn f() { x.with_protocol_versions(&[&TLS13")
+    stats: dict = {}
+    det.scan(str(tmp_path), _never, stats)
+    assert stats["files_parsed"] == 2
 
 
 # ---- tree walk ----------------------------------------------------------------

@@ -7,6 +7,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import time
 from pathlib import Path
 
 import pytest
@@ -104,6 +105,18 @@ POSITIVE: list[tuple[str, str, set[Key]]] = [
                 '      origin_ssl_protocols = ["SSLv3", "TLSv1.1"]\n    }\n  }\n'
                 '  viewer_certificate { minimum_protocol_version = "TLSv1.3_2025" }\n}\n',
      {("ZCB-IAC-0009", "SSL", "3", ""), ("ZCB-IAC-0009", "TLS", "1.1", ""), ("ZCB-IAC-0008", "TLS", "1.3", "")}),
+    ("t.yaml", _cfn("  NoCert:\n    Type: AWS::CloudFront::Distribution\n    Properties:\n"
+                    "      DistributionConfig:\n        Enabled: true\n"),
+     {("ZCB-IAC-0008", "TLS", "1.0", "")}),
+    ("t.yaml", _cfn("  DefaultCert:\n    Type: AWS::CloudFront::Distribution\n    Properties:\n"
+                    "      DistributionConfig:\n        ViewerCertificate:\n"
+                    "          CloudFrontDefaultCertificate: true\n"),
+     {("ZCB-IAC-0008", "TLS", "1.0", "")}),
+    ("t.json", json.dumps({"Resources": {"D": {"Type": "AWS::CloudFront::Distribution", "Properties": {
+        "DistributionConfig": {"ViewerCertificate": {"AcmCertificateArn": "arn:aws:acm:us-east-1:1:certificate/x",
+                                                     "SslSupportMethod": "sni-only",
+                                                     "MinimumProtocolVersion": "TLSv1.2_2021"}}}}}}),
+     {("ZCB-IAC-0008", "TLS", "1.2", "")}),
     ("main.tf", 'resource "aws_api_gateway_domain_name" "a" { security_policy = "SecurityPolicy_TLS13_1_3_2025_09" }\n'
                 'resource "aws_apigatewayv2_domain_name" "b" {\n  domain_name_configuration {\n'
                 '    security_policy = "TLS_1_2"\n  }\n}\n',
@@ -318,6 +331,15 @@ NEGATIVE = {
     "arm-expression": ("azuredeploy.json", _arm([{"type": "Microsoft.Storage/storageAccounts",
                                                    "properties": {"minimumTlsVersion": "[parameters('tls')]"}}])),
     "tf-json-interpolated": ("main.tf.json", json.dumps({"resource": {"aws_kms_key": {"k": {"key_spec": "${var.s}"}}}})),
+    "cfn-cloudfront-if-cert": ("t.yaml", _cfn("  D:\n    Type: AWS::CloudFront::Distribution\n    Properties:\n"
+                                              "      DistributionConfig:\n        ViewerCertificate: !If\n"
+                                              "          - HasCert\n          - MinimumProtocolVersion: TLSv1.2_2021\n"
+                                              "          - !Ref AWS::NoValue\n")),
+    "cfn-cloudfront-json-fn-if": ("t.json", json.dumps({"Resources": {"D": {
+        "Type": "AWS::CloudFront::Distribution", "Properties": {"DistributionConfig": {"ViewerCertificate": {
+            "Fn::If": ["HasCert", {"MinimumProtocolVersion": "TLSv1.2_2021"}, {"Ref": "AWS::NoValue"}]}}}}}})),
+    "cfn-cloudfront-config-ref": ("t.yaml", _cfn("  D:\n    Type: AWS::CloudFront::Distribution\n    Properties:\n"
+                                                 "      DistributionConfig: !Ref Config\n")),
 }
 
 
@@ -365,8 +387,8 @@ def test_yaml_reader_forms():
         "      SigningAlgorithm: SHA384WITHRSA\n"
     )
     assert _lines(src, "t.yaml") == [
-        (6, "RSA", "3072"), (16, "TLS", "1.1"), (17, "TLS", "1.2"), (18, "SSL", "3"), (19, "TLS", "1.0"),
-        (31, "SHA-2", "384")]
+        (6, "RSA", "3072"), (12, "TLS", "1.0"), (16, "TLS", "1.1"), (17, "TLS", "1.2"), (18, "SSL", "3"),
+        (19, "TLS", "1.0"), (31, "SHA-2", "384")]
 
 
 def test_yaml_multi_document_and_tabs():
@@ -457,6 +479,43 @@ def test_deep_nesting_is_bounded():
                       ("".join(f"{' ' * i}k{i}:\n" for i in range(2_000)), "yaml")):
         det.detect_source(src, "x", kind)
     assert iac_tree.yaml_roots("[" * 50_000)
+
+
+def test_cfn_cloudfront_default_line_is_innermost_existing_block():
+    src = _cfn("  D:\n    Type: AWS::CloudFront::Distribution\n    Properties:\n"
+               "      DistributionConfig:\n        Enabled: true\n"
+               "        ViewerCertificate:\n          CloudFrontDefaultCertificate: true\n")
+    # A YAML mapping's line is its first entry's.
+    assert _lines(src, "t.yaml") == [(9, "TLS", "1.0")]
+
+
+def _timed(fn) -> float:
+    start = time.monotonic()
+    fn()
+    return time.monotonic() - start
+
+
+@pytest.mark.parametrize("src,kind", [
+    # Every quoted flow scalar used to copy the rest of the text (> 60 s at 250k).
+    ("Resources:\n  X:\n    Type: AWS::CloudFront::Distribution\n    k: [" + '"a",' * 250_000 + '"a"]\n', "yaml"),
+    ("Resources:\n  X:\n    Type: AWS::CloudFront::Distribution\n    k: {" + "'a': 'b'," * 100_000 + "}\n", "yaml"),
+    ('{"Resources": {"X": {"Type": "AWS::CloudFront::Distribution", "k": [' + '"a",' * 250_000 + '"a"]}}}', "json"),
+    ('resource "aws_cloudfront_distribution" "x" {\n k = [' + '"a",' * 250_000 + '"a"]\n}\n', "tf"),
+], ids=["yaml-flow-seq", "yaml-flow-map", "json-array", "hcl-list"])
+def test_large_flow_collections_are_linear(src, kind):
+    assert _timed(lambda: det.detect_source(src, "x", kind)) < 5
+
+
+def test_scan_survives_garbage_files(tmp_path):
+    garbage = b"\xff\xfe\x00AWS::CloudFront::Distribution aws_cloudfront_distribution "
+    for name, tail in (("a.tf", b'resource "aws_cloudfront_distribution" "x" {' + b'"${' * 3000),
+                       ("b.json", b'{"Resources": {"X": {"Type": "AWS::CloudFront::Distribution", ' + b'[{' * 3000),
+                       ("c.yaml", b"Resources:\n  X:\n    Type: AWS::CloudFront::Distribution\n    k: ['" + b"[{" * 3000),
+                       ("d.template", b"\t- - {[\"'" * 3000)):
+        (tmp_path / name).write_bytes(garbage + tail)
+    stats: dict = {}
+    det.scan(str(tmp_path), _never, stats)
+    assert stats["files_parsed"] == 4
 
 
 def test_unknown_kind_is_an_error():

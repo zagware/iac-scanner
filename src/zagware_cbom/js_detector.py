@@ -25,7 +25,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .clike import Token, literal, tokenize
-from .common import ASSET_TYPES, FAMILIES, MAX_FILE_BYTES, PRIMITIVES, finalize, walk
+from .common import ASSET_TYPES, FAMILIES, MAX_FILE_BYTES, PRIMITIVES, finalize, run_file, walk
 
 DETECTOR = "zagware:js"
 
@@ -350,6 +350,9 @@ class _File:
         # Sentinels: lookahead never needs a bounds check.
         self.toks: list[Token] = toks + [Token("eof", "", last)] * 6
         self.pair = self._pairs()
+        # End-of-value and next-cast tables, built on first use (see _value_end, _strip).
+        self.ends: dict[bool, list[int]] = {}
+        self.casts: list[int] | None = None
         self.file_path = file_path
         self.bindings: dict[str, list[tuple]] = {}
         self.decls: dict[str, int] = {}
@@ -419,24 +422,58 @@ class _File:
     def _value_end(self, j: int, stop_at_newline: bool) -> int:
         """End of the expression starting at j: the first depth-0 ``, ; ) ] }``
         (or, for statements, the first token on a later line)."""
-        toks, pair = self.toks, self.pair
-        start = j
-        while j < self.n:
-            t = toks[j]
-            if t.kind == "punct":
-                if t.value in _OPEN and pair[j] > j:
-                    j = pair[j] + 1
-                    continue
-                if t.value in ",;)]}":
-                    return j
-            if stop_at_newline and j > start and t.line > toks[j - 1].line:
+        if j >= self.n:
+            return j
+        t = self.toks[j]
+        if t.kind == "punct":
+            if t.value in _OPEN and self.pair[j] > j:
+                return self._ends(stop_at_newline)[self.pair[j] + 1]
+            if t.value in ",;)]}":
                 return j
-            j += 1
-        return j
+        return self._ends(stop_at_newline)[j + 1]
+
+    def _ends(self, stop_at_newline: bool) -> list[int]:
+        """For each k, where _value_end's walk stops once it reaches k past its
+        start: one pass for the file instead of one walk per value, which is
+        quadratic when brackets are unbalanced."""
+        ends = self.ends.get(stop_at_newline)
+        if ends is None:
+            toks, pair, n = self.toks, self.pair, self.n
+            ends = [n] * (n + 1)
+            for k in range(n - 1, -1, -1):
+                t = toks[k]
+                if t.kind == "punct":
+                    v = t.value
+                    if v in _OPEN and pair[k] > k:
+                        ends[k] = ends[pair[k] + 1]
+                        continue
+                    if v in ",;)]}":
+                        ends[k] = k
+                        continue
+                ends[k] = k if stop_at_newline and k and t.line > toks[k - 1].line else ends[k + 1]
+            self.ends[stop_at_newline] = ends
+        return ends
+
+    def _cast_after(self, s: int) -> int:
+        """Index of the first depth-0 ``as`` / ``satisfies`` after the token at
+        s (nested brackets skipped), ``n`` if none."""
+        casts = self.casts
+        toks, pair, n = self.toks, self.pair, self.n
+        if casts is None:
+            casts = self.casts = [n] * (n + 1)
+            for k in range(n - 1, -1, -1):
+                t = toks[k]
+                if t.kind == "punct" and t.value in _OPEN and pair[k] > k:
+                    casts[k] = casts[pair[k] + 1]
+                else:
+                    casts[k] = k if t.kind == "ident" and t.value in _TS_CASTS else casts[k + 1]
+        t = toks[s]
+        j = pair[s] + 1 if t.kind == "punct" and t.value in _OPEN and pair[s] > s else s + 1
+        return casts[min(j, n)]
 
     def _strip(self, s: int, e: int) -> tuple[int, int]:
         """Drop wrapping parentheses and a trailing TS ``as T`` / ``satisfies T`` / ``!``."""
-        toks, pair = self.toks, self.pair
+        pair = self.pair
         for _ in range(4):
             if e - s > 1 and self._is(s, "(") and pair[s] == e - 1:
                 s, e = s + 1, e - 1
@@ -444,18 +481,11 @@ class _File:
             if e - s > 1 and self._is(e - 1, "!"):
                 e -= 1
                 continue
-            j = s
-            while j < e:
-                t = toks[j]
-                if t.kind == "punct" and t.value in _OPEN and pair[j] > j:
-                    j = pair[j] + 1
+            if s < min(e, self.n):
+                j = self._cast_after(s)
+                if j < e:
+                    e = j
                     continue
-                if j > s and t.kind == "ident" and t.value in _TS_CASTS:
-                    break
-                j += 1
-            if j < e:
-                e = j
-                continue
             break
         return s, e
 
@@ -1012,7 +1042,7 @@ def scan(root: str, is_excluded: Callable[[str], bool], stats: dict | None = Non
             counts["files_prefiltered"] += 1
             continue
         counts["files_parsed"] += 1
-        found.extend(detect_source(data.decode("utf-8", errors="replace"), rel, "js"))
+        found.extend(run_file(counts, rel, lambda: detect_source(data.decode("utf-8", errors="replace"), rel, "js")))
     if stats is not None:
         stats.update(counts)
     return finalize(found)

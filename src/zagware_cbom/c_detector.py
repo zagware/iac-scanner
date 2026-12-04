@@ -34,7 +34,10 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from .clike import Token
-from .common import ASSET_TYPES, FAMILIES, MAX_FILE_BYTES, PRIMITIVES, finalize, walk
+from .common import (
+    ASSET_TYPES, FAMILIES, MAX_FILE_BYTES, PRIMITIVES, UNREADABLE, finalize, not_inspected, read_regular, run_file,
+    walk,
+)
 from .lex_c import Lexed, lex
 
 DETECTOR = "zagware:c"
@@ -73,6 +76,7 @@ _INCLUDE_RE = re.compile(rb'^[ \t]*#[ \t]*(?:include|include_next|import)[ \t]*[
 # A bare include name that resolves to more files of the tree than this is
 # ambiguous (config.h in every subproject) and links to none of them.
 _MAX_INCLUDE_MATCHES = 8
+_SUFFIX_PARTS = 4
 
 
 def _norm(text: str) -> str:
@@ -761,10 +765,13 @@ def _include_libraries(includes: dict[str, list[str]]) -> dict[str, frozenset[st
     to every tree file whose path ends with it (an -I search path), unless
     that is ambiguous."""
     by_path = {rel.lower(): rel for rel in includes}
+    # Indexed by their last _SUFFIX_PARTS path components only, so the index is
+    # linear in the number of files whatever their depth; a longer include is
+    # looked up by its tail and then checked in full.
     by_suffix: dict[str, list[str]] = {}
     for rel in includes:
         parts = rel.lower().split("/")
-        for i in range(len(parts)):
+        for i in range(max(0, len(parts) - _SUFFIX_PARTS), len(parts)):
             by_suffix.setdefault("/".join(parts[i:]), []).append(rel)
     libs: dict[str, frozenset[str]] = {}
     included_by: dict[str, set[str]] = {}
@@ -780,7 +787,10 @@ def _include_libraries(includes: dict[str, list[str]]) -> dict[str, frozenset[st
                 bare = h
                 while bare.startswith(("./", "../")):
                     bare = bare.split("/", 1)[1]
-                targets = by_suffix.get(bare, [])
+                tail = bare.split("/")
+                targets = by_suffix.get("/".join(tail[-_SUFFIX_PARTS:]), [])
+                if len(tail) > _SUFFIX_PARTS:
+                    targets = [r for r in targets if ("/" + r.lower()).endswith("/" + bare)]
                 if len(targets) > _MAX_INCLUDE_MATCHES:
                     continue
             for target in targets:
@@ -807,21 +817,31 @@ def scan(root: str, is_excluded: Callable[[str], bool], stats: dict | None = Non
     crypto library header, so never tokenized)."""
     counts = {"files_seen": 0, "files_parsed": 0, "files_skipped": 0, "files_prefiltered": 0}
     includes: dict[str, list[str]] = {}
-    candidates: dict[str, bytes] = {}
-    for rel, data in walk(root, is_excluded, _accept, counts):
+    paths: dict[str, str] = {}
+    candidates: list[str] = []  # paths only: the bytes are read again below, one file at a time
+    for rel, data in walk(root, is_excluded, _accept, counts, paths):
         includes[rel] = [m.decode("utf-8", errors="replace") for m in _INCLUDE_RE.findall(data)]
         if _R.prefilter.search(data):
-            candidates[rel] = data
+            candidates.append(rel)
         else:
             counts["files_prefiltered"] += 1
     libs = _include_libraries(includes) if candidates else {}
     found: list[dict] = []
-    for rel, data in candidates.items():
+    for rel in candidates:
         if not libs.get(rel):
             counts["files_prefiltered"] += 1
             continue
+        try:
+            data = read_regular(paths[rel])
+        except OSError:
+            data = None
+        if data is None:
+            counts["files_skipped"] += 1
+            not_inspected(counts, rel, UNREADABLE)
+            continue
         counts["files_parsed"] += 1
-        found.extend(detect_source(data.decode("utf-8", errors="replace"), rel, libs[rel]))
+        text = data.decode("utf-8", errors="replace")
+        found.extend(run_file(counts, rel, lambda: detect_source(text, rel, libs[rel])))
     if stats is not None:
         stats.update(counts)
     return finalize(found)

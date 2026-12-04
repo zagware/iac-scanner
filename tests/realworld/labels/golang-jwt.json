@@ -1,0 +1,88 @@
+{
+  "repo": "golang-jwt",
+  "commit": "3623013e3c5266613b1beff6e9819b3c303ad715",
+  "assets": {
+    "ecdsa.go|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "ecdsa.go|algorithm|ECDSA": {
+      "label": "tp"
+    },
+    "ed25519.go|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "ed25519.go|algorithm|Ed25519": {
+      "label": "tp"
+    },
+    "hmac.go|algorithm|HMAC": {
+      "label": "tp"
+    },
+    "rsa.go|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "rsa.go|algorithm|RSA": {
+      "label": "tp"
+    },
+    "rsa_pss.go|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "rsa_pss.go|algorithm|RSA": {
+      "label": "tp"
+    },
+    "rsa_test.go|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "rsa_test.go|algorithm|RSA-2048": {
+      "label": "tp"
+    },
+    "test/ec256-private.pem|related-crypto-material|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "test/ec256-public.pem|related-crypto-material|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "test/ec384-private.pem|related-crypto-material|ECDSA-P-384": {
+      "label": "tp"
+    },
+    "test/ec384-public.pem|related-crypto-material|ECDSA-P-384": {
+      "label": "tp"
+    },
+    "test/ec512-private.pem|related-crypto-material|ECDSA-P-521": {
+      "label": "tp"
+    },
+    "test/ec512-public.pem|related-crypto-material|ECDSA-P-521": {
+      "label": "tp"
+    },
+    "test/ed25519-private.pem|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "test/ed25519-public.pem|related-crypto-material|Ed25519": {
+      "label": "tp"
+    },
+    "test/examplePaddedKey-public.pem|related-crypto-material|ECDSA-P-256": {
+      "label": "tp"
+    },
+    "test/sample_key.pub|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    },
+    "test/sample_key|related-crypto-material|RSA-2048": {
+      "label": "tp"
+    }
+  },
+  "must_find": [
+    "hmac.go|algorithm|HMAC",
+    "rsa.go|algorithm|RSA",
+    "rsa_pss.go|algorithm|RSA",
+    "ecdsa.go|algorithm|ECDSA",
+    "ed25519.go|algorithm|Ed25519",
+    "test/sample_key|related-crypto-material|RSA-2048",
+    "test/ec512-private.pem|related-crypto-material|ECDSA-P-521"
+  ],
+  "known_misses": [
+    {
+      "where": "hmac.go:26",
+      "what": "SigningMethodHS256/384/512 bind crypto.SHA256/SHA384/SHA512 (likewise rsa.go:25, ecdsa.go:34, rsa_pss.go:32)",
+      "why": "crypto.Hash constants in struct literals are not inventoried, so HMAC/RSA/ECDSA are reported without their digest"
+    }
+  ]
+}

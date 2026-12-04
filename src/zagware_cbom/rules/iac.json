@@ -475,7 +475,7 @@
     {
       "id": "ZCB-IAC-0008",
       "kind": "value",
-      "note": "CloudFront viewer security policy (viewer_certificate.minimum_protocol_version, ViewerCertificate.MinimumProtocolVersion) -> its minimum protocol. Terraform's default when the attribute is omitted is TLSv1 (TLS 1.0).",
+      "note": "CloudFront viewer security policy (viewer_certificate.minimum_protocol_version, ViewerCertificate.MinimumProtocolVersion) -> its minimum protocol. When the attribute is omitted the policy is TLSv1 (TLS 1.0) in both Terraform and CloudFormation: Terraform documents 'Default: TLSv1' (aws_cloudfront_distribution, viewer_certificate.minimum_protocol_version); AWS documents ViewerCertificate as optional in DistributionConfig, a distribution without it (or with CloudFrontDefaultCertificate: true) serves the *.cloudfront.net certificate, and then 'CloudFront automatically sets the security policy to TLSv1 regardless of the value that you set here' (AWS::CloudFront::Distribution ViewerCertificate, MinimumProtocolVersion). An explicit value is reported as written. No default is assumed when a block on the path is an intrinsic (!If, Fn::If, Ref).",
       "symbols": [
         "aws_cloudfront_distribution.viewer_certificate.minimum_protocol_version",
         "AWS::CloudFront::Distribution.DistributionConfig.ViewerCertificate.MinimumProtocolVersion"
@@ -487,6 +487,10 @@
       "defaults": [
         {
           "symbol": "aws_cloudfront_distribution.viewer_certificate.minimum_protocol_version",
+          "value": "TLSv1"
+        },
+        {
+          "symbol": "AWS::CloudFront::Distribution.DistributionConfig.ViewerCertificate.MinimumProtocolVersion",
           "value": "TLSv1"
         }
       ]

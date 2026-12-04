@@ -94,6 +94,28 @@ def match_package(purl: str) -> tuple[str, str, dict] | None:
     return (parts[0], parts[1], entry) if entry is not None else None
 
 
+def _own_package(art: dict) -> bool:
+    """True for a package the scanned tree *is*, not one it depends on, as
+    Syft marks them (checked against Syft 1.x output for multi-module Maven
+    and npm workspace repositories):
+
+    - Maven: a pom.xml's own project carries ``metadata.pomProject``; a
+      declared dependency carries ``pomProperties`` instead.
+    - npm: a package-lock entry with neither ``resolved`` nor ``integrity``
+      is the root package or a workspace link, never a registry download.
+    - Cargo workspace members have no purl at all, so they never match.
+
+    Without this, a crypto library's own repository (jjwt, jose) would list
+    itself as a dependency."""
+    meta = art.get("metadata")
+    if not isinstance(meta, dict):
+        return False
+    if isinstance(meta.get("pomProject"), dict):
+        return True
+    return ("resolved" in meta and "integrity" in meta
+            and not meta.get("resolved") and not meta.get("integrity"))
+
+
 def scan_sbom(sbom_path: str) -> list[dict]:
     """Library detections for every mapped package in a Syft JSON SBOM, one per
     (package, manifest path), sorted. Raises ValueError for an SBOM that is
@@ -110,7 +132,7 @@ def scan_sbom(sbom_path: str) -> list[dict]:
         raise ValueError("no `artifacts` array (not a Syft JSON SBOM)")
     found: dict[tuple[str, str, str], dict] = {}
     for art in artifacts:
-        if not isinstance(art, dict) or not isinstance(art.get("purl"), str):
+        if not isinstance(art, dict) or not isinstance(art.get("purl"), str) or _own_package(art):
             continue
         hit = match_package(art["purl"])
         if hit is None:

@@ -129,6 +129,7 @@ type goFile struct {
 	decl    ast.Decl
 	parents map[ast.Node]ast.Node
 	names   map[string]*nameInfo
+	memo    map[nameDepth]int // name(id, depth) results, so flow is linear in uses
 }
 
 // scanGoSource parses one Go file (never type-checks, imports or builds it)
@@ -138,6 +139,7 @@ func scanGoSource(rel string, src []byte, rules *Rules, st *stats) []Detection {
 	f, err := parser.ParseFile(fset, "", src, parser.SkipObjectResolution)
 	if err != nil {
 		st.parseErrors++
+		st.decline(rel, reasonParseError)
 		return nil
 	}
 	g := &goFile{rules: rules, rel: rel, fset: fset, imports: map[string]string{}, consumed: map[ast.Node]bool{}}
@@ -174,7 +176,7 @@ func scanGoSource(rel string, src []byte, rules *Rules, st *stats) []Detection {
 	for _, d := range f.Decls {
 		s := newScope(fileScope)
 		s.collect(d)
-		g.decl, g.parents, g.names = d, nil, nil
+		g.decl, g.parents, g.names, g.memo = d, nil, nil, nil
 		g.inspect(d, s)
 	}
 	return g.out
@@ -368,6 +370,12 @@ func (g *goFile) parameter(p *ParamFrom, c *ast.CallExpr, sym string, s *scope) 
 		if ce, ok := e.(*ast.CallExpr); ok {
 			g.consumed[ce] = true
 			e = ce.Fun
+		}
+		// crypto.SHA256.New: the New method of a crypto.Hash constant.
+		if sel, ok := e.(*ast.SelectorExpr); ok && sel.Sel.Name == "New" {
+			if h := g.symbol(sel.X); h != "" {
+				return tbl[h]
+			}
 		}
 		return tbl[g.symbol(e)]
 	case "int":

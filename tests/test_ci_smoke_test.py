@@ -123,7 +123,7 @@ class TestSmokeTestExercisesRealEngines:
         smoke test must do the same, and assert on the md5.New() rule."""
         scanner_src = (REPO_ROOT / "src" / "scanner.py").read_text()
         run = _step("Smoke test — run each engine against a real, known-bad fixture")["run"]
-        assert 'cmd = [_CRYPTOSCAN_GO_BIN, "-root", "."]' in scanner_src
+        assert 'cmd = [_CRYPTOSCAN_GO_BIN, "-root", ".", "-stats", str(stats_path)]' in scanner_src
         assert "(cd /tmp/gocbom && zagware-cryptoscan-go -root .)" in run
         assert "md5.New()" in run
         assert 'd[\\"rule_id\\"] == \\"ZCB-GO-0001\\"' in run

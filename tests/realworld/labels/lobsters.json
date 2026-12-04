@@ -1,0 +1,54 @@
+{
+  "repo": "lobsters",
+  "commit": "53ba0a8d1453dff8b254dc25249b63780dc3dd4d",
+  "assets": {
+    "Gemfile.lock|library|ROTP (HOTP/TOTP)": {
+      "label": "tp",
+      "note": "rotp 6.4.0: TOTP two-factor codes (HMAC-SHA-1)"
+    },
+    "Gemfile.lock|library|bcrypt-ruby": {
+      "label": "tp",
+      "note": "gem dependency present in the lockfile"
+    },
+    "app/controllers/settings_controller.rb|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "app/models/comment_redirect_cache.rb|algorithm|CSPRNG": {
+      "label": "tp-nonsecurity",
+      "note": "SecureRandom.hex(8) names a temporary file"
+    },
+    "app/models/user.rb|algorithm|MD5": {
+      "label": "tp-nonsecurity",
+      "note": "Digest::MD5 of the e-mail for a Gravatar URL"
+    },
+    "app/models/user.rb|algorithm|bcrypt": {
+      "label": "tp"
+    },
+    "config/initializers/content_security_policy.rb|algorithm|CSPRNG": {
+      "label": "tp"
+    },
+    "config/initializers/cookie_rotator.rb|algorithm|PBKDF2-SHA-1": {
+      "label": "tp"
+    },
+    "config/initializers/page_caching_monkeypatch.rb|algorithm|CSPRNG": {
+      "label": "tp-nonsecurity",
+      "note": "SecureRandom.hex(8) names a temporary file"
+    },
+    "extras/utils.rb|algorithm|CSPRNG": {
+      "label": "tp"
+    }
+  },
+  "must_find": [
+    "app/models/user.rb|algorithm|bcrypt",
+    "config/initializers/cookie_rotator.rb|algorithm|PBKDF2-SHA-1",
+    "Gemfile.lock|library|bcrypt-ruby",
+    "extras/utils.rb|algorithm|CSPRNG"
+  ],
+  "known_misses": [
+    {
+      "where": "app/controllers/settings_controller.rb:102",
+      "what": "TOTP two-factor auth via ROTP::TOTP (HMAC-SHA1, RFC 6238); also app/models/user.rb:250",
+      "why": "no ruby rule for ROTP"
+    }
+  ]
+}

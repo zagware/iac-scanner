@@ -14,7 +14,7 @@
       "RSA", "DSA", "DH", "ECDSA", "ECDH", "EdDSA", "X25519", "X448", "ElGamal", "ML-KEM", "ML-DSA",
       "SLH-DSA", "LMS", "XMSS", "FN-DSA", "Hybrid-KEM", "AES", "ChaCha20-Poly1305", "ChaCha20",
       "XSalsa20-Poly1305", "Salsa20", "DES", "3DES", "RC2", "RC4", "Blowfish", "CAST5", "Twofish", "MD2",
-      "MD4", "MD5", "SHA-1", "SHA-2", "SHA-3", "BLAKE2", "RIPEMD-160", "HMAC", "PBKDF2", "HKDF", "scrypt",
+      "MD4", "MD5", "SHA-1", "SHA-2", "SHA-3", "Keccak", "BLAKE2", "RIPEMD-160", "HMAC", "PBKDF2", "HKDF", "scrypt",
       "Argon2", "bcrypt", "TLS", "DTLS", "SSL", "CSPRNG", "JWT-none"
     ]
   },
@@ -43,7 +43,12 @@
       "golang.org/x/crypto/md4.New": "MD4",
       "golang.org/x/crypto/ripemd160.New": "RIPEMD-160",
       "crypto/hpke.HKDFSHA256": "SHA-256", "crypto/hpke.HKDFSHA384": "SHA-384",
-      "crypto/hpke.HKDFSHA512": "SHA-512"
+      "crypto/hpke.HKDFSHA512": "SHA-512",
+      "crypto.MD4": "MD4", "crypto.MD5": "MD5", "crypto.SHA1": "SHA-1",
+      "crypto.SHA224": "SHA-224", "crypto.SHA256": "SHA-256", "crypto.SHA384": "SHA-384", "crypto.SHA512": "SHA-512",
+      "crypto.SHA512_224": "SHA-512/224", "crypto.SHA512_256": "SHA-512/256",
+      "crypto.SHA3_224": "SHA3-224", "crypto.SHA3_256": "SHA3-256", "crypto.SHA3_384": "SHA3-384", "crypto.SHA3_512": "SHA3-512",
+      "crypto.RIPEMD160": "RIPEMD-160"
     },
     "mldsa_params": {"crypto/mldsa.MLDSA44": "44", "crypto/mldsa.MLDSA65": "65", "crypto/mldsa.MLDSA87": "87"},
     "hpke_kems": {"crypto/hpke.MLKEM768": "768", "crypto/hpke.MLKEM1024": "1024"},
@@ -101,8 +106,8 @@
     {"id": "ZCB-GO-0011", "match": "call", "symbols": ["crypto/sha3.New384", "crypto/sha3.Sum384", "golang.org/x/crypto/sha3.New384", "golang.org/x/crypto/sha3.Sum384"], "asset_type": "algorithm", "primitive": "hash", "family": "SHA-3", "parameter": "384", "note": "SHA3-384 digest."},
     {"id": "ZCB-GO-0012", "match": "call", "symbols": ["crypto/sha3.New512", "crypto/sha3.Sum512", "golang.org/x/crypto/sha3.New512", "golang.org/x/crypto/sha3.Sum512"], "asset_type": "algorithm", "primitive": "hash", "family": "SHA-3", "parameter": "512", "note": "SHA3-512 digest."},
     {"id": "ZCB-GO-0013", "match": "call", "symbols": ["crypto/sha3.NewSHAKE128", "crypto/sha3.NewSHAKE256", "crypto/sha3.SumSHAKE128", "crypto/sha3.SumSHAKE256", "crypto/sha3.NewCSHAKE128", "crypto/sha3.NewCSHAKE256", "golang.org/x/crypto/sha3.NewShake128", "golang.org/x/crypto/sha3.NewShake256", "golang.org/x/crypto/sha3.ShakeSum128", "golang.org/x/crypto/sha3.ShakeSum256", "golang.org/x/crypto/sha3.NewCShake128", "golang.org/x/crypto/sha3.NewCShake256"], "asset_type": "algorithm", "primitive": "hash", "family": "SHA-3", "note": "SHAKE/cSHAKE extendable-output functions; output length is caller-chosen, so no digest-bit parameter."},
-    {"id": "ZCB-GO-0014", "match": "call", "symbols": ["golang.org/x/crypto/sha3.NewLegacyKeccak256"], "asset_type": "algorithm", "primitive": "hash", "family": "SHA-3", "parameter": "256", "note": "Pre-standard Keccak-256 (Ethereum); SHA-3 family with the original padding."},
-    {"id": "ZCB-GO-0015", "match": "call", "symbols": ["golang.org/x/crypto/sha3.NewLegacyKeccak512"], "asset_type": "algorithm", "primitive": "hash", "family": "SHA-3", "parameter": "512", "note": "Pre-standard Keccak-512; SHA-3 family with the original padding."},
+    {"id": "ZCB-GO-0014", "match": "call", "symbols": ["golang.org/x/crypto/sha3.NewLegacyKeccak256"], "asset_type": "algorithm", "primitive": "hash", "family": "Keccak", "parameter": "256", "note": "Pre-standard Keccak-256 (Ethereum keccak256): original padding, not FIPS 202 SHA3-256."},
+    {"id": "ZCB-GO-0015", "match": "call", "symbols": ["golang.org/x/crypto/sha3.NewLegacyKeccak512"], "asset_type": "algorithm", "primitive": "hash", "family": "Keccak", "parameter": "512", "note": "Pre-standard Keccak-512: original padding, not FIPS 202 SHA3-512."},
     {"id": "ZCB-GO-0016", "match": "call", "symbols": ["crypto/des.NewCipher"], "asset_type": "algorithm", "primitive": "block-cipher", "family": "DES", "provides_block": true, "note": "Single DES block cipher."},
     {"id": "ZCB-GO-0017", "match": "call", "symbols": ["crypto/des.NewTripleDESCipher"], "asset_type": "algorithm", "primitive": "block-cipher", "family": "3DES", "provides_block": true, "note": "Triple DES (TDEA) block cipher."},
     {"id": "ZCB-GO-0018", "match": "call", "symbols": ["crypto/rc4.NewCipher"], "asset_type": "algorithm", "primitive": "stream-cipher", "family": "RC4", "note": "RC4 stream cipher."},

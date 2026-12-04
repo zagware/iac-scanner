@@ -132,11 +132,13 @@ class TestDefensiveParsing:
     def test_unsafe_locations_are_dropped(self):
         comp = openssl_component(
             "/etc/ssl/openssl.cnf", "../outside/openssl.cnf", "conf/../../openssl.cnf",
-            "C:\\ssl\\openssl.cnf", "", "./conf/openssl.cnf", "win\\openssl.cnf",
+            "", "./conf/openssl.cnf", "C:\\ssl\\openssl.cnf",
             MinProtocol="TLSv1")
         comp["evidence"]["occurrences"] += [{"location": 7}, "bare-string", {"line": 1}]
         findings = scanner._normalise_theia(theia_doc([comp]))
-        assert sorted(f["file_path"] for f in findings) == ["conf/openssl.cnf", "win/openssl.cnf"]
+        # Locations are POSIX paths: a backslash or a leading "C:" is part of a
+        # Linux file name, and dropping it would hide that file's crypto.
+        assert sorted(f["file_path"] for f in findings) == ["C:\\ssl\\openssl.cnf", "conf/openssl.cnf"]
 
     def test_bad_line_numbers_become_none(self):
         comp = openssl_component("a/openssl.cnf", "b/openssl.cnf", "c/openssl.cnf",

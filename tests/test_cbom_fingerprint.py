@@ -10,8 +10,8 @@ import base64
 import pytest
 
 import scanner
-from conftest import (CBOM_FIXTURES, certificate_components, copy_theia_tree, load_json_fixture,
-                      openssl_component, real_theia_bin, theia_doc)
+from conftest import (CBOM_FIXTURES, FAKE_GO_STATS_SH, certificate_components, copy_theia_tree,
+                      load_json_fixture, openssl_component, real_theia_bin, theia_doc)
 
 SPKI_A = base64.b64encode(b"\x30\x82spki-A" + bytes(range(40))).decode()
 SPKI_B = base64.b64encode(b"\x30\x82spki-B" + bytes(range(40))).decode()
@@ -100,7 +100,7 @@ def test_base_and_head_in_different_tmp_dirs_share_ids(tmp_path, fake_theia):
                     reason="no real cbomkit-theia (set ZAGWARE_TEST_THEIA_BIN)")
 def test_real_theia_base_and_head_share_ids(tmp_path, reload_scanner):
     go = tmp_path / "zagware-cryptoscan-go"  # theia under test; Go detector reports nothing
-    go.write_text("#!/bin/sh\nprintf '[]'\n", encoding="utf-8")
+    go.write_text(f"#!/bin/sh\n{FAKE_GO_STATS_SH}\nprintf '[]'\n", encoding="utf-8")
     go.chmod(0o755)
     mod = reload_scanner(ZAGWARE_CBOM_ENABLED="true", _ZAGWARE_THEIA_BIN=real_theia_bin(),
                          _ZAGWARE_CRYPTOSCAN_GO_BIN=str(go),

@@ -135,7 +135,9 @@ def render() -> str:
                          f"{_prose(rule.get('note', ''))} |")
         sections.append("\n".join(lines) + "\n")
     sections.append(_libraries())
-    out.append(f"**{total} rules in total**, plus the crypto-library map at the end.\n")
+    libraries = sum(len(p) for p in json.loads((REPO / LIBRARIES).read_text(encoding="utf-8"))["packages"].values())
+    out.append(f"**{total} detection rules in total**, plus a map of {libraries} crypto libraries "
+               "at the end (inventory only, not rules).\n")
     out.extend(sections)
     return "\n".join(out)
 

@@ -1,0 +1,136 @@
+{
+ "repo": "php-jwt",
+ "commit": "99efeb17d6def8c0295777f2d45b07ff4fdb4e40",
+ "assets": {
+  "README.md|related-crypto-material|RSA-2048": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "src/CachedKeySet.php|algorithm|SHA-256": {
+   "label": "tp-nonsecurity",
+   "note": "hash('sha256', $key) shortens an over-long cache key"
+  },
+  "src/JWT.php|algorithm|Ed25519": {
+   "label": "tp"
+  },
+  "src/JWT.php|algorithm|HMAC": {
+   "label": "tp"
+  },
+  "tests/Unit/CachedKeySetTest.php|algorithm|RSA": {
+   "label": "tp"
+  },
+  "tests/Unit/JWKTest.php|algorithm|RSA": {
+   "label": "tp"
+  },
+  "tests/Unit/JWKTest.php|related-crypto-material|RSA-2048": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/Unit/JWTTest.php|algorithm|CSPRNG": {
+   "label": "tp"
+  },
+  "tests/Unit/JWTTest.php|algorithm|ECDSA-P-256": {
+   "label": "tp"
+  },
+  "tests/Unit/JWTTest.php|algorithm|Ed25519": {
+   "label": "tp"
+  },
+  "tests/Unit/JWTTest.php|algorithm|EdDSA": {
+   "label": "tp"
+  },
+  "tests/Unit/JWTTest.php|algorithm|HMAC-SHA-256": {
+   "label": "tp"
+  },
+  "tests/Unit/JWTTest.php|algorithm|JWT-none": {
+   "label": "tp"
+  },
+  "tests/Unit/JWTTest.php|algorithm|RSA": {
+   "label": "tp"
+  },
+  "tests/Unit/JWTTest.php|algorithm|RSA-1024": {
+   "label": "tp"
+  },
+  "tests/Unit/JWTTest.php|algorithm|RSA-2048": {
+   "label": "tp"
+  },
+  "tests/Unit/JWTTest.php|algorithm|SHA-256": {
+   "label": "tp"
+  },
+  "tests/Unit/ReadmeTest.php|algorithm|ECDSA-P-256": {
+   "label": "tp"
+  },
+  "tests/Unit/ReadmeTest.php|algorithm|RSA": {
+   "label": "tp"
+  },
+  "tests/Unit/data/ecdsa-private.pem|related-crypto-material|ECDSA": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/Unit/data/ecdsa-public.pem|related-crypto-material|ECDSA": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/Unit/data/ecdsa192-private.pem|related-crypto-material|ECDSA-P-192": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/Unit/data/ecdsa192-public.pem|related-crypto-material|ECDSA-P-192": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/Unit/data/ecdsa256-private.pem|related-crypto-material|ECDSA-P-256": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/Unit/data/ecdsa384-private.pem|related-crypto-material|ECDSA-P-384": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/Unit/data/ecdsa384-public.pem|related-crypto-material|ECDSA-P-384": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/Unit/data/rsa-jwk2-public.pub|related-crypto-material|RSA-2048": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/Unit/data/rsa1-private.pem|related-crypto-material|RSA-2048": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/Unit/data/rsa1-public.pub|related-crypto-material|RSA-2048": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/Unit/data/rsa2-private.pem|related-crypto-material|RSA-2048": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/Unit/data/secp256k1-private.pem|related-crypto-material|ECDSA-secp256k1": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/Unit/data/secp256k1-public.pem|related-crypto-material|ECDSA-secp256k1": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  }
+ },
+ "must_find": [
+  "src/JWT.php|algorithm|HMAC",
+  "src/JWT.php|algorithm|Ed25519",
+  "tests/Unit/JWTTest.php|algorithm|RSA-1024",
+  "tests/Unit/data/ecdsa192-private.pem|related-crypto-material|ECDSA-P-192"
+ ],
+ "known_misses": [
+  {
+   "where": "src/JWT.php:290",
+   "what": "openssl_sign / openssl_verify (JWT.php:349) for RS256/384/512, ES256/ES256K/ES384 with the digest from the $supported_algs table",
+   "why": "the algorithm argument is a variable taken from a static table; ZCB-PHP-0012/0013 need a literal"
+  },
+  {
+   "where": "src/JWT.php:278",
+   "what": "PS256 (RSASSA-PSS) signing",
+   "why": "no rule for the PSS branch (OpenSSL padding constant / phpseclib call)"
+  }
+ ]
+}

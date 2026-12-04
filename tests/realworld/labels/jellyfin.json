@@ -1,0 +1,61 @@
+{
+ "repo": "jellyfin",
+ "commit": "9514e36f7eb67aa0b357d1da3d802ea2808f985a",
+ "assets": {
+  "Emby.Server.Implementations/Cryptography/CryptographyProvider.cs|algorithm|CSPRNG": {
+   "label": "tp"
+  },
+  "Emby.Server.Implementations/Cryptography/CryptographyProvider.cs|algorithm|PBKDF2-SHA-1": {
+   "label": "tp"
+  },
+  "Emby.Server.Implementations/Cryptography/CryptographyProvider.cs|algorithm|PBKDF2-SHA-512": {
+   "label": "tp"
+  },
+  "Emby.Server.Implementations/QuickConnect/QuickConnectManager.cs|algorithm|CSPRNG": {
+   "label": "tp"
+  },
+  "Emby.Server.Implementations/Updates/InstallationManager.cs|algorithm|MD5": {
+   "label": "tp"
+  },
+  "Jellyfin.Api/Controllers/LiveTvController.cs|algorithm|SHA-1": {
+   "label": "tp"
+  },
+  "Jellyfin.Server.Implementations/Users/DefaultPasswordResetProvider.cs|algorithm|CSPRNG": {
+   "label": "tp"
+  },
+  "Jellyfin.Server/Migrations/Routines/20250420210000_MoveExtractedFiles.cs|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "MD5 of path+index+ticks turned into a Guid file name"
+  },
+  "MediaBrowser.Common/Extensions/BaseExtensions.cs|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "GetMD5(): string -> Guid identifier for items/cache file names"
+  },
+  "MediaBrowser.MediaEncoding/Subtitles/SubtitleEncoder.cs|algorithm|SHA-256": {
+   "label": "tp-nonsecurity",
+   "note": "SHA-256 of the source path used as a cache id"
+  },
+  "src/Jellyfin.Database/Jellyfin.Database.Implementations/Locking/OptimisticLockBehavior.cs|algorithm|CSPRNG": {
+   "label": "tp-nonsecurity",
+   "note": "RandomNumberGenerator.GetInt32 used for retry back-off jitter"
+  },
+  "src/Jellyfin.LiveTv/Listings/SchedulesDirect.cs|algorithm|SHA-1": {
+   "label": "tp"
+  },
+  "src/Jellyfin.LiveTv/Listings/XmlTvProgramEtag.cs|algorithm|SHA-256": {
+   "label": "tp-nonsecurity",
+   "note": "SHA-256 used to build an HTTP ETag"
+  },
+  "tests/Jellyfin.Server.Implementations.Tests/Library/PeopleValidatorPartitionTests.cs|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "test reproduces the MD5 -> Guid id derivation"
+  }
+ },
+ "must_find": [
+  "Emby.Server.Implementations/Cryptography/CryptographyProvider.cs|algorithm|PBKDF2-SHA-512",
+  "Emby.Server.Implementations/Cryptography/CryptographyProvider.cs|algorithm|PBKDF2-SHA-1",
+  "src/Jellyfin.LiveTv/Listings/SchedulesDirect.cs|algorithm|SHA-1",
+  "Emby.Server.Implementations/Updates/InstallationManager.cs|algorithm|MD5"
+ ],
+ "known_misses": []
+}

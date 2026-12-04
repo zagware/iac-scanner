@@ -1,0 +1,106 @@
+{
+ "repo": "pterodactyl",
+ "commit": "8fd1225e316c52b2b98a8706e3c35b5ecae01925",
+ "assets": {
+  "app/Helpers/Utilities.php|algorithm|CSPRNG": {
+   "label": "tp"
+  },
+  "app/Http/Controllers/Admin/UserController.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5(email) for Gravatar"
+  },
+  "app/Http/Controllers/Base/LocaleController.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() builds an HTTP ETag"
+  },
+  "app/Repositories/Wings/DaemonServerRepository.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5(id.uuid) builds the JWT jti to revoke (an identifier)"
+  },
+  "app/Services/Nodes/NodeJWTService.php|algorithm|HMAC-SHA-256": {
+   "label": "tp"
+  },
+  "app/Services/Nodes/NodeJWTService.php|algorithm|SHA-256": {
+   "label": "tp-nonsecurity",
+   "note": "hash('sha256', $identifiedBy) builds the JWT jti (an identifier)"
+  },
+  "app/Services/Users/ToggleTwoFactorService.php|algorithm|bcrypt": {
+   "label": "tp"
+  },
+  "app/Services/Users/TwoFactorSetupService.php|algorithm|CSPRNG": {
+   "label": "tp"
+  },
+  "app/Transformers/Api/Client/ActivityLogTransformer.php|algorithm|SHA-1": {
+   "label": "tp-nonsecurity",
+   "note": "sha1($model->id) builds an opaque API id"
+  },
+  "app/Transformers/Api/Client/UserTransformer.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5(email) for Gravatar"
+  },
+  "composer.lock|library|lcobucci/jwt": {
+   "label": "tp",
+   "note": "composer dependency present in the lockfile"
+  },
+  "composer.lock|library|phpseclib": {
+   "label": "tp",
+   "note": "composer dependency present in the lockfile"
+  },
+  "database/Factories/UserSSHKeyFactory.php|related-crypto-material|DSA-1024": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "database/Factories/UserSSHKeyFactory.php|related-crypto-material|Ed25519": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "database/Factories/UserSSHKeyFactory.php|related-crypto-material|RSA-1024": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "database/Factories/UserSSHKeyFactory.php|related-crypto-material|RSA-4096": {
+   "label": "tp",
+   "note": "key parameters verified with openssl pkey / ssh blob parsing"
+  },
+  "tests/Integration/Api/Client/SSHKeyControllerTest.php|algorithm|Ed25519": {
+   "label": "tp"
+  },
+  "tests/Integration/Api/Client/SSHKeyControllerTest.php|certificate|RSA-2048": {
+   "label": "tp",
+   "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+  },
+  "tests/Integration/Api/Client/Server/WebsocketControllerTest.php|algorithm|HMAC-SHA-256": {
+   "label": "tp"
+  },
+  "tests/Integration/Api/Remote/SftpAuthenticationControllerTest.php|algorithm|Ed25519": {
+   "label": "tp"
+  },
+  "tests/Integration/Api/Remote/SftpAuthenticationControllerTest.php|algorithm|bcrypt": {
+   "label": "tp"
+  },
+  "tests/Integration/Api/Remote/SftpAuthenticationControllerTest.php|certificate|RSA-2048": {
+   "label": "tp",
+   "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+  },
+  "tests/Integration/Http/Controllers/Auth/LoginCheckpointControllerTest.php|algorithm|bcrypt": {
+   "label": "tp"
+  },
+  "tests/Integration/Services/Backups/DownloadLinkServiceTest.php|algorithm|HMAC-SHA-256": {
+   "label": "tp"
+  }
+ },
+ "must_find": [
+  "app/Services/Nodes/NodeJWTService.php|algorithm|HMAC-SHA-256",
+  "app/Services/Users/ToggleTwoFactorService.php|algorithm|bcrypt",
+  "composer.lock|library|lcobucci/jwt",
+  "composer.lock|library|phpseclib",
+  "database/Factories/UserSSHKeyFactory.php|related-crypto-material|DSA-1024"
+ ],
+ "known_misses": [
+  {
+   "where": "config/app.php:108",
+   "what": "Laravel encrypter cipher 'AES-256-CBC' (used by Crypt/encrypt() for API keys, daemon tokens, DB passwords, TOTP secrets)",
+   "why": "framework config value; no PHP rule for Laravel's 'cipher' setting or Illuminate\\Encryption\\Encrypter"
+  }
+ ]
+}

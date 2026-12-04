@@ -1,0 +1,154 @@
+{
+  "repo": "aws-cfn-templates",
+  "commit": "a0f43bc6d20813052892546f445037cf84c75b54",
+  "assets": {
+    "AWSSupplyChain/SapPrivateLink/SapPrivateLink.json|algorithm|RSA-2048": {
+      "label": "tp"
+    },
+    "AWSSupplyChain/SapPrivateLink/SapPrivateLink.json|protocol|TLS 1.0": {
+      "label": "tp"
+    },
+    "AWSSupplyChain/SapPrivateLink/SapPrivateLink.yaml|algorithm|RSA-2048": {
+      "label": "tp"
+    },
+    "AWSSupplyChain/SapPrivateLink/SapPrivateLink.yaml|protocol|TLS 1.0": {
+      "label": "tp"
+    },
+    "AWSSupplyChain/SapPrivateLink/SapPrivateLinkNoHostedZone.json|algorithm|RSA-2048": {
+      "label": "tp"
+    },
+    "AWSSupplyChain/SapPrivateLink/SapPrivateLinkNoHostedZone.json|protocol|TLS 1.0": {
+      "label": "tp"
+    },
+    "AWSSupplyChain/SapPrivateLink/SapPrivateLinkNoHostedZone.yaml|algorithm|RSA-2048": {
+      "label": "tp"
+    },
+    "AWSSupplyChain/SapPrivateLink/SapPrivateLinkNoHostedZone.yaml|protocol|TLS 1.0": {
+      "label": "tp"
+    },
+    "AutoScaling/AutoScalingMultiAZWithNotifications.json|protocol|TLS 1.0": {
+      "label": "tp"
+    },
+    "AutoScaling/AutoScalingMultiAZWithNotifications.yaml|protocol|TLS 1.0": {
+      "label": "tp"
+    },
+    "CloudFormation/StackSets/log-setup-management-pkg.json|algorithm|AES-256-GCM": {
+      "label": "tp"
+    },
+    "CloudFormation/StackSets/log-setup-management.json|algorithm|AES-256-GCM": {
+      "label": "tp"
+    },
+    "CloudFormation/StackSets/log-setup-management.yaml|algorithm|AES-256-GCM": {
+      "label": "tp"
+    },
+    "CloudFormation/StackSets/templates/log-setup-management.yaml|algorithm|AES-256-GCM": {
+      "label": "tp"
+    },
+    "ECS/ECS_Schedule_Example.json|algorithm|AES-256-GCM": {
+      "label": "tp"
+    },
+    "ECS/ECS_Schedule_Example.yaml|algorithm|AES-256-GCM": {
+      "label": "tp"
+    },
+    "RainModules/cloudfront-nocache.yml|protocol|TLS 1.0": {
+      "label": "tp",
+      "note": "CloudFront distribution on the default *.cloudfront.net certificate (no ViewerCertificate, or CloudFrontDefaultCertificate: true): AWS applies TLSv1 whatever MinimumProtocolVersion says, so viewers can negotiate TLS 1.0."
+    },
+    "RainModules/load-balancer.yml|protocol|TLS 1.2": {
+      "label": "tp"
+    },
+    "RainModules/static-site.yml|protocol|TLS 1.0": {
+      "label": "tp",
+      "note": "CloudFront distribution on the default *.cloudfront.net certificate (no ViewerCertificate, or CloudFrontDefaultCertificate: true): AWS applies TLSv1 whatever MinimumProtocolVersion says, so viewers can negotiate TLS 1.0."
+    },
+    "S3/compliant-static-website.json|protocol|TLS 1.0": {
+      "label": "tp",
+      "note": "CloudFront distribution on the default *.cloudfront.net certificate (no ViewerCertificate, or CloudFrontDefaultCertificate: true): AWS applies TLSv1 whatever MinimumProtocolVersion says, so viewers can negotiate TLS 1.0."
+    },
+    "S3/compliant-static-website.yaml|protocol|TLS 1.0": {
+      "label": "tp",
+      "note": "CloudFront distribution on the default *.cloudfront.net certificate (no ViewerCertificate, or CloudFrontDefaultCertificate: true): AWS applies TLSv1 whatever MinimumProtocolVersion says, so viewers can negotiate TLS 1.0."
+    },
+    "Solutions/CloudFrontCustomOriginLambda@Edge/CloudFront.json|algorithm|AES-256-GCM": {
+      "label": "tp"
+    },
+    "Solutions/CloudFrontCustomOriginLambda@Edge/CloudFront.json|protocol|SSL 3": {
+      "label": "tp"
+    },
+    "Solutions/CloudFrontCustomOriginLambda@Edge/CloudFront.json|protocol|TLS 1.0": {
+      "label": "tp"
+    },
+    "Solutions/CloudFrontCustomOriginLambda@Edge/CloudFront.json|protocol|TLS 1.1": {
+      "label": "tp"
+    },
+    "Solutions/CloudFrontCustomOriginLambda@Edge/CloudFront.json|protocol|TLS 1.2": {
+      "label": "tp"
+    },
+    "Solutions/CloudFrontCustomOriginLambda@Edge/CloudFront.yaml|algorithm|AES-256-GCM": {
+      "label": "tp"
+    },
+    "Solutions/CloudFrontCustomOriginLambda@Edge/CloudFront.yaml|protocol|SSL 3": {
+      "label": "tp"
+    },
+    "Solutions/CloudFrontCustomOriginLambda@Edge/CloudFront.yaml|protocol|TLS 1.0": {
+      "label": "tp"
+    },
+    "Solutions/CloudFrontCustomOriginLambda@Edge/CloudFront.yaml|protocol|TLS 1.1": {
+      "label": "tp"
+    },
+    "Solutions/CloudFrontCustomOriginLambda@Edge/CloudFront.yaml|protocol|TLS 1.2": {
+      "label": "tp"
+    },
+    "Solutions/GitLab/GitLabServer-pkg.json|protocol|TLS 1.0": {
+      "label": "tp",
+      "note": "CloudFront distribution on the default *.cloudfront.net certificate (no ViewerCertificate, or CloudFrontDefaultCertificate: true): AWS applies TLSv1 whatever MinimumProtocolVersion says, so viewers can negotiate TLS 1.0."
+    },
+    "Solutions/GitLab/GitLabServer-pkg.yaml|protocol|TLS 1.0": {
+      "label": "tp",
+      "note": "CloudFront distribution on the default *.cloudfront.net certificate (no ViewerCertificate, or CloudFrontDefaultCertificate: true): AWS applies TLSv1 whatever MinimumProtocolVersion says, so viewers can negotiate TLS 1.0."
+    },
+    "Solutions/Gitea/Gitea-pkg.json|protocol|TLS 1.0": {
+      "label": "tp",
+      "note": "CloudFront distribution on the default *.cloudfront.net certificate (no ViewerCertificate, or CloudFrontDefaultCertificate: true): AWS applies TLSv1 whatever MinimumProtocolVersion says, so viewers can negotiate TLS 1.0."
+    },
+    "Solutions/Gitea/Gitea-pkg.yaml|protocol|TLS 1.0": {
+      "label": "tp",
+      "note": "CloudFront distribution on the default *.cloudfront.net certificate (no ViewerCertificate, or CloudFrontDefaultCertificate: true): AWS applies TLSv1 whatever MinimumProtocolVersion says, so viewers can negotiate TLS 1.0."
+    },
+    "Solutions/S3CrossAccountReplicationWithKMS/templates/destination.json|algorithm|AES-256-GCM": {
+      "label": "tp"
+    },
+    "Solutions/S3CrossAccountReplicationWithKMS/templates/destination.yaml|algorithm|AES-256-GCM": {
+      "label": "tp"
+    },
+    "Solutions/S3CrossAccountReplicationWithKMS/templates/source.json|algorithm|AES-256-GCM": {
+      "label": "tp"
+    },
+    "Solutions/S3CrossAccountReplicationWithKMS/templates/source.yaml|algorithm|AES-256-GCM": {
+      "label": "tp"
+    },
+    "Solutions/VSCode/VSCodeServer-pkg.json|protocol|TLS 1.0": {
+      "label": "tp",
+      "note": "CloudFront distribution on the default *.cloudfront.net certificate (no ViewerCertificate, or CloudFrontDefaultCertificate: true): AWS applies TLSv1 whatever MinimumProtocolVersion says, so viewers can negotiate TLS 1.0."
+    },
+    "Solutions/VSCode/VSCodeServer-pkg.yaml|protocol|TLS 1.0": {
+      "label": "tp",
+      "note": "CloudFront distribution on the default *.cloudfront.net certificate (no ViewerCertificate, or CloudFrontDefaultCertificate: true): AWS applies TLSv1 whatever MinimumProtocolVersion says, so viewers can negotiate TLS 1.0."
+    },
+    "Solutions/WebApp/webapp.json|protocol|TLS 1.0": {
+      "label": "tp",
+      "note": "CloudFront distribution on the default *.cloudfront.net certificate (no ViewerCertificate, or CloudFrontDefaultCertificate: true): AWS applies TLSv1 whatever MinimumProtocolVersion says, so viewers can negotiate TLS 1.0."
+    },
+    "Solutions/WebApp/webapp.yaml|protocol|TLS 1.0": {
+      "label": "tp",
+      "note": "CloudFront distribution on the default *.cloudfront.net certificate (no ViewerCertificate, or CloudFrontDefaultCertificate: true): AWS applies TLSv1 whatever MinimumProtocolVersion says, so viewers can negotiate TLS 1.0."
+    }
+  },
+  "must_find": [
+    "Solutions/CloudFrontCustomOriginLambda@Edge/CloudFront.yaml|protocol|SSL 3",
+    "AutoScaling/AutoScalingMultiAZWithNotifications.yaml|protocol|TLS 1.0",
+    "AWSSupplyChain/SapPrivateLink/SapPrivateLink.yaml|algorithm|RSA-2048",
+    "ECS/ECS_Schedule_Example.yaml|algorithm|AES-256-GCM"
+  ],
+  "known_misses": []
+}

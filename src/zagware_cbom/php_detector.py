@@ -32,7 +32,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .clike import Token
-from .common import ASSET_TYPES, FAMILIES, MAX_FILE_BYTES, PRIMITIVES, finalize, walk
+from .common import ASSET_TYPES, FAMILIES, MAX_FILE_BYTES, PRIMITIVES, finalize, run_file, walk
 from .lex_php import tokenize
 
 DETECTOR = "zagware:php"
@@ -383,6 +383,7 @@ class _File:
         self.var_vals: dict[str, tuple[int, int]] = {}
         self.var_bad: set[str] = set()
         self.vars_ok = True
+        self.ends: list[int] | None = None  # _value_end's table, built on first use
         self.out: list[dict] = []
 
     def _pairs(self) -> list[int]:
@@ -442,18 +443,27 @@ class _File:
         return items
 
     def _value_end(self, j: int) -> int:
-        """End of the expression starting at j: the first depth-0 ``, ; ) ] }``."""
-        toks, pair = self.toks, self.pair
-        while j < self.n:
-            t = toks[j]
-            if t.kind == "punct":
-                if t.value in _OPEN and pair[j] > j:
-                    j = pair[j] + 1
-                    continue
-                if t.value in ",;)]}":
-                    return j
-            j += 1
-        return j
+        """End of the expression starting at j: the first depth-0 ``, ; ) ] }``.
+
+        Answered from a table built in one backward pass, so a file of
+        unclosed brackets costs O(n), not a walk to EOF per value."""
+        if j >= self.n:
+            return j
+        ends = self.ends
+        if ends is None:
+            toks, pair, n = self.toks, self.pair, self.n
+            ends = self.ends = [n] * (n + 1)
+            for k in range(n - 1, -1, -1):
+                t = toks[k]
+                if t.kind == "punct":
+                    if t.value in _OPEN and pair[k] > k:
+                        ends[k] = ends[pair[k] + 1]
+                        continue
+                    if t.value in ",;)]}":
+                        ends[k] = k
+                        continue
+                ends[k] = ends[k + 1]
+        return ends[j]
 
     def _seg(self, i: int) -> int:
         return bisect.bisect_right(self.seg_starts, i) - 1
@@ -1094,7 +1104,8 @@ def scan(root: str, is_excluded: Callable[[str], bool], stats: dict | None = Non
             counts["files_prefiltered"] += 1
             continue
         counts["files_parsed"] += 1
-        found.extend(detect_source(data.decode("utf-8", errors="replace"), rel))
+        text = data.decode("utf-8", errors="replace")
+        found.extend(run_file(counts, rel, lambda: detect_source(text, rel)))
     if stats is not None:
         stats.update(counts)
     return finalize(found)

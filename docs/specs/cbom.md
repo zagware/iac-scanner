@@ -228,8 +228,11 @@ leaves beta (§9).
 2. **Tool stdout/stderr is never interpolated into logs** on the failure path (SEC-08 pattern).
    The exit code plus "see report" is enough. Theia's stderr goes to a file in `tmp_dir` that is
    never logged; upstream warns it may print file contents there.
-3. **Timeouts:** `ZAGWARE_CBOM_TIMEOUT` (default 300 s, `_env_int`). A timeout raises
-   `ScanFailure`.
+3. **Timeouts:** `ZAGWARE_CBOM_TIMEOUT` (default 300 s, `_env_int`) bounds each detector run per
+   branch: theia, `zagware-cryptoscan-go`, and each in-process detector. A timeout raises
+   `ScanFailure`. In-process detectors also get `ZAGWARE_CBOM_FILE_TIMEOUT` (default 10 s) per
+   file (3.9.1): a file over it is skipped and reported as not inspected, never fatal, and every
+   lexer is linear in its input so ordinary files never come close.
 4. **Path safety:** every `file_path` is passed through the same sanitisation the secrets
    renderer uses (`_cell`) before it goes in the comment. Symlinks pointing outside the scan
    root are ignored (mirror `test_suppressions_symlink_safety`). Theia **follows file symlinks**

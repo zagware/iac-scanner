@@ -1,0 +1,507 @@
+{
+ "repo": "wordpress",
+ "commit": "2ec8fbd8fcb42185b0012e3be0e03a7a07a55471",
+ "assets": {
+  "wp-admin/includes/class-core-upgrader.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5_file() against api.wordpress.org checksums detects files changed by a failed/partial upgrade"
+  },
+  "wp-admin/includes/class-wp-automatic-updater.php|algorithm|MD5": {
+   "label": "tp"
+  },
+  "wp-admin/includes/class-wp-community-events.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-admin/includes/class-wp-ms-themes-list-table.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() builds an HTML checkbox id"
+  },
+  "wp-admin/includes/class-wp-plugins-list-table.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() builds an HTML checkbox id"
+  },
+  "wp-admin/includes/dashboard.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-admin/includes/file.php|algorithm|Ed25519": {
+   "label": "tp"
+  },
+  "wp-admin/includes/file.php|algorithm|MD5": {
+   "label": "tp"
+  },
+  "wp-admin/includes/file.php|algorithm|SHA-384": {
+   "label": "tp"
+  },
+  "wp-admin/includes/image.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of embedded cover art used to find an existing attachment"
+  },
+  "wp-admin/includes/import.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-admin/includes/misc.php|algorithm|MD5": {
+   "label": "tp"
+  },
+  "wp-admin/includes/plugin-install.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-admin/includes/plugin.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() suffix avoids admin-menu position collisions"
+  },
+  "wp-admin/includes/schema.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5(time()) builds a throwaway hostname for a wildcard-DNS probe"
+  },
+  "wp-admin/includes/update-core.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5_file() compares files to the release checksums to skip unchanged files during update"
+  },
+  "wp-admin/setup-config.php|algorithm|CSPRNG": {
+   "label": "tp"
+  },
+  "wp-admin/update-core.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() builds an HTML checkbox id"
+  },
+  "wp-includes/ID3/getid3.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "getID3 computes md5_data/sha1_data metadata for media files"
+  },
+  "wp-includes/ID3/getid3.php|algorithm|SHA-1": {
+   "label": "tp-nonsecurity",
+   "note": "getID3 computes md5_data/sha1_data metadata for media files"
+  },
+  "wp-includes/ID3/module.tag.apetag.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of a path names an extracted attachment file"
+  },
+  "wp-includes/ID3/module.tag.id3v2.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of a path names an extracted attachment file"
+  },
+  "wp-includes/PHPMailer/PHPMailer.php|algorithm|CSPRNG": {
+   "label": "tp-nonsecurity",
+   "note": "PHPMailer::generateId(): random_bytes for MIME boundaries / Message-ID"
+  },
+  "wp-includes/PHPMailer/PHPMailer.php|algorithm|RSA": {
+   "label": "tp"
+  },
+  "wp-includes/PHPMailer/PHPMailer.php|algorithm|SHA-256": {
+   "label": "tp-nonsecurity",
+   "note": "generateId() fallback: sha256(uniqid(mt_rand())) for MIME boundaries"
+  },
+  "wp-includes/PHPMailer/SMTP.php|algorithm|HMAC-MD5": {
+   "label": "tp"
+  },
+  "wp-includes/PHPMailer/SMTP.php|algorithm|MD5": {
+   "label": "tp"
+  },
+  "wp-includes/SimplePie/src/Author.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "SimplePie get_id()/__toString: md5(serialize(...)) as an object identifier"
+  },
+  "wp-includes/SimplePie/src/Cache/Memcache.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/SimplePie/src/Cache/Memcached.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/SimplePie/src/Caption.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "SimplePie get_id()/__toString: md5(serialize(...)) as an object identifier"
+  },
+  "wp-includes/SimplePie/src/Category.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "SimplePie get_id()/__toString: md5(serialize(...)) as an object identifier"
+  },
+  "wp-includes/SimplePie/src/Copyright.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "SimplePie get_id()/__toString: md5(serialize(...)) as an object identifier"
+  },
+  "wp-includes/SimplePie/src/Credit.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "SimplePie get_id()/__toString: md5(serialize(...)) as an object identifier"
+  },
+  "wp-includes/SimplePie/src/Enclosure.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "SimplePie get_id()/__toString: md5(serialize(...)) as an object identifier"
+  },
+  "wp-includes/SimplePie/src/Item.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "SimplePie get_id()/__toString: md5(serialize(...)) as an object identifier"
+  },
+  "wp-includes/SimplePie/src/Rating.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "SimplePie get_id()/__toString: md5(serialize(...)) as an object identifier"
+  },
+  "wp-includes/SimplePie/src/Restriction.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "SimplePie get_id()/__toString: md5(serialize(...)) as an object identifier"
+  },
+  "wp-includes/SimplePie/src/SimplePie.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "SimplePie get_id()/__toString: md5(serialize(...)) as an object identifier"
+  },
+  "wp-includes/SimplePie/src/Source.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "SimplePie get_id()/__toString: md5(serialize(...)) as an object identifier"
+  },
+  "wp-includes/block-supports/settings.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() builds a CSS class name"
+  },
+  "wp-includes/block-supports/states.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() builds a CSS class name"
+  },
+  "wp-includes/bookmark.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/canonical.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/certificates/ca-bundle.crt|certificate|ECDSA-P-256": {
+   "label": "tp",
+   "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+  },
+  "wp-includes/certificates/ca-bundle.crt|certificate|ECDSA-P-384": {
+   "label": "tp",
+   "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+  },
+  "wp-includes/certificates/ca-bundle.crt|certificate|ECDSA-P-521": {
+   "label": "tp",
+   "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+  },
+  "wp-includes/certificates/ca-bundle.crt|certificate|RSA-2048": {
+   "label": "tp",
+   "note": "Mozilla CA bundle; three roots are SHA1-RSA self-signed (HIGH). A trust anchor's self-signature is not verified, so HIGH is the table's flat SHA-1 policy"
+  },
+  "wp-includes/certificates/ca-bundle.crt|certificate|RSA-4096": {
+   "label": "tp",
+   "note": "certificate parameters verified with openssl x509 (key type/size and signature algorithm)"
+  },
+  "wp-includes/class-phpass.php|algorithm|MD5": {
+   "label": "tp"
+  },
+  "wp-includes/class-pop3.php|algorithm|MD5": {
+   "label": "tp"
+  },
+  "wp-includes/class-snoopy.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5(uniqid()) builds a MIME boundary"
+  },
+  "wp-includes/class-wp-comment-query.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/class-wp-dependencies.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() builds an HTTP ETag"
+  },
+  "wp-includes/class-wp-embed.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/class-wp-network-query.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/class-wp-oembed-controller.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/class-wp-query.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/class-wp-recovery-mode-cookie-service.php|algorithm|HMAC-SHA-1": {
+   "label": "tp"
+  },
+  "wp-includes/class-wp-recovery-mode-cookie-service.php|algorithm|SHA-1": {
+   "label": "tp"
+  },
+  "wp-includes/class-wp-session-tokens.php|algorithm|SHA-256": {
+   "label": "tp"
+  },
+  "wp-includes/class-wp-site-query.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/class-wp-term-query.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/class-wp-text-diff-renderer-table.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/class-wp-textdomain-registry.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/class-wp-theme.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/class-wp-user-query.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/class-wp.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of Last-Modified builds an HTTP ETag"
+  },
+  "wp-includes/class-wpdb.php|algorithm|HMAC-SHA-256": {
+   "label": "tp"
+  },
+  "wp-includes/cron.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/default-constants.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "COOKIEHASH = md5(siteurl): cookie-name suffix, not a secret"
+  },
+  "wp-includes/deprecated.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() builds a CSS class name (deprecated helper)"
+  },
+  "wp-includes/functions.php|algorithm|BLAKE2": {
+   "label": "tp"
+  },
+  "wp-includes/functions.php|algorithm|CSPRNG": {
+   "label": "tp"
+  },
+  "wp-includes/functions.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "functions.php:8426 md5() of JSON for an 8-char id; the CSPRNG/BLAKE2 assets in this file are separate keys"
+  },
+  "wp-includes/general-template.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/global-styles-and-settings.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/js/dist/annotations.js|algorithm|CSPRNG": {
+   "label": "tp-nonsecurity",
+   "note": "crypto.getRandomValues inside the bundled uuid v4 generator"
+  },
+  "wp-includes/js/dist/blocks.js|algorithm|CSPRNG": {
+   "label": "tp-nonsecurity",
+   "note": "crypto.getRandomValues inside the bundled uuid v4 generator"
+  },
+  "wp-includes/js/dist/core-data.js|algorithm|CSPRNG": {
+   "label": "tp-nonsecurity",
+   "note": "crypto.getRandomValues inside the bundled uuid v4 generator"
+  },
+  "wp-includes/js/dist/upload-media.js|algorithm|CSPRNG": {
+   "label": "tp-nonsecurity",
+   "note": "crypto.getRandomValues inside the bundled uuid v4 generator"
+  },
+  "wp-includes/l10n.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of a script path names a translation JSON file"
+  },
+  "wp-includes/link-template.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/link-template.php|algorithm|SHA-256": {
+   "label": "tp-nonsecurity",
+   "note": "hash('sha256', email) for a Gravatar URL"
+  },
+  "wp-includes/load.php|algorithm|MD5": {
+   "label": "tp"
+  },
+  "wp-includes/media.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/ms-blogs.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/ms-files.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of Last-Modified builds an HTTP ETag"
+  },
+  "wp-includes/ms-functions.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/ms-site.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/AbstractApiBasedModelMetadataDirectory.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/pluggable.php|algorithm|CSPRNG": {
+   "label": "tp"
+  },
+  "wp-includes/pluggable.php|algorithm|HMAC": {
+   "label": "tp"
+  },
+  "wp-includes/pluggable.php|algorithm|HMAC-MD5": {
+   "label": "tp"
+  },
+  "wp-includes/pluggable.php|algorithm|HMAC-SHA-256": {
+   "label": "tp"
+  },
+  "wp-includes/pluggable.php|algorithm|HMAC-SHA-384": {
+   "label": "tp"
+  },
+  "wp-includes/pluggable.php|algorithm|MD5": {
+   "label": "tp"
+  },
+  "wp-includes/pluggable.php|algorithm|SHA-1": {
+   "label": "tp"
+  },
+  "wp-includes/post.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/query.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "Content-MD5 header check of an upload (transport integrity, both values from the client)"
+  },
+  "wp-includes/rest-api/endpoints/class-wp-rest-pattern-directory-controller.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/rss.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "MagpieRSS cache file name"
+  },
+  "wp-includes/sodium_compat/src/Compat.php|algorithm|AES-256-GCM": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Compat.php|algorithm|Argon2": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Compat.php|algorithm|BLAKE2": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Compat.php|algorithm|CSPRNG": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Compat.php|algorithm|ChaCha20-256": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Compat.php|algorithm|ChaCha20-Poly1305-256": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Compat.php|algorithm|Ed25519": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Compat.php|algorithm|HMAC-SHA-512/256": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Compat.php|algorithm|SHA-512": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Compat.php|algorithm|Salsa20-256": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Compat.php|algorithm|X25519": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Compat.php|algorithm|XSalsa20-Poly1305-256": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Compat.php|algorithm|scrypt": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Core/Ed25519.php|algorithm|CSPRNG": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Core/Ed25519.php|algorithm|SHA-512": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Core/Ristretto255.php|algorithm|SHA-256": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Core/Ristretto255.php|algorithm|SHA-512": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Core32/Ed25519.php|algorithm|CSPRNG": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Core32/Ed25519.php|algorithm|SHA-512": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Crypto.php|algorithm|CSPRNG": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Crypto.php|algorithm|HMAC-SHA-512": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Crypto.php|algorithm|SHA-512": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Crypto32.php|algorithm|CSPRNG": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Crypto32.php|algorithm|HMAC-SHA-512": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/Crypto32.php|algorithm|SHA-512": {
+   "label": "tp"
+  },
+  "wp-includes/sodium_compat/src/File.php|algorithm|SHA-512": {
+   "label": "tp"
+  },
+  "wp-includes/taxonomy.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/update.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  },
+  "wp-includes/user.php|algorithm|MD5": {
+   "label": "tp-nonsecurity",
+   "note": "md5() of query/args builds an object-cache or transient key"
+  }
+ },
+ "must_find": [
+  "wp-includes/pluggable.php|algorithm|HMAC-SHA-256",
+  "wp-includes/pluggable.php|algorithm|MD5",
+  "wp-admin/includes/file.php|algorithm|Ed25519",
+  "wp-includes/class-pop3.php|algorithm|MD5",
+  "wp-includes/PHPMailer/SMTP.php|algorithm|HMAC-MD5",
+  "wp-includes/sodium_compat/src/Compat.php|algorithm|AES-256-GCM"
+ ],
+ "known_misses": [
+  {
+   "where": "wp-includes/pluggable.php:2851",
+   "what": "bcrypt password hashing: password_hash($password, $algorithm) with $algorithm = apply_filters('wp_hash_password_algorithm', PASSWORD_BCRYPT) (also :2858)",
+   "why": "ZCB-PHP-0020 needs the algorithm literal at the call; it comes through a filter variable"
+  },
+  {
+   "where": "wp-includes/class-phpass.php:225",
+   "what": "bcrypt via crypt($password, gensalt_blowfish(...)) ($2a$ salt)",
+   "why": "ZCB-PHP-0021 needs a literal salt prefix; the salt is built by a helper"
+  }
+ ]
+}

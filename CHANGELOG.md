@@ -10,6 +10,86 @@ Versions are published as container tags — see the
 
 ## [Unreleased]
 
+## [3.9.1] — unreleased
+
+Hardening of the CBOM engine after a QA run and a real-world validation against 27 open-source
+repositories (99.7% precision across 1,286 hand-labelled assets; see
+[docs/cbom/validation.md](docs/cbom/validation.md)). CBOM is still an opt-in beta
+(`ZAGWARE_CBOM_ENABLED`). With it unset, nothing changes.
+
+### Security
+
+- **A pull request can no longer hang or crash the CBOM scan.** Several detectors rescanned to the
+  end of a file once per unclosed bracket (Java, C#, PHP, Ruby word lists and interpolation, YAML
+  flow lists, PEM headers without an end line) or followed every use of a value without a memo
+  (the Python and Go non-security heuristic): a few hundred kilobytes took minutes to hours
+  (20,000 unclosed `setEnabledProtocols(` in Java: 152 s; now 0.2 s). Every lexer and detector is
+  now linear in its input.
+- **Per-file time budget** for the in-process detectors, `ZAGWARE_CBOM_FILE_TIMEOUT` (default
+  10 s). A file over it is skipped and listed as not inspected, and the scan carries on.
+  `ZAGWARE_CBOM_TIMEOUT` now also bounds each in-process detector, not only theia and the Go
+  detector.
+- **Bounded memory:** a file repeating one call thousands of times keeps one detection per asset,
+  the C and C# detectors no longer hold every candidate file in memory, and the C include index is
+  linear in the number of files.
+- **A file name that is not valid UTF-8 no longer crashes the whole run** (all engines, no comment).
+  Such names are reported with U+FFFD, as the Go detector already did.
+- **A backslash or `C:` in a file name** is part of the name on Linux; dropping such files used to
+  hide their cryptography.
+
+### Added
+
+- **Files not inspected** are shown: the comment lists the files a PR adds that a detector skipped
+  (over 1 MiB, unparseable, over the time budget), with the reason. The full lists are in the new
+  `cbom-not-inspected.json` artifact, `summary.json` gains `cbom_not_inspected_head` and
+  `cbom_not_inspected_new`, and local mode gains `not_inspected.cbom`.
+- **Keccak** is its own family (Ethereum's `keccak256`, Go `sha3.NewLegacyKeccak256`, crypto-js
+  `SHA3`, PyCryptodome `Crypto.Hash.keccak`, Rust `sha3::Keccak*`, `tiny-keccak`, `js-sha3`,
+  `@noble/hashes`), rated like SHA-3. It used to be reported as SHA-3.
+- **Elliptic curves under 224 bits** (`sect163k1`, `secp160r1`, `brainpoolP192r1`… as well as
+  P-192) are classically broken.
+- **Detection:** pyca `cryptography` ML-KEM and binary `SECT*` curves; PyNaCl `pwhash.scrypt` and
+  `argon2*.verify`; Go `hmac.New(crypto.SHA256.New, …)` and the same hash argument for PBKDF2 and
+  HKDF; CloudFormation CloudFront distributions without a minimum protocol version (TLS 1.0, as in
+  Terraform); 53 more crypto libraries in the dependency map (183 in all), including `boring`,
+  `mbedtls`, `jws`, `jsencrypt`, `@aws-crypto/*`, `filippo.io/hpke` and `rotp`.
+- **Real-world validation harness:** `tools/cbom_realworld.py` scans pinned commits of 27 public
+  repositories and checks every reported asset against reviewed labels (`tests/realworld/`), with a
+  weekly workflow (`cbom-realworld.yml`).
+
+### Changed
+
+- **Non-security heuristic: credential veto.** An MD5 or SHA-1 digest is never marked non-security
+  when its input, or the function around it, has a credential-like name (`password`, `token`,
+  `secret`, `session`, `salt`…): `def cache_key(password)` is HIGH again.
+- **Python: a hash function stored in an HMAC table is reported as HMAC** (paramiko's
+  `{"hmac-sha1": {"class": sha1}}` was a broken SHA-1 hash, HIGH; it is HMAC-SHA-1, MEDIUM), and a
+  hash object only asked for its `digest_size` is not a use.
+- **Rust: `rustls::version::TLS12`/`TLS13` count only as arguments of `with_protocol_versions`**,
+  not wherever they are referenced.
+- **Dependencies: the scanned project's own packages are not dependencies.** A crypto library's
+  repository (a Maven module's own pom, an npm root or workspace package) no longer lists itself.
+  Packages the SBOM lists without a manifest location are kept, with an empty path.
+- **`.zagware/cbom-policy.yaml`:** a family listed twice, and a file that is a symlink, over 1 MiB or
+  not UTF-8, are configuration errors (they used to be ignored silently). A UTF-8 byte-order mark is
+  accepted.
+- **Local mode:** an invalid `ZAGWARE_CBOM_FAIL_ON` or `ZAGWARE_CBOM_POLICY` is reported as the
+  CBOM engine's error instead of silently falling back to the defaults.
+- **CBOM off:** `summary.json` no longer gains `cbom_base`/`cbom_head` timings and the log no
+  longer prints CBOM timing lines.
+- **Go toolchain 1.26.11** (GO-2026-6859, `net/http`), and the **Wolfi base image re-pinned**
+  (OpenSSL 4.0.4, glibc 2.44-r31): together they clear 22 high/critical OS and stdlib findings that
+  block promotion under the current advisories.
+
+### Fixed
+
+- **Key files:** an OpenSSH public-key line whose key is cut short (a test fixture naming
+  `ssh-ed25519` over a two-byte blob) is no longer reported as a key; one continued on the next
+  line of a string literal is reported from its type, without a size.
+- Docs: what the gate sees with `ZAGWARE_MIN_SEVERITY`, the heuristic's limits, the `summary.json`
+  fields, the library count, and the JavaScript shadowing rule (a parameter named `crypto` is taken
+  to be the WebCrypto object; only a file's own declaration or import shadows the global).
+
 ## [3.9.0] — unreleased
 
 CBOM Phase 4: five more languages, crypto settings in infrastructure as code, crypto libraries

@@ -78,13 +78,15 @@ class TestPolicyFile:
         assert default_scanner.load_cbom_policy(str(tmp_path)) == {}
 
     @pytest.mark.skipif(not hasattr(os, "symlink"), reason="symlinks unsupported")
-    def test_symlinked_file_is_refused(self, default_scanner, tmp_path):
+    def test_symlinked_file_is_a_configuration_error(self, default_scanner, tmp_path):
         outside = tmp_path / "outside.yaml"
         outside.write_text("overrides:\n  MD5: none\n")
         repo = tmp_path / "repo"
         (repo / ".zagware").mkdir(parents=True)
         os.symlink(outside, repo / ".zagware" / "cbom-policy.yaml")
-        assert default_scanner.load_cbom_policy(str(repo)) == {}
+        # Never followed, and never silently ignored: the repo asked for a policy.
+        with pytest.raises(default_scanner.ScanFailure, match="could not be read"):
+            default_scanner.load_cbom_policy(str(repo))
 
 
 class TestOverridesInAScan:

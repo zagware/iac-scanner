@@ -22,15 +22,18 @@ tables or small integer literals.
 """
 from __future__ import annotations
 
+import bisect
 import hashlib
 import json
-import os
 import re
 from collections.abc import Callable
 from pathlib import Path
 
-from .clike import Token, literal, match
-from .common import ASSET_TYPES, FAMILIES, MAX_FILE_BYTES, PRIMITIVES, finalize, read_regular, walk
+from .clike import Token, closing, literal, next_index, partners
+from .common import (
+    ASSET_TYPES, FAMILIES, MAX_FILE_BYTES, PRIMITIVES, UNREADABLE, finalize, not_inspected, read_regular, run_file,
+    walk,
+)
 from .lex_csharp import tokenize
 
 DETECTOR = "zagware:csharp"
@@ -516,6 +519,10 @@ class _Source:
         self.src = src
         self.t = toks
         self.n = len(toks)
+        self.pair = partners(toks)
+        self.nexts: dict[str, list[int]] = {}
+        self.expr_ends: list[int] | None = None
+        self.imported: dict[tuple[str, ...], bool] = {}
         self.path = file_path
         self.out: list[dict] = []
         self.usings = Usings()
@@ -535,6 +542,17 @@ class _Source:
 
     def tok(self, k: int) -> Token | None:
         return self.t[k] if 0 <= k < self.n else None
+
+    def match(self, k: int) -> int:
+        """Index of the bracket closing the one at ``k``, or -1."""
+        return closing(self.t, self.pair, k)
+
+    def next_punct(self, value: str, k: int) -> int:
+        """First index >= ``k`` of a ``value`` punct token (``n`` if none)."""
+        found = self.nexts.get(value)
+        if found is None:
+            found = self.nexts[value] = next_index(self.t, value)
+        return found[k]
 
     # ---- file-level facts ------------------------------------------------
 
@@ -653,49 +671,57 @@ class _Source:
         return joined if _RULES.known(joined) else None
 
     def imports(self, namespaces: list[str]) -> bool:
-        u = self.usings
-        return any(ns in u.namespaces or any(e == ns or e.startswith(ns + ".") for e in self.enclosing)
-                   or any(a.startswith(ns + ".") for a in u.aliases.values())
-                   or (ns + ".") in self.src for ns in namespaces)
+        key = tuple(namespaces)
+        hit = self.imported.get(key)
+        if hit is None:
+            u = self.usings
+            hit = self.imported[key] = any(
+                ns in u.namespaces or any(e == ns or e.startswith(ns + ".") for e in self.enclosing)
+                or any(a.startswith(ns + ".") for a in u.aliases.values())
+                or (ns + ".") in self.src for ns in namespaces)
+        return hit
 
     def args(self, open_i: int) -> tuple[list[tuple[int, int]], int]:
         """Top-level argument ranges [start, end) inside the bracket at ``open_i``."""
-        close = match(self.t, open_i)
+        close = self.match(open_i)
         if close < 0:
             return [], -1
+        t, pair = self.t, self.pair
         out: list[tuple[int, int]] = []
-        start, depth = open_i + 1, 0
-        for k in range(open_i + 1, close):
-            tok = self.t[k]
-            if tok.kind != "punct":
-                continue
-            if tok.value in "([{":
-                depth += 1
-            elif tok.value in ")]}":
-                depth -= 1
-            elif tok.value == "," and depth == 0:
-                out.append((start, k))
-                start = k + 1
+        start = k = open_i + 1
+        while k < close:
+            tok = t[k]
+            if tok.kind == "punct":
+                if tok.value in "([{":
+                    k = pair[k] + 1  # every bracket inside a matched pair has a partner
+                    continue
+                if tok.value == ",":
+                    out.append((start, k))
+                    start = k + 1
+            k += 1
         if start < close:
             out.append((start, close))
         return out, close
 
     def expr(self, s: int) -> tuple[int, int]:
-        """Range of the expression starting at ``s`` up to a top-level ; , ) ] or }."""
-        depth, k = 0, s
-        while k < self.n:
-            tok = self.t[k]
-            if tok.kind == "punct":
-                if tok.value in "([{":
-                    depth += 1
-                elif tok.value in ")]}":
-                    if depth == 0:
-                        break
-                    depth -= 1
-                elif tok.value in ";," and depth == 0:
-                    break
-            k += 1
-        return s, k
+        """Range of the expression starting at ``s`` up to a top-level ; , ) ] or }
+        (the end of the file past an unclosed bracket)."""
+        ends = self.expr_ends
+        if ends is None:
+            t, pair, n = self.t, self.pair, self.n
+            ends = [n] * (n + 1)
+            for k in range(n - 1, -1, -1):
+                tok = t[k]
+                if tok.kind != "punct":
+                    ends[k] = ends[k + 1]
+                elif tok.value in "([{":
+                    ends[k] = ends[pair[k] + 1] if pair[k] > k else n
+                elif tok.value in ")]};,":
+                    ends[k] = k
+                else:
+                    ends[k] = ends[k + 1]
+            self.expr_ends = ends
+        return s, ends[min(s, self.n)]
 
     def value(self, rng: tuple[int, int] | None) -> str | int | None:
         """A literal (or single-assignment constant) filling the whole range."""
@@ -712,7 +738,7 @@ class _Source:
         for k in range(s, e):
             tok = self.t[k]
             if tok.kind == "punct" and tok.value in "([{":
-                if tok.value == "(" and k > s and self.t[k - 1].kind == "ident" and match(self.t, k) == e - 1:
+                if tok.value == "(" and k > s and self.t[k - 1].kind == "ident" and self.match(k) == e - 1:
                     return k - 1
                 return None
         return None
@@ -1062,12 +1088,10 @@ class _Source:
     def receiver(self, name: str, pos: int, line: int, member: str) -> _Tracked | None:
         """The tracked object a variable holds at ``pos``: the latest creation
         bound to it, or (for a parameter/field typed Aes ...) one made on first use."""
-        found = None
-        for cand in self.tracked.get(name, ()):
-            if cand.pos < pos:
-                found = cand
-        if found is not None:
-            return found
+        cands = self.tracked.get(name, ())
+        k = bisect.bisect_left(cands, pos, key=lambda c: c.pos)  # appended in source order
+        if k:
+            return cands[k - 1]
         if name in self.lazy:
             return self.lazy[name]
         decl = self.declared_vars.get(name)
@@ -1147,14 +1171,12 @@ class _Source:
         """``ValidAlgorithms = new[] { "none", ... }`` (array, list or collection expression)."""
         s, e = self.expr(i + 2)
         items: list[tuple[int, int]] = []
-        for k in range(s, e):
-            tok = self.t[k]
-            if tok.kind == "punct" and tok.value in "{[":
-                if match(self.t, k) == e - 1 and (tok.value == "{" or k == s):
-                    items, _ = self.args(k)
-                    break
-                if tok.value == "{":
-                    break
+        if s < e and _is(self.t[s], "[") and self.match(s) == e - 1:
+            items, _ = self.args(s)
+        else:
+            k = self.next_punct("{", s)
+            if k < e and self.match(k) == e - 1:
+                items, _ = self.args(k)
         for rng in items:
             value = self.value(rng)
             if type(value) is str:
@@ -1266,36 +1288,37 @@ def scan(root: str, is_excluded: Callable[[str], bool], stats: dict | None = Non
     files_prefiltered (could not match, never tokenized)."""
     counts = {"files_seen": 0, "files_parsed": 0, "files_skipped": 0, "files_prefiltered": 0}
     glob = Usings()
-    pending: list[tuple[str, bytes]] = []
+    paths: dict[str, str] = {}
+    pending: list[str] = []
     deferred: list[str] = []
-    for rel, data in walk(root, is_excluded, lambda name: _is_source(name) or _is_project(name), counts):
+    for rel, data in walk(root, is_excluded, lambda name: _is_source(name) or _is_project(name), counts, paths):
         if _is_project(rel.rpartition("/")[2]):
             counts["files_parsed" if glob.parse_msbuild(data) else "files_prefiltered"] += 1
             continue
         if b"global" in data:
             glob.parse_global(data)
-        if _RULES.prefilter.search(data):
-            pending.append((rel, data))
-        else:
-            deferred.append(rel)
+        (pending if _RULES.prefilter.search(data) else deferred).append(rel)
     if deferred and glob.relevant():
         # A global using makes crypto types resolvable without the file naming
         # their namespace, so the files the prefilter dropped must be read too.
-        for rel in deferred:
-            try:
-                data = read_regular(os.path.join(os.fspath(root), *rel.split("/")))
-            except OSError:
-                data = None
-            if data is None:
-                counts["files_skipped"] += 1
-            else:
-                pending.append((rel, data))
+        pending.extend(deferred)
         deferred = []
     counts["files_prefiltered"] += len(deferred)
     found: list[dict] = []
-    for rel, data in pending:
+    # Only paths are kept until now, so memory does not grow with the tree.
+    for rel in pending:
+        try:
+            data = read_regular(paths[rel])
+        except OSError:
+            data = None
+        if data is None:
+            counts["files_skipped"] += 1
+            not_inspected(counts, rel, UNREADABLE)
+            continue
         counts["files_parsed"] += 1
-        found.extend(detect_source(data.decode("utf-8", errors="replace"), rel, glob))
+        text = data.decode("utf-8", errors="replace")
+        del data
+        found.extend(run_file(counts, rel, lambda: detect_source(text, rel, glob)))
     if stats is not None:
         stats.update(counts)
     return finalize(found)

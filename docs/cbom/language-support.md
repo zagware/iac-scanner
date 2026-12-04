@@ -39,11 +39,20 @@ what happens to a detection afterwards is in [classification.md](classification.
   regex literal containing `createHash('md5')` report nothing.
 - **Pre-filtering.** Every detector skips a file whose bytes mention none of its module or API
   names before parsing or tokenizing it. That is why scans of large trees stay fast.
-- **Parse failures are per file.** A file that does not parse is skipped and counted, never fatal.
+- **Parse failures are per file.** A file that does not parse is skipped, never fatal, and listed
+  as not inspected (`parse-error`). So is a file over 1 MiB (`too-large`).
+- **Bounded work per file.** An in-process detector gets `ZAGWARE_CBOM_FILE_TIMEOUT` (10 s) per
+  file; a file over it is skipped and listed as not inspected (`time-budget`), and the scan goes
+  on. Every lexer and detector is linear in its input, including unbalanced brackets, so ordinary
+  files take milliseconds. A file that repeats the same call thousands of times keeps one
+  detection per asset.
 - **Tests count.** Crypto in test code, fixtures and examples is reported like any other code.
   Exclude those directories with `ZAGWARE_EXCLUDE_PATHS`, or suppress the findings.
 
-Measured worst cases, with every file containing crypto calls so nothing is pre-filtered:
+Measured worst cases on an otherwise idle machine, with every file containing crypto calls so
+nothing is pre-filtered. On a busy CI runner expect several times longer; real repositories are
+usually faster per line, because most files are pre-filtered (bc-java, 1.5M lines, scans in about
+23 s):
 
 | Detector | Corpus | Time |
 |---|---|---|
@@ -94,21 +103,26 @@ inside theia's output (the `zagware:keys` detector handles key files instead).
 imported or executed). Imports are resolved per scope: `import hashlib as h`,
 `from cryptography.hazmat.primitives import hashes`, `from Crypto.Cipher import AES as A`, and star
 imports of known modules. A matched name is rewritten to its fully-qualified form before the rules
-are applied, so aliases never hide a call. A function passed by reference (`hmac.new(k, m,
-hashlib.sha1)`, `digestmod=hashlib.md5`) counts too. Arguments are read by position or keyword.
+are applied, so aliases never hide a call. A function passed by reference counts too: as an HMAC
+digest (`hmac.new(k, m, hashlib.sha1)`, `digestmod=hashlib.md5`) it is HMAC-SHA-1, and anywhere
+else (`hash_algo = sha256`, a default argument, an unknown call's argument) it is the hash itself.
+A reference that is a value in a table under a key naming HMAC (paramiko's
+`{"hmac-sha1": {"class": sha1}}`) is reported as HMAC with that digest, not as a bare hash. A hash
+object that never hashes anything and is only asked for its size or name
+(`os.urandom(sha1().digest_size)`) is not a use. Arguments are read by position or keyword.
 `*args` and `**kwargs` make the argument unreadable, so its value is left unknown.
 
 **Coverage.**
 
 | Library | Detected | Values read |
 |---|---|---|
-| `hashlib` | Named constructors, `new(name)`, `pbkdf2_hmac`, `scrypt`, `file_digest` | Digest name |
+| `hashlib` | Named constructors (called or referenced), `new(name)`, `pbkdf2_hmac`, `scrypt`, `file_digest` | Digest name |
 | `hmac` | `new`, `HMAC`, `digest` | `digestmod` (name, constructor or module) |
 | `ssl` | `PROTOCOL_*` constants that pin a version, `TLSVersion.*` members | Version |
 | `secrets` | Every random-value function (CSPRNG inventory) | — |
-| pyca `cryptography` | RSA/DSA/DH key generation, EC keys and curves, ECDH, ECDSA, Ed25519/Ed448, X25519/X448, `Cipher(algorithm, mode)`, cipher algorithm classes, AEADs (`AESGCM`, `AESCCM`, `AESOCB3`, `AESSIV`, `AESGCMSIV`, `ChaCha20Poly1305`), hashes, HMAC, PBKDF2HMAC, HKDF, Scrypt, Argon2id, Fernet | `key_size`, curve objects, algorithm and mode objects, `bit_length` |
-| PyCryptodome (`Crypto.*`, `Cryptodome.*`) | Block and stream ciphers and their `MODE_*`, hashes, HMAC, RSA/DSA/ECC keys, PBKDF2, scrypt, HKDF, bcrypt, `get_random_bytes` | Mode constant, key bits, curve name |
-| PyNaCl | `SecretBox`, `Aead`, public-key `Box`/`SealedBox`, signing keys, `pwhash` (Argon2, scrypt), `nacl.hash`, `nacl.utils.random` | — |
+| pyca `cryptography` | RSA/DSA/DH key generation, EC keys and curves (including the binary `SECT*` curves), ECDH, ECDSA, Ed25519/Ed448, X25519/X448, ML-KEM-768/1024 (`mlkem.MLKEM768PrivateKey.generate`…), `Cipher(algorithm, mode)`, cipher algorithm classes, AEADs (`AESGCM`, `AESCCM`, `AESOCB3`, `AESSIV`, `AESGCMSIV`, `ChaCha20Poly1305`), hashes, HMAC, PBKDF2HMAC, HKDF, Scrypt, Argon2id, Fernet | `key_size`, curve objects, algorithm and mode objects, `bit_length` |
+| PyCryptodome (`Crypto.*`, `Cryptodome.*`) | Block and stream ciphers and their `MODE_*`, hashes (including `Crypto.Hash.keccak`, reported as Keccak), HMAC, RSA/DSA/ECC keys, PBKDF2, scrypt, HKDF, bcrypt, `get_random_bytes` | Mode constant, key bits, curve name, `digest_bits` |
+| PyNaCl | `SecretBox`, `Aead`, public-key `Box`/`SealedBox`, signing keys, `pwhash` (`argon2i`, `argon2id`, `scrypt` and `scryptsalsa208sha256`: `kdf`, `str`, `verify`), `nacl.hash`, `nacl.utils.random` | — |
 | PyJWT, python-jose | `encode` (algorithm) and `decode` (each entry of `algorithms`, including `none`) | Algorithm strings |
 | paramiko | RSA, DSS, ECDSA and Ed25519 key classes | `bits`, `curve` |
 | pyOpenSSL | `PKey().generate_key`, `sign`/`verify` digests, `X509().sign`, `SSL.*_METHOD` and `*_VERSION` constants | Key type and bits, digest name |
@@ -130,7 +144,9 @@ ChaCha20-Poly1305.
 
 **Not covered.** PyCryptodome cipher key sizes (they come from the key bytes). `ECC.import_key`
 (curve unknown). A custom `prf` passed to PyCryptodome's PBKDF2. Crypto reached through
-`getattr`, `importlib`, or a variable holding a module.
+`getattr`, `importlib`, or a variable holding a module. Algorithm classes stored in a table and
+instantiated elsewhere (`{"cipher": algorithms.AES, "mode": modes.CTR}`), RSA padding objects
+(`padding.PSS`, `PKCS1v15`), and hand-written modular arithmetic (`pow(g, x, p)` Diffie-Hellman).
 
 ---
 
@@ -146,22 +162,23 @@ connects a block cipher to the mode built from it in the same function.
 
 | Package | Detected | Values read |
 |---|---|---|
-| `crypto/md5`, `sha1`, `sha256`, `sha512`, `sha3` | Constructors and `Sum*` | Digest size from the function |
+| `crypto/md5`, `sha1`, `sha256`, `sha512`, `sha3` | Constructors and `Sum*`; `sha3.NewLegacyKeccak256/512` as Keccak | Digest size from the function |
 | `crypto/des`, `rc4`, `aes` | Cipher constructors | AES key size from a known key length |
 | `crypto/cipher` | GCM, CBC, CTR, CFB, OFB over a block cipher created in the same function | Family and key size from that cipher |
 | `crypto/rsa` | Key generation, PKCS#1 v1.5/PSS signatures, OAEP/PKCS#1 encryption | Modulus bits for `GenerateKey` |
 | `crypto/ecdsa`, `crypto/elliptic` | Key generation, signatures, `elliptic.P*` curves | Curve |
 | `crypto/ecdh` | `P256`, `P384`, `P521`, `X25519` | Curve |
 | `crypto/ed25519`, `crypto/dsa` | Keys and signatures | DSA size from the `dsa.L*N*` constant |
-| `crypto/hmac`, `crypto/pbkdf2`, `crypto/hkdf` | HMAC, PBKDF2, HKDF | The hash constructor argument |
+| `crypto/hmac`, `crypto/pbkdf2`, `crypto/hkdf` | HMAC, PBKDF2, HKDF | The hash argument: a constructor (`sha256.New`) or a `crypto.Hash` value's constructor (`crypto.SHA256.New`) |
 | `crypto/mlkem`, `crypto/mldsa`, `crypto/hpke` | ML-KEM-768/1024, ML-DSA parameter sets, HPKE KEMs (pure and hybrid), AEADs and KDFs | Parameter set |
 | `crypto/rand` | `Read`, `Int`, `Prime`, `Text`, `Reader` (CSPRNG inventory) | — |
-| `crypto/tls` | `tls.Config{MinVersion, MaxVersion, CipherSuites, CurvePreferences}` | `tls.Version*` constants in those fields only, never in comparisons; RC4 and 3DES suites; classical and hybrid ML-KEM groups |
-| `golang.org/x/crypto` | md4, ripemd160, blowfish, cast5, twofish, salsa20, chacha20, chacha20poly1305, curve25519, bcrypt, scrypt, argon2, pbkdf2, hkdf, blake2b/2s, sha3 (incl. legacy Keccak), nacl box/secretbox/sign, ed25519 | As for the stdlib equivalents |
+| `crypto/tls` | `tls.Config{MinVersion, MaxVersion, CipherSuites, CurvePreferences}`, and the same fields assigned later (`cfg.MinVersion = tls.VersionTLS10`) | `tls.Version*` constants in those fields only, never in comparisons; RC4 and 3DES suites; classical and hybrid ML-KEM groups |
+| `golang.org/x/crypto` | md4, ripemd160, blowfish, cast5, twofish, salsa20, chacha20, chacha20poly1305, curve25519, bcrypt, scrypt, argon2, pbkdf2, hkdf, blake2b/2s, sha3 (legacy Keccak as Keccak), nacl box/secretbox/sign, ed25519 | As for the stdlib equivalents |
 
 **Not covered.** Crypto behind interfaces, function values or reflection. Values computed at run
-time. `crypto/mldsa` is Go 1.27+ and the rules are ready for it, but the pinned toolchain
-(Go 1.26) does not ship it.
+time. A `crypto.Hash` constant used on its own (`crypto.SHA256` in a struct literal) rather than
+through `.New`. `crypto/mldsa` is Go 1.27+ and the rules are ready for it, but the pinned
+toolchain (Go 1.26) does not ship it.
 
 **Known false positive.** Matching is name-based: a local variable that shadows an imported crypto
 package name (`md5 := ...; md5.New()`) is still matched.
@@ -182,9 +199,14 @@ public key. Key bytes, comments and fingerprints are never emitted.
 | PEM `PUBLIC KEY` (PKIX), `RSA PUBLIC KEY` (PKCS#1) | Algorithm and size or curve |
 | OpenSSH public key lines (`authorized_keys`, `*.pub`, `known_hosts`) | `ssh-rsa`, `ssh-dss`, `ssh-ed25519`, `ssh-ed448`, `ecdsa-sha2-nistp256/384/521`, and the `sk-` security-key variants |
 
-Encrypted PEM keys (`ENCRYPTED PRIVATE KEY`, `Proc-Type: 4,ENCRYPTED`) are skipped: their DER is
-ciphertext. `CERTIFICATE` blocks are left to theia. Committing a private key is also a secret,
-which the Secrets engine (betterleaks) reports separately.
+An OpenSSH line must carry the whole key: a line that names a type but whose key is cut short (a
+test fixture's `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGb9`) is not a key. A key continued on the
+next line of a string literal (`…hr8Q\`) is reported from its type alone, without an RSA or DSA
+size. Encrypted PEM keys (`ENCRYPTED PRIVATE KEY`, `Proc-Type: 4,ENCRYPTED`) are skipped: their
+DER is ciphertext. `CERTIFICATE` blocks are left to theia. Committing a private key is also a
+secret, which the Secrets engine (betterleaks) reports separately. Not covered: `DH PARAMETERS`
+blocks (`dhparam.pem`), and TLS settings in web-server configuration (nginx `ssl_protocols`,
+`ssl_ciphers`; Apache `SSLProtocol`).
 
 ---
 
@@ -309,7 +331,8 @@ and `as const` do not get in the way. `*.d.ts` declaration files and minified `*
 | CommonJS | `const crypto = require('node:crypto')`, `const { createHash, subtle: s } = require('crypto')`, `require('crypto').createHash(…)` |
 | ES modules | `import crypto from 'crypto'`, `import * as c from 'node:crypto'`, `import { createHash as h } from 'crypto'`, `import jwt, { verify } from 'jsonwebtoken'`, dynamic `import('crypto')` |
 | TypeScript | `import crypto = require('crypto')`; type-only imports bind nothing |
-| Globals | `crypto`, `window.crypto`, `globalThis.crypto`, `self.crypto`, `global.crypto` when not shadowed by a local; `crypto.subtle` and `crypto.webcrypto.subtle` as WebCrypto |
+| Globals | `crypto`, `window.crypto`, `globalThis.crypto`, `self.crypto`, `global.crypto`, unless the file declares or imports that name itself (`const crypto = makeCrypto()`; bindings are per file, not per function). A function parameter named `crypto` does not count: it is nearly always a WebCrypto object passed in, so `crypto.subtle.digest('SHA-1', …)` on it is reported. `crypto.subtle` and `crypto.webcrypto.subtle` are WebCrypto |
+| Keccak and SHA-3 packages | `js-sha3`, `@noble/hashes/sha3`, `ethereum-cryptography/keccak`, `ethers.keccak256`: `keccak*` as Keccak, `sha3_*` as SHA-3. crypto-js `SHA3` is Keccak too (512 bits unless `outputLength` says otherwise) |
 | Subpath modules | `crypto-js/md5`, `crypto-js/hmac-sha1`, `crypto-js/sha256`… as their CryptoJS function |
 
 A call on a receiver that is not a crypto binding (`foo.createHash('md5')`, `theme.subtle.digest`)
@@ -402,8 +425,8 @@ never match. `target/` is not special: exclude it with `ZAGWARE_EXCLUDE_PATHS` i
 | Crate | Detected | Values read |
 |---|---|---|
 | `ring` (and `aws-lc-rs`) | `digest::*` (incl. `SHA1_FOR_LEGACY_USE_ONLY`), `hmac::*`, `aead::*`, `agreement::*`, `signature::*`, `pbkdf2::*`, `hkdf::*`, `rand::SystemRandom` | From the constant; `RSA_PKCS1_<min>_8192_*` reports the minimum modulus |
-| `rustls` | `version::TLS12`/`TLS13` in `with_protocol_versions`, cipher suites, key-exchange groups incl. `X25519MLKEM768` | Version, group |
-| RustCrypto | `md5`/`md-5`, `sha1`, `sha2`, `sha3`, `blake2`, `ripemd`, `hmac`, `aes`, `aes-gcm`, `chacha20poly1305`, `des`, `rc4`, `blowfish`, `ecb`/`cbc`/`ctr`/`cfb`/`ofb` wrappers, `rsa`, `p256`/`p384`/`p521`/`k256`, `ed25519-dalek`, `x25519-dalek`, `pbkdf2`, `argon2`, `scrypt`, `bcrypt`, `ml-kem`, `ml-dsa` | Generic arguments carry the algorithm (`Hmac<Sha1>`, `ecb::Encryptor<Aes128>`, `pbkdf2_hmac::<Sha256>`); RSA bits from literals or `const` |
+| `rustls` | `version::TLS12`/`TLS13` only as arguments of `with_protocol_versions` / `builder_with_protocol_versions` (directly, or through a local `const`, `static` or `let` slice passed whole), cipher suites, key-exchange groups incl. `X25519MLKEM768` | Version, group |
+| RustCrypto | `md5`/`md-5`, `sha1`, `sha2`, `sha3` (`Keccak*` as Keccak), `tiny-keccak`, `blake2`, `ripemd`, `hmac`, `aes`, `aes-gcm`, `chacha20poly1305`, `des`, `rc4`, `blowfish`, `ecb`/`cbc`/`ctr`/`cfb`/`ofb` wrappers, `rsa`, `p256`/`p384`/`p521`/`k256`, `ed25519-dalek`, `x25519-dalek`, `pbkdf2`, `argon2`, `scrypt`, `bcrypt`, `ml-kem`, `ml-dsa` | Generic arguments carry the algorithm (`Hmac<Sha1>`, `ecb::Encryptor<Aes128>`, `pbkdf2_hmac::<Sha256>`); RSA bits from literals or `const` |
 | `openssl` | `MessageDigest::md5()`…, `symm::Cipher::des_ede3_cbc()`…, `Rsa::generate(bits)`, `SslVersion::*` in `set_min_proto_version`/`set_max_proto_version` | Bits, version |
 | `native-tls` | `Protocol::*` in `min_protocol_version`/`max_protocol_version` | Version |
 | `jsonwebtoken` | `Algorithm::*`, `Header::default()` and `Validation::default()` (HS256) | Algorithm |
@@ -412,7 +435,7 @@ never match. `target/` is not special: exclude it with `ZAGWARE_EXCLUDE_PATHS` i
 **Not covered.** Camellia, SM4, ChaCha8/12, BLAKE3 and other algorithms outside the vocabulary;
 openssl cipher-list strings; traits and generic parameters (`D: Digest`); macro expansion; re-exports
 through the project's own modules (`use crate::prelude::*`); the `boring`, `sodiumoxide`, `orion` and
-`mbedtls` crates (their use still shows up through the [dependency inventory](#dependencies-zagwaredeps)).
+`mbedtls` crates' APIs (they are in the [dependency inventory](#dependencies-zagwaredeps) instead).
 
 ---
 
@@ -523,7 +546,8 @@ common, legitimate pattern), generic `version:` keys, `OP_NO_TLSv1` option flags
 JSON, recognised by `AWSTemplateFormatVersion` or `Type: AWS::…` resources) and ARM templates
 (including nested child resources) are read into one document tree (`iac_tree`). No YAML library is
 used: the YAML reader covers the subset CloudFormation templates use. Only **literal** attribute
-values count: `${var.x}`, `!Ref`, `!Sub`, `{"Ref": …}`, heredocs, anchors and tags never do.
+values count: `${var.x}`, `!Ref`, `!Sub`, `{"Ref": …}`, heredocs, anchors and tags never do, and no
+default is assumed under a block that is itself non-literal (`ViewerCertificate: !If […]`).
 Terraform `dynamic` blocks count. Evidence is `<resource type>.<attribute path>`.
 
 **Coverage.**
@@ -544,27 +568,36 @@ Terraform `dynamic` blocks count. Evidence is `<resource type>.<attribute path>`
 | `aws_kms_key` / `AWS::KMS::Key` for encryption | `SYMMETRIC_DEFAULT` (AES-256-GCM) |
 | ACM requested certificate | `RSA_2048` |
 | HTTPS/TLS listener without `ssl_policy` | `ELBSecurityPolicy-2016-08` (TLS 1.0) |
-| Terraform CloudFront `viewer_certificate` | `TLSv1` |
+| CloudFront without a minimum protocol version: Terraform `viewer_certificate`, CloudFormation `ViewerCertificate` (or none at all, which means the default `*.cloudfront.net` certificate) | `TLSv1` (TLS 1.0): the Terraform default, and what AWS applies to the default certificate whatever the setting |
 | `google_kms_crypto_key` for encryption | `GOOGLE_SYMMETRIC_ENCRYPTION` (AES-256-GCM) |
 | `google_compute_ssl_policy` | `TLS_1_0` |
 | Azure EC key without a curve | P-256 |
 
-**Not covered.** Bicep (it needs its own parser), SM2 and other algorithms outside the
-vocabulary, OAEP digests, cipher-suite lists, RDS CA identifiers, and CloudFront's built-in
-post-quantum key exchange (offered on every policy, so it is not a configuration choice). KICS still
-reports the misconfigurations; this detector puts the same choices into the cryptography inventory.
+**Not covered.** Bicep (it needs its own parser), Terraform modules (a `module` block's inputs are
+not followed into the module, so `terraform-aws-modules/alb` creates listeners this detector never
+sees), Helm charts and Kubernetes manifests (ingress TLS annotations), SM2 and other algorithms
+outside the vocabulary, OAEP digests, cipher-suite lists, RDS CA identifiers, and CloudFront's
+built-in post-quantum key exchange (offered on every policy, so it is not a configuration choice).
+KICS still reports the misconfigurations; this detector puts the same choices into the
+cryptography inventory.
 
 ---
 
 ## Dependencies (`zagware:deps`)
 
 The SCA engine's Syft run leaves an SBOM for each branch. The dependency detector joins it with a
-curated map of 130 packages that implement cryptography (`rules/libraries.json`, listed in
+curated map of packages that implement cryptography (`rules/libraries.json`, listed in
 [rules.md](rules.md#crypto-libraries-in-dependencies-zagwaredeps-zcb-dep-0001)) across PyPI, npm,
 Maven, Go modules, crates.io, RubyGems, Packagist and NuGet. Each match becomes a `library` asset
 (name, version, purl, manifest path, and a note for unmaintained or superseded libraries such as
-PyCrypto or crypto-js).
+PyCrypto or crypto-js). A package the SBOM lists without a manifest location is kept, with an
+empty path.
 
+- **Only what Syft catalogues.** Syft reads lockfiles and resolved manifests: `requirements.txt`,
+  `poetry.lock`, `package-lock.json`/`yarn.lock`/`pnpm-lock.yaml`, `go.mod`, `Cargo.lock`, `pom.xml`,
+  `Gemfile.lock`, `composer.lock`, `packages.lock.json`. A `pyproject.toml` without a lock file, or a
+  `.csproj` whose `PackageReference`s were never restored to `packages.lock.json`, yields no packages
+  and so no library assets.
 - **Inventory only.** Depending on a crypto library does not say which algorithms the code uses,
   so library assets have no status and no severity. They are never findings and never gate. The
   comment counts them; the CycloneDX document lists them as `library` components with a purl.

@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import textwrap
+import time
 from pathlib import Path
 
 import pytest
@@ -39,7 +40,7 @@ def _scan_src(tmp_path: Path, source: str) -> set[tuple[str, str, str, str]]:
 # (source, expected {(rule_id, family, parameter, mode)}); the source must
 # produce exactly the expected set.
 POSITIVE: list[tuple[str, set[tuple[str, str, str, str]]]] = [
-    ("import hashlib\nhashlib.md5(b'')\nf = hashlib.sha3_512\nhashlib.blake2s()\n",
+    ("import hashlib\nhashlib.md5(b'')\nhashlib.sha3_512(b)\nhashlib.blake2s()\n",
      {("ZCB-PY-0001", "MD5", "", ""), ("ZCB-PY-0001", "SHA-3", "512", ""), ("ZCB-PY-0001", "BLAKE2", "256", "")}),
     ("import hashlib\nhashlib.new('SHA-256')\nhashlib.new(name='md5')\nhashlib.new(n)\nhashlib.new('attacker-text')\n",
      {("ZCB-PY-0002", "SHA-2", "256", ""), ("ZCB-PY-0002", "MD5", "", "")}),
@@ -147,7 +148,34 @@ POSITIVE: list[tuple[str, set[tuple[str, str, str, str]]]] = [
     ("from OpenSSL import SSL\nctx.set_min_proto_version(SSL.TLS1_3_VERSION)\n", {("ZCB-PY-0071", "TLS", "1.3", "")}),
     ("import bcrypt\nbcrypt.hashpw(p, bcrypt.gensalt())\n", {("ZCB-PY-0072", "bcrypt", "", "")}),
     ("import rsa\nrsa.newkeys(512)\n", {("ZCB-PY-0073", "RSA", "512", "")}),
+    ("from Crypto.Hash import keccak\nkeccak.new(digest_bits=256)\nkeccak.new(data=b'', digest_bits=512)\n",
+     {("ZCB-PY-0074", "Keccak", "256", ""), ("ZCB-PY-0074", "Keccak", "512", "")}),
+    (f"{ASYM} import mlkem\nk = mlkem.MLKEM768PrivateKey.generate()\nmlkem.MLKEM768PublicKey.from_public_bytes(b)\n",
+     {("ZCB-PY-0075", "ML-KEM", "768", "")}),
+    (f"{ASYM}.mlkem import MLKEM1024PrivateKey\nMLKEM1024PrivateKey.from_seed_bytes(s)\n",
+     {("ZCB-PY-0076", "ML-KEM", "1024", "")}),
 ]
+
+POSITIVE_EXTRA: list[tuple[str, set[tuple[str, str, str, str]]]] = [
+    ("import nacl.pwhash\nnacl.pwhash.scrypt.kdf(32, p, s)\nnacl.pwhash.scrypt.str(p)\n"
+     "nacl.pwhash.scrypt.verify(h, p)\n", {("ZCB-PY-0052", "scrypt", "", "")}),
+    ("from nacl.pwhash import argon2id, argon2i\nargon2id.verify(h, p)\nargon2i.verify(h, p)\n",
+     {("ZCB-PY-0051", "Argon2", "", "")}),
+    (f"{ASYM} import ec\nec.generate_private_key(ec.SECT163K1())\nec.generate_private_key(ec.SECT571R1())\n"
+     "ec.generate_private_key(ec.SECT283K1())\n",
+     {("ZCB-PY-0012", "ECDSA", "sect163k1", ""), ("ZCB-PY-0012", "ECDSA", "sect571r1", ""),
+      ("ZCB-PY-0012", "ECDSA", "sect283k1", "")}),
+    # an uncalled constructor is reported only where a rule understands it
+    ("from hashlib import sha1\nimport hmac\nhmac.new(k, m, sha1)\n", {("ZCB-PY-0006", "HMAC", "SHA-1", "")}),
+    # a hash object that does hash data is still reported
+    ("from hashlib import sha1\nh = sha1()\nh.update(b)\nn = h.digest_size\n", {("ZCB-PY-0001", "SHA-1", "", "")}),
+    ("from hashlib import sha1\nsha1(b).digest_size\n", {("ZCB-PY-0001", "SHA-1", "", "")}),
+]
+
+
+@pytest.mark.parametrize("source,expected", POSITIVE_EXTRA)
+def test_rule_positive_extra(tmp_path, source, expected):
+    assert _scan_src(tmp_path, source) == expected
 
 
 @pytest.mark.parametrize("source,expected", POSITIVE, ids=[sorted(e)[0][0] for _, e in POSITIVE])
@@ -182,12 +210,33 @@ NEGATIVE = {
     "class body is invisible to methods": "class C:\n    import hashlib\n    def m(self):\n        return hashlib.md5()\n",
     "annotation only": f"{ASYM} import rsa\ndef f() -> rsa.RSAPrivateKey:\n    pass\n",
     "attribute that merely contains a rule symbol": "import hashlib\nhashlib.md5.__name__\nhashlib.sha1x()\n",
+    # paramiko: a fresh object only read for its sizes hashes nothing
+    "hash object used only for metadata": (
+        "import os, hashlib\nfrom hashlib import sha1\nx = os.urandom(sha1().digest_size)\n"
+        "bs = hashlib.md5().block_size\nn = hashlib.new('sha1').name\n"
+        "def f():\n    h = sha1()\n    return h.digest_size + h.block_size\n"),
 }
 
 
 @pytest.mark.parametrize("source", NEGATIVE.values(), ids=NEGATIVE.keys())
 def test_negative(tmp_path, source):
     assert _scan_src(tmp_path, source) == set()
+
+
+def test_constructor_references_are_uses_and_hmac_tables_are_hmacs(tmp_path):
+    """A bare reference is a real use of the hash (pyjwt's `SHA256 =
+    hashlib.sha256`, paramiko's `hash_algo = sha256`). In a table under a key
+    naming HMAC (paramiko transport.py) it is the HMAC digest, reported as
+    HMAC-<hash> (deprecated, MEDIUM) rather than a broken bare hash (HIGH)."""
+    source = ("from hashlib import sha1, md5, sha256\nimport hashlib\n"
+              "_mac_info = {'hmac-sha1': {'class': sha1, 'size': 20}, 'hmac-md5': {'class': md5},\n"
+              "             'hmac-sha2-256': {'class': sha256}}\n"
+              "class K:\n    hash_algo = hashlib.sha3_512\n"
+              "register(hashlib.sha256)\ntable = {'digest': sha1}\n")
+    assert _scan_src(tmp_path, source) == {
+        ("ZCB-PY-0001", "HMAC", "SHA-1", ""), ("ZCB-PY-0001", "HMAC", "MD5", ""),
+        ("ZCB-PY-0001", "HMAC", "SHA-256", ""), ("ZCB-PY-0001", "SHA-3", "512", ""),
+        ("ZCB-PY-0001", "SHA-2", "256", ""), ("ZCB-PY-0001", "SHA-1", "", "")}
 
 
 ALIASES = {
@@ -295,6 +344,20 @@ def test_parse_errors_are_skipped_and_counted(tmp_path):
     found = det.scan(str(tmp_path), _never, stats)
     assert [(d["file_path"], d["family"]) for d in found] == [("deep.py", "SHA-1"), ("good.py", "MD5")]
     assert stats["parse_errors"] == 2
+    assert sorted(stats["not_inspected"]) == [("bad.py", "parse-error"), ("nul.py", "parse-error")]
+
+
+@pytest.mark.parametrize("data", [
+    b"import hashlib\n\xff\xfe\x00garbage hashlib.md5(",
+    b"import hashlib\nx = hashlib.md5((((([[[{{{\n",
+    b"import hashlib\ndef f(:\n  hashlib.sha1(b'\n",
+    b"import hashlib\n" + b"(" * 100000 + b"hashlib.md5()",
+])
+def test_malformed_input_does_not_raise(tmp_path, data):
+    (tmp_path / "m.py").write_bytes(data)
+    stats: dict = {}
+    assert det.scan(str(tmp_path), _never, stats) == []
+    assert stats["not_inspected"] == [("m.py", "parse-error")]
 
 
 def test_excluded_paths_and_git_are_pruned(tmp_path):
@@ -380,6 +443,9 @@ NON_SECURITY = [
     "import hashlib\nfrom Crypto.Hash import MD5\nCHECKSUMS = MD5.new(b).hexdigest()\n",
     "import hashlib\nk = hashlib.md5(url).hexdigest()\nhit = page_cache.get(k)\npage_cache.set(k, body)\n",
     "import hashlib\nseen = dedupe[hashlib.sha1(b).digest()]\n",
+    "import hashlib\ndef etag_for(body):\n    return hashlib.md5(body).hexdigest()\n",
+    # usedforsecurity=False is an explicit declaration and wins over the credential veto
+    "import hashlib\ndef hash_password(password):\n    return hashlib.md5(password, usedforsecurity=False).hexdigest()\n",
 ]
 
 
@@ -419,6 +485,14 @@ SECURITY = [
     "import hashlib\nhashlib.md5(b).update(etag)\n",
     "import hashlib\nif hashlib.sha1(b).digest() in dedupe:\n    pass\n",
     "import hashlib\nk = hashlib.md5(url).hexdigest()\npage_cache.get(k)\nstore.get(k)\n",
+    # credential veto: input, fed hasher input, values flowing in, enclosing function
+    "import hashlib\ndef cache_key(password):\n    return hashlib.md5(password.encode()).hexdigest()\n",
+    "import hashlib\ndef cache_key(u):\n    return hashlib.md5(u.api_key.encode()).hexdigest()\n",
+    "import hashlib\ndef cache_key(u):\n    raw = u.sessionId + 'x'\n    data = raw.encode()\n"
+    "    return hashlib.md5(data).hexdigest()\n",
+    "import hashlib\ndef f(user_pwd):\n    h = hashlib.md5()\n    h.update(user_pwd)\n    cache[k] = h.hexdigest()\n",
+    "import hashlib\ndef hash_password(p):\n    etag = hashlib.md5(p).hexdigest()\n    cache[etag] = 1\n",
+    "import hashlib\nclass A:\n    def signRequest(self, b):\n        self.etag = hashlib.sha1(b).hexdigest()\n",
 ]
 
 
@@ -466,4 +540,17 @@ def test_flow_analysis_is_bounded(tmp_path):
     contexts = _contexts(tmp_path, f"import hashlib\nv0 = hashlib.md5(b).hexdigest()\n{long_chain}etag = v20\n")
     assert contexts == {2: None}
     contexts = _contexts(tmp_path, "import hashlib\nv0 = hashlib.md5(b).hexdigest()\nv1 = v0\netag = v1\n")
+    assert contexts == {2: "non-security"}
+
+
+def test_flow_analysis_is_linear_in_name_uses(tmp_path):
+    # each hop reads the previous name k times; unmemoised this was ~k**8
+    # (k=5 took seconds, k=20 never finished).
+    k = 20
+    lines = ["import hashlib", 'x0 = hashlib.md5(b"").hexdigest()']
+    lines += [f'x{i} = f"' + ("{x%d}" % (i - 1)) * k + '"' for i in range(1, 8)]
+    lines += ["cache = {}", "cache[x7] = 1"]
+    start = time.monotonic()
+    contexts = _contexts(tmp_path, "\n".join(lines) + "\n")
+    assert time.monotonic() - start < 5
     assert contexts == {2: "non-security"}
