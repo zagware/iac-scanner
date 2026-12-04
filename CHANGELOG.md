@@ -10,32 +10,68 @@ Versions are published as container tags — see the
 
 ## [Unreleased]
 
-## [3.9.1] — unreleased
+## [3.9.1] — 2026-12-04
 
-Hardening of the CBOM engine after a QA run and a real-world validation against 27 open-source
-repositories (99.7% precision across 1,286 hand-labelled assets; see
+The first published release since 3.5.0. It ships the CBOM engine (3.6.0 to 3.9.0, which were
+never released on their own), refreshes every bundled tool, and changes how `:stable` and
+`:secure` are promoted so that both can actually exist.
+
+For CBOM, this release adds hardening after a QA run and a real-world validation against 27
+open-source repositories (99.7% precision across 1,286 hand-labelled assets; see
 [docs/cbom/validation.md](docs/cbom/validation.md)). CBOM is still an opt-in beta
-(`ZAGWARE_CBOM_ENABLED`). With it unset, nothing changes.
+(`ZAGWARE_CBOM_ENABLED`); with it unset, nothing changes.
 
 ### Security
 
-- **A pull request can no longer hang or crash the CBOM scan.** Several detectors rescanned to the
-  end of a file once per unclosed bracket (Java, C#, PHP, Ruby word lists and interpolation, YAML
-  flow lists, PEM headers without an end line) or followed every use of a value without a memo
-  (the Python and Go non-security heuristic): a few hundred kilobytes took minutes to hours
-  (20,000 unclosed `setEnabledProtocols(` in Java: 152 s; now 0.2 s). Every lexer and detector is
-  now linear in its input.
+- **Bundled tools bumped: Syft v1.57.2, Grype v0.122.1, betterleaks 1.10.1, osv-scanner v2.7.1**,
+  and `klauspost/compress` v1.20.2 in the KICS source build.
+  - They clear GO-2026-6888 (`brotli`, Critical), which was compiled into Syft, Grype and
+    betterleaks and is on CISA's known-exploited list, and GO-2026-6865 (`klauspost/compress`).
+  - Image critical/high: 33 → 3, with 0 critical and 0 that this repository can act on. See
+    "Our vulnerability posture" in the README.
+- **A pull request can no longer hide its own secrets with a `.gitleaks.toml`.**
+  - betterleaks 1.9.0 read a `.gitleaks.toml` or `.betterleaks.toml` from the scanned tree, so a
+    pull request could add one that allowlists its own leaked credential.
+  - Since 1.10.0 that needs `--unsafe-auto-load-config`, which the scanner never passes.
+  - If you relied on a repository-level `.gitleaks.toml` to silence false positives, those
+    findings appear once. Use `ZAGWARE_EXCLUDE_PATHS` or a suppression instead.
+- **A pull request can no longer hang or crash the CBOM scan.**
+  - Several detectors rescanned to the end of a file once per unclosed bracket: Java, C#, PHP,
+    Ruby word lists and interpolation, YAML flow lists, and PEM headers without an end line.
+  - The Python and Go non-security heuristic followed every use of a value without a memo.
+  - A few hundred kilobytes took minutes to hours (20,000 unclosed `setEnabledProtocols(` in Java:
+    152 s; now 0.2 s). Every lexer and detector is now linear in its input.
 - **Per-file time budget** for the in-process detectors, `ZAGWARE_CBOM_FILE_TIMEOUT` (default
   10 s). A file over it is skipped and listed as not inspected, and the scan carries on.
   `ZAGWARE_CBOM_TIMEOUT` now also bounds each in-process detector, not only theia and the Go
   detector.
-- **Bounded memory:** a file repeating one call thousands of times keeps one detection per asset,
-  the C and C# detectors no longer hold every candidate file in memory, and the C include index is
-  linear in the number of files.
-- **A file name that is not valid UTF-8 no longer crashes the whole run** (all engines, no comment).
-  Such names are reported with U+FFFD, as the Go detector already did.
+- **Bounded memory:**
+  - a file repeating one call thousands of times keeps one detection per asset;
+  - the C and C# detectors no longer hold every candidate file in memory;
+  - the C include index is linear in the number of files.
+- **A file name that is not valid UTF-8 no longer crashes the whole run** (all engines, no
+  comment). Such names are reported with U+FFFD, as the Go detector already did.
 - **A backslash or `C:` in a file name** is part of the name on Linux; dropping such files used to
   hide their cryptography.
+
+### Release channels
+
+- **`:stable` and `:secure` are now promoted on separate bars.** Both still need the cooling
+  period, a valid signature and a successful Grype scan.
+  - `:stable` blocks only on actionable HIGH/CRITICAL findings that are urgent: known exploited
+    (CISA KEV), EPSS ≥ 0.1, or a fix available for more than 14 days (or no fix date).
+  - `:secure` keeps the previous rule, zero actionable findings, so it may lag `:stable` while a
+    pin bump is in flight.
+  - Under one shared rule, neither tag had ever been promoted: 15 blocked-promotion issues between
+    August and November.
+- **Cooling period 7 → 3 days.**
+- **One gate for both workflows.** The classification lives in `.github/scripts/grype-gate.sh`,
+  which `promote.yml` and `audit.yml` both run.
+  - The weekly audit now checks `:stable` and `:secure`, each against its own bar.
+  - The promotion attestation records which tags moved, the digest each one replaced, the policy
+    values, and the count of urgent findings.
+- A blocked `:stable` opens an issue. A `:secure` that is only waiting on a fresh advisory is
+  reported in the run summary.
 
 ### Added
 
@@ -90,7 +126,7 @@ repositories (99.7% precision across 1,286 hand-labelled assets; see
   fields, the library count, and the JavaScript shadowing rule (a parameter named `crypto` is taken
   to be the WebCrypto object; only a file's own declaration or import shadows the global).
 
-## [3.9.0] — unreleased
+## [3.9.0] — not released separately; shipped in 3.9.1
 
 CBOM Phase 4: five more languages, crypto settings in infrastructure as code, crypto libraries
 among the dependencies, two stricter policies, per-repository overrides, and a heuristic for MD5 or
@@ -150,7 +186,7 @@ SHA-1 used only for ETags, cache keys and checksums. CBOM is still an opt-in bet
 - **Image:** `+0.7 MB` (Python modules and rules only; no new binaries). promote.yml's actionable
   Grype set is unchanged from 3.8.0.
 
-## [3.8.0] — unreleased
+## [3.8.0] — not released separately; shipped in 3.9.1
 
 CBOM Phase 3: the cryptography inventory now reads **Java, Kotlin, JavaScript and TypeScript**
 source and **`java.security`** policy files. As in Phase 2, the detectors are written and owned
@@ -202,7 +238,7 @@ it unset, nothing changes.
 - **Image:** `+0.2 MB` (Python modules and rules only; no new binaries). promote.yml's actionable
   Grype set is unchanged from 3.7.0.
 
-## [3.7.0] — unreleased
+## [3.7.0] — not released separately; shipped in 3.9.1
 
 CBOM Phase 2: the cryptography inventory now reads **Python and Go source** and **standalone key
 files**, using detectors written and owned here with no new runtime dependencies. CBOM is still
@@ -252,7 +288,7 @@ an opt-in beta (`ZAGWARE_CBOM_ENABLED`). With it unset, nothing changes.
 - `java.security` inventory moved from Phase 2 to Phase 3 (JVM), where it belongs next to JCA
   source detection.
 
-## [3.6.0] — unreleased
+## [3.6.0] — not released separately; shipped in 3.9.1
 
 A fifth engine, **CBOM**: a cryptography inventory (CycloneDX 1.6 Cryptography Bill of
 Materials) for each branch, with net-new risky cryptography reported in the PR comment. It is an

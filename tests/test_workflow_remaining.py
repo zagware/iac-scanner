@@ -168,6 +168,11 @@ FAKE_DOCKER = textwrap.dedent("""\
         printf '{"digest":"%s"}\\n' "$FAKE_STABLE_DIGEST"
         exit 0
         ;;
+      *:secure)
+        [ -n "$FAKE_SECURE_DIGEST" ] || exit 1
+        printf '{"digest":"%s"}\\n' "$FAKE_SECURE_DIGEST"
+        exit 0
+        ;;
     esac
     exit 1
 """)
@@ -272,6 +277,7 @@ RESOLVE_STEP = "Resolve promotion candidate and release age"
 def _run_resolve(tmp_path: Path, *,
                  latest_digest: str = LATEST_DIGEST,
                  stable_digest: str = STABLE_DIGEST,
+                 secure_digest: str = STABLE_DIGEST,
                  version_label: str = "2.9.0",
                  release_date: str | None = None,
                  gh_fails: bool = False) -> subprocess.CompletedProcess:
@@ -297,6 +303,7 @@ def _run_resolve(tmp_path: Path, *,
             "GITHUB_REPOSITORY": "zagware/zagware-scanner",
             "FAKE_LATEST_DIGEST": latest_digest,
             "FAKE_STABLE_DIGEST": stable_digest,
+            "FAKE_SECURE_DIGEST": secure_digest,
             "FAKE_VERSION_LABEL": version_label,
             "FAKE_RELEASE_DATE": (
                 _iso_days_ago(40.04) if release_date is None else release_date
@@ -412,43 +419,130 @@ class TestCoolingPeriodStepShape:
         assert 'index("latest")' not in code
 
 
-# ── SUP-17: the prior :stable digest must be on record ───────────────────────
+# ── SUP-17: the prior :stable/:secure digests must be on record ──────────────
 
 @pytest.mark.integration
 class TestPromoteRecordsTheDigestItReplaces:
-    def test_resolve_step_exports_the_outgoing_stable_digest(self, tmp_path):
-        proc = _run_resolve(tmp_path)
+    def test_resolve_step_exports_the_outgoing_digests(self, tmp_path):
+        proc = _run_resolve(tmp_path, secure_digest=OTHER_DIGEST)
         assert proc.returncode == 0, proc.stdout + proc.stderr
-        assert _parse_output(proc.gh_output)["previous_stable_digest"] == STABLE_DIGEST
+        out = _parse_output(proc.gh_output)
+        assert out["previous_stable_digest"] == STABLE_DIGEST
+        assert out["previous_secure_digest"] == OTHER_DIGEST
 
-    def test_first_ever_promotion_records_an_empty_previous_digest(self, tmp_path):
-        """No :stable tag yet -- the output must still exist (downstream steps
-        reference it) and must be empty rather than absent."""
-        proc = _run_resolve(tmp_path, stable_digest="")
+    def test_first_ever_promotion_records_empty_previous_digests(self, tmp_path):
+        """No :stable/:secure tag yet -- the outputs must still exist
+        (downstream steps reference them) and must be empty rather than absent."""
+        proc = _run_resolve(tmp_path, stable_digest="", secure_digest="")
         assert proc.returncode == 0, proc.stdout + proc.stderr
         out = _parse_output(proc.gh_output)
         assert out["previous_stable_digest"] == ""
+        assert out["previous_secure_digest"] == ""
         assert out["skip"] == "false"
 
 
-PREDICATE_EXPRESSIONS = {
-    "steps.latest.outputs.digest": LATEST_DIGEST,
-    "steps.latest.outputs.previous_stable_digest": STABLE_DIGEST,
-    "steps.latest.outputs.age_days": "40",
-    "steps.scan.outputs.high_count": "28",
-    "steps.scan.outputs.fixable_count": "25",
-    "steps.scan.outputs.blocking_count": "0",
-    "github.server_url": "https://github.com",
-    "github.repository": "zagware/zagware-scanner",
-    "github.run_id": "123456789",
+@pytest.mark.integration
+class TestEachChannelIsConsideredOnItsOwn:
+    """:secure can lag :stable. A run must go on to the gate while either
+    channel is behind the candidate, and stop only when both are on it."""
+
+    def test_both_channels_current_skips(self, tmp_path):
+        proc = _run_resolve(tmp_path, stable_digest=LATEST_DIGEST,
+                            secure_digest=LATEST_DIGEST)
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert _parse_output(proc.gh_output)["skip"] == "true"
+
+    def test_lagging_secure_is_still_considered(self, tmp_path):
+        proc = _run_resolve(tmp_path, stable_digest=LATEST_DIGEST,
+                            secure_digest=STABLE_DIGEST)
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert _parse_output(proc.gh_output)["skip"] == "false"
+
+
+PROMOTE_STEP = "Promote passing channels"
+
+FAKE_IMAGETOOLS_CREATE = textwrap.dedent("""\
+    #!/bin/sh
+    # Records each `docker buildx imagetools create --tag <tag> <src>`.
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --tag) echo "$2" >> "$RETAG_LOG"; shift 2 ;;
+        *) shift ;;
+      esac
+    done
+""")
+
+
+def _run_promote(tmp_path: Path, *, stable_blocked: str, secure_blocked: str,
+                 prev_stable: str = STABLE_DIGEST,
+                 prev_secure: str = STABLE_DIGEST) -> tuple[list[str], dict]:
+    script = _run_block(".github/workflows/promote.yml", PROMOTE_STEP)
+    assert "${{" not in script, "step outputs must reach the script as env vars"
+    log = tmp_path / "retags"
+    log.touch()
+    proc = _bash(script, tmp_path, env_overrides={
+        "DIGEST": LATEST_DIGEST,
+        "STABLE_BLOCKED": stable_blocked,
+        "SECURE_BLOCKED": secure_blocked,
+        "PREVIOUS_STABLE_DIGEST": prev_stable,
+        "PREVIOUS_SECURE_DIGEST": prev_secure,
+        "RETAG_LOG": str(log),
+    }, fakes={"docker": FAKE_IMAGETOOLS_CREATE})
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    tags = [ln.rsplit(":", 1)[1] for ln in log.read_text().splitlines()]
+    return tags, _parse_output(proc.gh_output)
+
+
+@pytest.mark.integration
+class TestPromoteMovesOnlyPassingChannels:
+    def test_clean_image_moves_both(self, tmp_path):
+        tags, out = _run_promote(tmp_path, stable_blocked="false", secure_blocked="false")
+        assert tags == ["stable", "secure"]
+        assert out["tags"] == "stable,secure"
+
+    def test_fresh_advisory_moves_stable_only(self, tmp_path):
+        tags, out = _run_promote(tmp_path, stable_blocked="false", secure_blocked="true")
+        assert tags == ["stable"]
+        assert out["tags"] == "stable"
+
+    def test_urgent_finding_moves_nothing(self, tmp_path):
+        tags, out = _run_promote(tmp_path, stable_blocked="true", secure_blocked="true")
+        assert tags == []
+        assert out["tags"] == ""
+
+    def test_missing_gate_output_never_reads_as_clean(self, tmp_path):
+        """Only the literal "false" promotes. An empty value -- the scan step
+        skipped or never wrote its outputs -- must not move a tag."""
+        tags, _ = _run_promote(tmp_path, stable_blocked="", secure_blocked="")
+        assert tags == []
+
+    def test_channel_already_on_the_candidate_is_not_retagged(self, tmp_path):
+        tags, out = _run_promote(tmp_path, stable_blocked="false", secure_blocked="false",
+                                 prev_stable=LATEST_DIGEST)
+        assert tags == ["secure"]
+        assert out["tags"] == "secure"
+
+
+PREDICATE_ENV = {
+    "DIGEST": LATEST_DIGEST,
+    "PROMOTED_TAGS": "stable,secure",
+    "PREVIOUS_STABLE_DIGEST": STABLE_DIGEST,
+    "PREVIOUS_SECURE_DIGEST": OTHER_DIGEST,
+    "AGE_DAYS": "40",
+    "COOLING_DAYS": "3",
+    "HIGH_COUNT": "28",
+    "FIXABLE_COUNT": "25",
+    "ACTIONABLE_COUNT": "0",
+    "STABLE_BLOCKING_COUNT": "0",
+    "GRACE_DAYS": "14",
+    "EPSS_THRESHOLD": "0.1",
+    "WORKFLOW_RUN": "https://github.com/zagware/zagware-scanner/actions/runs/123456789",
 }
 
 
-def _run_predicate(tmp_path: Path, previous: str) -> dict:
+def _run_predicate(tmp_path: Path, **overrides: str) -> dict:
     script = _run_block(".github/workflows/promote.yml", "Build promotion predicate")
-    exprs = dict(PREDICATE_EXPRESSIONS,
-                 **{"steps.latest.outputs.previous_stable_digest": previous})
-    proc = _bash(_resolve(script, exprs), tmp_path, env_overrides={}, fakes={})
+    proc = _bash(script, tmp_path, env_overrides={**PREDICATE_ENV, **overrides}, fakes={})
     assert proc.returncode == 0, proc.stdout + proc.stderr
     return json.loads(Path("/tmp/promotion-predicate.json").read_text())
 
@@ -458,43 +552,55 @@ class TestPromotionPredicateCarriesTheReplacedDigest:
     """The attestation is the durable record: job logs age out, the signed
     predicate does not."""
 
-    def test_replaced_digest_is_recorded(self, tmp_path):
-        predicate = _run_predicate(tmp_path, STABLE_DIGEST)
-        assert predicate["replacedDigest"] == STABLE_DIGEST
+    def test_replaced_digests_are_recorded_per_channel(self, tmp_path):
+        predicate = _run_predicate(tmp_path)
+        assert predicate["replacedDigests"] == {"stable": STABLE_DIGEST,
+                                                "secure": OTHER_DIGEST}
         assert predicate["digest"] == LATEST_DIGEST
 
     def test_first_promotion_records_null_not_an_empty_string(self, tmp_path):
-        predicate = _run_predicate(tmp_path, "")
-        assert predicate["replacedDigest"] is None
+        predicate = _run_predicate(tmp_path, PREVIOUS_STABLE_DIGEST="",
+                                   PREVIOUS_SECURE_DIGEST="")
+        assert predicate["replacedDigests"] == {"stable": None, "secure": None}
 
 
 @pytest.mark.integration
 class TestPromotionSummaryShowsTheRollbackTarget:
     STEP = "Promotion summary"
 
-    def _summary(self, tmp_path: Path, previous: str) -> str:
+    def _summary(self, tmp_path: Path, **overrides: str) -> str:
         script = _run_block(".github/workflows/promote.yml", self.STEP)
-        resolved = _resolve(script, PREDICATE_EXPRESSIONS)
-        proc = _bash(resolved, tmp_path,
-                     env_overrides={"PREVIOUS_STABLE_DIGEST": previous}, fakes={})
+        assert "${{" not in script, "step outputs must reach the script as env vars"
+        env = {**PREDICATE_ENV, **overrides}
+        proc = _bash(script, tmp_path, env_overrides=env, fakes={})
         assert proc.returncode == 0, proc.stdout + proc.stderr
         return proc.gh_summary
 
-    def test_summary_names_the_replaced_digest_and_how_to_restore_it(self, tmp_path):
-        summary = self._summary(tmp_path, STABLE_DIGEST)
-        assert STABLE_DIGEST in summary
-        assert "imagetools create" in summary
-        assert "zagware-scanner:secure" in summary
+    def test_summary_names_each_replaced_digest_and_how_to_restore_it(self, tmp_path):
+        summary = self._summary(tmp_path)
+        assert STABLE_DIGEST in summary and OTHER_DIGEST in summary
+        assert "imagetools create --tag ghcr.io/zagware/zagware-scanner:stable" in summary
+        assert "imagetools create --tag ghcr.io/zagware/zagware-scanner:secure" in summary
 
     def test_summary_says_so_when_there_is_nothing_to_roll_back_to(self, tmp_path):
-        summary = self._summary(tmp_path, "")
+        summary = self._summary(tmp_path, PREVIOUS_STABLE_DIGEST="", PREVIOUS_SECURE_DIGEST="")
         assert "none" in summary.lower()
         assert "imagetools create" not in summary
 
-    def test_previous_digest_reaches_the_summary_via_env_not_interpolation(self):
+    def test_held_back_channel_is_reported_with_its_count(self, tmp_path):
+        summary = self._summary(tmp_path, PROMOTED_TAGS="stable", ACTIONABLE_COUNT="3")
+        secure_row = next(ln for ln in summary.splitlines() if ln.startswith("| `:secure`"))
+        assert "held back by 3" in secure_row
+        assert OTHER_DIGEST in secure_row, "the summary must say where :secure stays"
+        assert "imagetools create --tag ghcr.io/zagware/zagware-scanner:secure" not in summary
+
+    def test_previous_digests_reach_the_summary_via_env_not_interpolation(self):
         step = _step(".github/workflows/promote.yml", self.STEP)
         assert step["env"]["PREVIOUS_STABLE_DIGEST"].strip() == (
             "${{ steps.latest.outputs.previous_stable_digest }}"
+        )
+        assert step["env"]["PREVIOUS_SECURE_DIGEST"].strip() == (
+            "${{ steps.latest.outputs.previous_secure_digest }}"
         )
 
 
@@ -856,26 +962,26 @@ class TestTheiaVerificationBehaviour:
 
 
 @pytest.mark.integration
-class TestCoolingPeriodIsSevenDays:
+class TestCoolingPeriodIsThreeDays:
     """The threshold itself, asserted behaviourally. The tests above use ages
-    of 1 and 40 days, which straddle both the old 14 and the new 7 -- so they
-    pass under either and pin nothing. These bracket the actual boundary.
+    of 1 and 40 days, which straddle every value it has had (14, 7, 3) -- so
+    they pass under any and pin nothing. These bracket the actual boundary.
     """
 
-    def test_the_declared_period_is_seven_days(self):
+    def test_the_declared_period_is_three_days(self):
         workflow = yaml.safe_load(
             (REPO_ROOT / ".github/workflows/promote.yml").read_text()
         )
-        assert int(workflow["env"]["COOLING_DAYS"]) == 7
+        assert int(workflow["env"]["COOLING_DAYS"]) == 3
 
-    def test_six_days_old_is_refused(self, tmp_path):
-        out = _parse_output(_run_resolve(tmp_path, release_date=_iso_days_ago(6)).gh_output)
+    def test_two_days_old_is_refused(self, tmp_path):
+        out = _parse_output(_run_resolve(tmp_path, release_date=_iso_days_ago(2.9)).gh_output)
         assert out["skip"] == "true"
 
-    def test_eight_days_old_is_promoted(self, tmp_path):
-        out = _parse_output(_run_resolve(tmp_path, release_date=_iso_days_ago(8.04)).gh_output)
+    def test_three_days_old_is_promoted(self, tmp_path):
+        out = _parse_output(_run_resolve(tmp_path, release_date=_iso_days_ago(3.04)).gh_output)
         assert out["skip"] == "false"
-        assert out["age_days"] == "8"
+        assert out["age_days"] == "3"
 
     def test_no_stale_literal_threshold_remains(self):
         """Six copies of `14` used to live in this file, three of them in
@@ -1010,14 +1116,14 @@ class TestMissingTagIsASkipNotAFailure:
     """
 
     @pytest.mark.parametrize("workflow,tag", [
-        (".github/workflows/audit.yml", "stable"),
+        (".github/workflows/audit.yml", "${CHANNEL}"),
         (".github/workflows/promote.yml", "latest"),
     ])
     def test_digest_lookup_cannot_abort_the_step(self, workflow, tag):
         text = (REPO_ROOT / workflow).read_text()
         block = re.search(
-            r'imagetools inspect\s*\\\s*\n\s*ghcr\.io/zagware/zagware-scanner:'
-            + tag + r'\s*\\\s*\n\s*--format[^\n]*\n',
+            r'imagetools inspect\s*\\\s*\n\s*"?ghcr\.io/zagware/zagware-scanner:'
+            + re.escape(tag) + r'"?\s*\\\s*\n\s*--format[^\n]*\n',
             text,
         )
         assert block, f"{workflow}: could not find the :{tag} digest lookup"

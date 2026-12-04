@@ -83,10 +83,11 @@ RUN git init -q . \
 # Vendored-module overrides. We compile KICS, so a fixed module release is a
 # remedy we can apply ourselves -- promote.yml's gate counts every `kics`
 # finding as ours for exactly that reason. v2.1.21's go.mod pins modules that
-# the 2026-11-03 promotion run blocked on:
-#   golang.org/x/net        v0.56.0 -> v0.61.0  GO-2026-6603/6610/6611/6612/6617 (fixed 0.60.0)
-#   google.golang.org/grpc  v1.82.1 -> v1.83.2  GHSA-2v4p-qf9q-27wj, GHSA-vp52-pcj8-j9qc
-#   go-jose/go-jose/v4      v4.1.4  -> v4.1.6   GHSA-mgcc-cww5-fp2q
+# promotion runs blocked on:
+#   golang.org/x/net             v0.56.0 -> v0.61.0  GO-2026-6603/6610/6611/6612/6617 (fixed 0.60.0)
+#   google.golang.org/grpc       v1.82.1 -> v1.83.2  GHSA-2v4p-qf9q-27wj, GHSA-vp52-pcj8-j9qc
+#   go-jose/go-jose/v4           v4.1.4  -> v4.1.6   GHSA-mgcc-cww5-fp2q
+#   klauspost/compress           v1.18.7 -> v1.20.2  GO-2026-6865 (2026-12-03 run)
 # grpc v1.83.2 is what KICS v2.2.0 itself ships. v2.2.0 is not adopted wholesale
 # (see CHANGELOG 3.5.0): it removes --disable-full-descriptions, which
 # scanner.py passes, and adds an unconditional GitHub API version check on
@@ -98,7 +99,8 @@ RUN git init -q . \
 RUN go get \
         golang.org/x/net@v0.61.0 \
         google.golang.org/grpc@v1.83.2 \
-        github.com/go-jose/go-jose/v4@v4.1.6
+        github.com/go-jose/go-jose/v4@v4.1.6 \
+        github.com/klauspost/compress@v1.20.2
 
 # CGO_ENABLED=0 for a static binary -- the runtime base is a different libc
 # from the build base, and static is what makes that safe.
@@ -214,27 +216,34 @@ RUN ZAGWARE_VERSION="$(sed -n 's/^__version__ = "\([^"]*\)"$/\1/p' /tmp/scanner.
 # curl and dpkg are only needed here; the runtime image has neither.
 FROM debian:bookworm-slim@${DEBIAN_DIGEST} AS builder
 
-ARG SYFT_VERSION=v1.56.0
-ARG SYFT_CHECKSUM=35c48378923f7ec97b1ca20d289a372834ae2c1ecc416bd21caa925eb17f9f2a
+# v1.57.2 (like Grype v0.122.1) vendors andybalholm/brotli v1.2.8 and
+# klauspost/compress v1.20.3: v1.56.0 carried GO-2026-6888 (brotli, Critical,
+# on CISA's known-exploited list) and GO-2026-6865 (compress).
+ARG SYFT_VERSION=v1.57.2
+ARG SYFT_CHECKSUM=6506f83726ac716122d2a78cb1b8ed525fb366c145ad94a25ceb9ded2470cb9e
 
 # Grype v0.112.0 was four minor releases behind and carried 22 critical/high in
 # its own vendored modules -- an unacceptable posture for a vulnerability
-# scanner. v0.121.1 (like Syft v1.56.0) is built with go1.27.3 (`grype version`
-# GoVersion) and vendors x/net v0.61.0, x/crypto v0.58.0, grpc v1.84.0, go-jose
-# v4.1.6 and containerd/v2 v2.4.2, which clears every vendored-module and
-# stdlib advisory the 2026-11-03 promotion run attributed to either binary. The
-# one remaining Grype finding (GO-2026-4887, docker/docker) has no fixed
-# version on that module path; see "Our vulnerability posture" in README.md.
-ARG GRYPE_VERSION=v0.121.1
-ARG GRYPE_CHECKSUM=e101bf67b3e5613adfc349eed40ae6e4ce77be1a5bb627fdc697440c32f2eecc
+# scanner. Keep it current: v0.121.1 cleared every vendored-module advisory the
+# 2026-11-03 promotion run attributed to it, and v0.122.1 clears GO-2026-6888
+# (brotli, known-exploited) and GO-2026-6865 (compress) from the 2026-12-03
+# run. GO-2026-4887 (docker/docker) has no fixed version on that module path;
+# see "Our vulnerability posture" in README.md.
+ARG GRYPE_VERSION=v0.122.1
+ARG GRYPE_CHECKSUM=a065c9ed2209689817f91a62e386d2f8694afaefc23b2d342ba4e531267d48b5
 
 # 1.8.0 split generic-api-key into generic-api-key / generic-password /
 # generic-credential-uri. betterleaks fingerprints are file:rule_id:line, so a
 # consumer suppression pinned to an old generic-api-key finding stops matching
 # and the finding returns as net-new once. Base and head are scanned with the
 # same image, so the PR diff itself is unaffected. See CHANGELOG.
-ARG BETTERLEAKS_VERSION=1.9.0
-ARG BETTERLEAKS_CHECKSUM=f8b185a39ffcece2a1ca82bf3a4e7435cd81963ffd16b7a9128daf75f35f6de7
+#
+# 1.10.1 carries brotli v1.2.7 (GO-2026-6888, known-exploited). 1.10.0 stopped
+# auto-loading a scanned repo's own .betterleaks.toml / .gitleaks.toml unless
+# --unsafe-auto-load-config is passed; scanner.py never passes it, so a pull
+# request can no longer ship an allowlist that hides its own secrets.
+ARG BETTERLEAKS_VERSION=1.10.1
+ARG BETTERLEAKS_CHECKSUM=c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e
 
 # osv-scanner: cross-ecosystem advisory matching for the core image. Static Go
 # binary, SHA256-pinned exactly like Syft/Grype. The release carries SLSA
@@ -244,8 +253,8 @@ ARG BETTERLEAKS_CHECKSUM=f8b185a39ffcece2a1ca82bf3a4e7435cd81963ffd16b7a9128daf7
 # substitution. Verifying multiple.intoto.jsonl is the outstanding gap; it is
 # NOT the equivalent of the Syft/Grype cosign step, and this comment used to
 # claim it was.
-ARG OSV_SCANNER_VERSION=v2.7.0
-ARG OSV_SCANNER_CHECKSUM=160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b
+ARG OSV_SCANNER_VERSION=v2.7.1
+ARG OSV_SCANNER_CHECKSUM=fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl \

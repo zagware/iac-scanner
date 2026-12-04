@@ -64,54 +64,87 @@ historical tracking, trend charts, and suppression management.
 
 ## Image tags and release channels
 
-| Tag | Description |
+| Tag | What it is | Moves |
+|---|---|---|
+| `:<version>` | **Immutable.** The exact image built from that release. Pick one from the [releases](https://github.com/zagware/zagware-scanner/releases) page. | Never |
+| `:<version>-<date>` | **Immutable.** The same release rebuilt on a newer base: same commit, same tool versions, refreshed OS packages. | Never |
+| `:latest` | Newest published image. **No** cooling period, **no** CVE gate. | On every release and every weekly base refresh |
+| `:stable` | **Gated.** Never carries a known-exploited or long-fixed vulnerability that we could have cleared. The default choice for CI. | When a candidate passes the `:stable` conditions below |
+| `:secure` | **Strictest gate.** Carries no vulnerability that we could have cleared. May lag `:stable` by days. | When a candidate passes the `:secure` conditions below |
+| `:reachability` (and `:<version>-reachability`) | The same core plus the Go/Node toolchains needed for **advisory SCA reachability enrichment** (govulncheck, npm audit, osv-scanner call analysis). Larger image, larger trusted surface; opt in only if you want reachability verdicts. Equally cosign-signed and SLSA-attested. | On every release |
+
+### Promotion conditions
+
+A candidate is whatever `:latest` points at. Both channels require all of:
+
+- **Cooling period:** the release it was built from is at least **3 days** old, counted from its
+  GitHub Release. A weekly rebuild of an already-cooled release qualifies the day it lands.
+- **Signature:** the digest carries a cosign signature from this repository's publish workflow.
+- **A real scan:** Grype scans that exact digest. A scan that fails or returns garbage blocks; it
+  is never read as "no findings".
+
+Then each HIGH/CRITICAL finding is classified:
+
+| HIGH/CRITICAL finding | `:stable` | `:secure` |
+|---|---|---|
+| Actionable, and on CISA's [known-exploited list](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | blocks | blocks |
+| Actionable, and [EPSS](https://www.first.org/epss/) ≥ 0.1 | blocks | blocks |
+| Actionable, and its fix has been available for more than **14 days** (or Grype has no fix date) | blocks | blocks |
+| Actionable, and fixed within the last 14 days, not exploited, EPSS < 0.1 | reported | blocks |
+| Not actionable | reported | reported |
+
+**Actionable** means a change in this repository would clear it: re-pinning the base image,
+bumping a pinned tool, or fixing something we compile ourselves (`kics`, `cbomkit-theia`).
+Findings that only someone else can clear are **not actionable**: Go `stdlib` advisories inside a
+binary a vendor built (only their next build applies the patched Go), a vendored module when we
+are already on that tool's newest release, and anything with no published fix.
+
+In practice:
+
+- **`:stable`** lets an advisory fixed in the last two weeks through while the pin bump is in
+  flight, provided nobody is exploiting it.
+- **`:secure`** waits until that bump has shipped.
+- **Both** block anything known exploited or left unpatched past the grace period.
+
+Every promoted digest carries a signed promotion attestation with all its counts (total, fixable,
+actionable, urgent) and the digest it replaced. Nothing is hidden by the classification.
+
+**Which one to pin.**
+
+| If you want | Pin |
 |---|---|
-| `:<version>` | **Immutable.** The exact image built from that release, never republished. Pick one from the [releases](https://github.com/zagware/zagware-scanner/releases) page. |
-| `:<version>-<date>` | **Immutable.** A rebuild of that same release on a newer base — same commit, same tool versions, refreshed OS packages. Published by the weekly base refresh (see below). |
-| `:latest` | Newest published image: moves on every release **and** on each weekly base refresh. **Not** security-vetted. |
-| `:stable` | Promoted from `:latest` after a 7-day cooling period on the release, a signature check, and a CVE scan with **zero actionable** HIGH/CRITICAL findings. **Not yet published** — v3.3.0 becomes eligible 2026-09-01. |
-| `:secure` | Identical digest to `:stable`, once `:stable` exists. |
-| `:reachability` (and `:<version>-reachability`) | The same core plus the Go/Node toolchains needed for **advisory SCA reachability enrichment** (govulncheck, npm audit, osv-scanner call analysis). Larger image, larger trusted surface — opt in only if you want reachability verdicts. Equally cosign-signed + SLSA-attested. |
+| Production CI, current within days of each release | `:stable`, or better its digest (see [Pinning to a specific version](#pinning-to-a-specific-version)) |
+| A policy of zero vulnerabilities we could have cleared | `:secure` |
+| A reproducible build | an exact `:<version>` or `:<version>-<date>` |
+| New features the day they ship | `:latest`. It has no gate. |
 
-**Which one to pin.** For production CI, pin `:stable` once it exists — or better, pin its digest
-(see [Pinning to a specific version](#pinning-to-a-specific-version)). Until then pin an exact
-`:<version>` or `:<version>-<date>` for a reproducible build. Track `:latest` only if you want new
-features immediately and accept that it has no cooling period and no CVE gate.
+A channel is first promoted a few days after the release it carries. Until then, the newest
+`:<version>-<date>` is the closest equivalent.
 
-If you want the security fixes without waiting for `:stable`, pin the newest `:<version>-<date>`:
-it is the same reviewed release you already trust, rebuilt on a current base, and it is immutable
-so your builds stay reproducible.
-
-**Two images, one source of truth.** The default `:latest`/`:<version>` (and future
-`:stable`/`:secure`) is the **minimal core** — the four scan engines plus the SHA256-pinned
-`osv-scanner` static binary, no compiler or Node runtime. The **`:reachability`** variant adds
-`go`/`nodejs`/`npm` + `govulncheck` for call-graph reachability and dependency-scope enrichment.
-Both are built from the same commit and carry identical cosign signatures + SLSA provenance; pick
-the surface you're willing to trust. Enrichment is advisory and can also be turned off at runtime
-with `ZAGWARE_SCA_REACHABILITY=false`.
+**Two images, one source of truth.** The default image (`:latest`, `:<version>`, `:stable` and
+`:secure`) is the **minimal core**: the four scan engines plus the SHA256-pinned `osv-scanner`
+static binary, with no compiler or Node runtime. The **`:reachability`** variant adds
+`go`/`nodejs`/`npm` and `govulncheck` for call-graph reachability and dependency-scope enrichment.
+Both are built from the same commit and carry identical cosign signatures and SLSA provenance, so
+pick the surface you're willing to trust. Enrichment is advisory and can also be turned off at
+runtime with `ZAGWARE_SCA_REACHABILITY=false`.
 
 ### Promotion workflow
 
-1. A new version is tagged → image builds as `:<version>` and `:latest`
+1. Tagging a version builds the image as `:<version>` and `:latest`.
 2. Every Sunday, the current release is rebuilt on a current base and republished as
-   `:<version>-<date>` and `:latest` — same commit, same tool pins, fresher OS packages
-3. Once the **release** is 7 days old, promotion verifies the candidate's cosign signature and
-   scans it with Grype
-4. Zero **actionable** HIGH/CRITICAL findings → `:stable` and `:secure` re-tag to that digest
-5. Otherwise promotion is blocked and an issue is opened; `:latest` stays where it is
-6. A weekly audit re-scans `:stable` for CVEs disclosed after promotion
+   `:<version>-<date>` and `:latest`: same commit, same tool pins, fresher OS packages.
+3. Every day, [`promote.yml`](.github/workflows/promote.yml) checks the `:latest` candidate against
+   the conditions above and moves each channel that passes. A channel that does not pass stays
+   where it was.
+4. If `:stable` is blocked, an issue is opened. A `:secure` that is only waiting on a fresh
+   advisory is noted in the run summary instead.
+5. Every Monday, [`audit.yml`](.github/workflows/audit.yml) re-scans both promoted digests against
+   their own conditions, and opens an issue when one no longer meets them.
 
-Two details are worth knowing if you depend on this channel, because both are deliberate and
-neither is obvious:
-
-- **The gate blocks on what we can fix, not on every finding.** Most CRITICAL/HIGH findings in the
-  image are Go `stdlib` advisories compiled into third-party binaries by their vendors. A patched
-  Go exists, but only the vendor rebuilding applies it. A gate demanding zero was unsatisfiable and
-  had never promoted anything.
-- **The cooling period runs on the release, not on the image digest.** Otherwise fixing a CVE —
-  which means rebuilding — would restart the very wait it was meant to end.
-
-Both are measured rather than asserted, with the numbers and the trade-offs, under
+Nothing rolls back automatically. The run summary and the attestation record the replaced digest,
+so a revert is one `docker buildx imagetools create` away. The reasoning and the numbers behind
+these rules are under
 [Why promotion works the way it does](#why-promotion-works-the-way-it-does).
 
 ---
@@ -240,10 +273,8 @@ jobs:
 ```
 
 > **Security-conscious consumers:** the `:latest` shown above has no cooling period and no CVE
-> gate. Pin `:stable` once it exists, or pin
-> `ghcr.io/zagware/zagware-scanner@sha256:<digest>` from the release notes. In the meantime the
-> newest `:<version>-<date>` is the closest equivalent — a reviewed release rebuilt on a current
-> base, and immutable. See
+> gate. For production, pin `:stable` (or `:secure` for the strictest gate), or a digest:
+> `ghcr.io/zagware/zagware-scanner@sha256:<digest>`. See
 > [Image tags and release channels](#image-tags-and-release-channels).
 
 `GITHUB_TOKEN` is provided automatically by GitHub — no secrets to configure for the scanner itself.
@@ -372,10 +403,8 @@ zagware-scanner:
 ```
 
 > **Security-conscious consumers:** the `:latest` shown above has no cooling period and no CVE
-> gate. Pin `:stable` once it exists, or pin
-> `ghcr.io/zagware/zagware-scanner@sha256:<digest>` from the release notes. In the meantime the
-> newest `:<version>-<date>` is the closest equivalent — a reviewed release rebuilt on a current
-> base, and immutable. See
+> gate. For production, pin `:stable` (or `:secure` for the strictest gate), or a digest:
+> `ghcr.io/zagware/zagware-scanner@sha256:<digest>`. See
 > [Image tags and release channels](#image-tags-and-release-channels).
 
 > **To block merges on new findings:** remove `allow_failure: true` or set `ZAGWARE_FAIL_ON_NEW: "true"`.
@@ -417,10 +446,8 @@ pipelines:
 ```
 
 > **Security-conscious consumers:** the `:latest` shown above has no cooling period and no CVE
-> gate. Pin `:stable` once it exists, or pin
-> `ghcr.io/zagware/zagware-scanner@sha256:<digest>` from the release notes. In the meantime the
-> newest `:<version>-<date>` is the closest equivalent — a reviewed release rebuilt on a current
-> base, and immutable. See
+> gate. For production, pin `:stable` (or `:secure` for the strictest gate), or a digest:
+> `ghcr.io/zagware/zagware-scanner@sha256:<digest>`. See
 > [Image tags and release channels](#image-tags-and-release-channels).
 
 ---
@@ -486,10 +513,8 @@ steps:
 > a garbage URL/token and attempts (and fails) a platform upload on every run.
 
 > **Security-conscious consumers:** the `:latest` shown above has no cooling period and no CVE
-> gate. Pin `:stable` once it exists, or pin
-> `ghcr.io/zagware/zagware-scanner@sha256:<digest>` from the release notes. In the meantime the
-> newest `:<version>-<date>` is the closest equivalent — a reviewed release rebuilt on a current
-> base, and immutable. See
+> gate. For production, pin `:stable` (or `:secure` for the strictest gate), or a digest:
+> `ghcr.io/zagware/zagware-scanner@sha256:<digest>`. See
 > [Image tags and release channels](#image-tags-and-release-channels).
 
 `BUILD_REPOSITORY_NAME` is required for the `repo_base_url` link in platform uploads — without it the
@@ -935,6 +960,9 @@ All of these approaches mean:
 Pin by tag for reproducibility. Pin by digest for the strongest guarantee:
 
 ```yaml
+# GitHub Actions — track the gated channel
+uses: docker://ghcr.io/zagware/zagware-scanner:stable
+
 # GitHub Actions — pin by version tag
 uses: docker://ghcr.io/zagware/zagware-scanner:<version>
 
@@ -1093,153 +1121,126 @@ says so, and the KICS build stage in the [`Dockerfile`](Dockerfile) is already t
 
 ### Why promotion works the way it does
 
-The short version is in [Promotion workflow](#promotion-workflow). This is the evidence behind it,
-because both design choices look wrong until you see the numbers.
+The rules are in [Promotion conditions](#promotion-conditions). This is the evidence behind them,
+because each one looks wrong until you see the numbers.
 
-**What "actionable" means, and why the gate is not simply zero.** The image bundles five
-third-party Go binaries. Most of their CRITICAL/HIGH findings are Go `stdlib` advisories baked in
-by whichever toolchain the vendor compiled with. Grype reports those as *fixed* — Go published the
-patch — but the fix is applied by the vendor rebuilding, not by anything we can pin. On
-2026-08-25 the published image carried 50 CRITICAL/HIGH, of which **32 were exactly that**.
-Upgrading every bundled tool to its newest upstream release still left 25.
+**Why the gate counts only actionable findings.** The image bundles five third-party Go binaries.
+Most of their CRITICAL/HIGH findings are Go `stdlib` advisories baked in by whichever toolchain the
+vendor compiled with. Grype reports those as *fixed*, because Go published the patch, but only the
+vendor rebuilding applies it. On 2026-08-25 the published image carried 50 CRITICAL/HIGH, and
+**32 were exactly that**. Upgrading every bundled tool to its newest release still left 25. A gate
+demanding zero could only pass on a condition no action of ours produces, so it never passed.
 
-A gate demanding zero was therefore unsatisfiable by construction, and it had blocked every
-scheduled promotion since the workflow was written: `:stable` did not exist, so the README told
-users to pin `:latest`, which has no CVE gate at all. A gate that can only pass on a condition no
-action of ours produces is not a gate.
+How each kind of finding is classified:
 
-So promotion blocks on the findings a base re-pin or a version bump would clear:
-
-| Finding | Remedy | Gate |
+| Finding | Remedy | Actionable? |
 |---|---|---|
-| OS package (Wolfi base) | re-pin `WOLFI_DIGEST` | **blocks** |
-| Anything in `kics` | ours — we build it from source | **blocks** |
-| Vendored *module* in a vendor binary, **newer release exists** | bump that tool's pin | **blocks** |
-| Vendored *module* in a vendor binary, **already on latest** | no released fix yet | reported |
-| Go `stdlib` in a vendor binary | only that vendor's next release | reported |
-| No fix published anywhere | nobody can clear it | reported |
+| OS package (Wolfi base) | re-pin `WOLFI_DIGEST` (or the weekly rebuild picks up the fixed package) | yes |
+| Anything in `kics` or `cbomkit-theia` | ours: we build them from source | yes |
+| Vendored *module* in a vendor binary, **newer release exists** | bump that tool's pin | yes |
+| Vendored *module* in a vendor binary, **already on latest** | no released fix yet | no |
+| Go `stdlib` in a vendor binary | only that vendor's next release | no |
+| No fix published anywhere | nobody can clear it | no |
 
-Nothing is hidden by this. The full total is printed in the run summary, written into the signed
-promotion attestation (`cveScan.highOrCriticalCount`, `.fixableCount`, `.actionableCount`), and
-tracked per owning binary by the weekly
+The classification lives in one place,
+[`.github/scripts/grype-gate.sh`](.github/scripts/grype-gate.sh), which both `promote.yml` and
+`audit.yml` run. The vendor list is pinned by a test, and `kics` and `cbomkit-theia` are
+deliberately not on it. Non-actionable findings are tracked per owning binary by the weekly
 [tool-currency workflow](.github/workflows/tool-currency.yml), which escalates when a vendor goes
-quiet while carrying them. The list of vendor-built binaries is declared in
-[`promote.yml`](.github/workflows/promote.yml) and [`audit.yml`](.github/workflows/audit.yml) and
-held identical by a test; `kics` is deliberately not on it.
+quiet while carrying them.
 
-**Why the clock runs on the release, not the image.** The two halves of the gate used to fight
-each other. The remedy for a blocking CVE is a rebuild; a rebuild mints a new digest; and the
-cooling period was measured from the digest's creation — so fixing a CVE reset the soak to zero
-and started a fresh 7-day wait, during which the next advisory could land and reset it again.
+**Why `:stable` has a grace period and `:secure` does not.** Until 3.9.1 both tags shared one
+rule: zero actionable findings. That rule never promoted anything. Between 2026-08-14 and
+2026-11-29 the daily run filed 15 "Promotion blocked" issues, because a newly fixable advisory in
+some bundled module landed most weeks, and each one closed the gate until the next pin bump
+shipped. Meanwhile users pinned `:latest`, which has no gate at all.
 
-That is not a hypothetical race. Every finding from the last quarter that would trip this gate,
-with its disclosure date:
+A fresh, unexploited advisory is not what a release channel needs to protect against. An
+exploited one is, and so is a fix we sat on. So `:stable` blocks on the second kind:
 
-| Date | Arrival | Class |
-|---|---|---|
-| 2026-05-22 | GO-2026-5026 | `kics` stdlib |
-| 2026-06-02 | GO-2026-5037 | `kics` stdlib |
-| 2026-07-07 | GO-2026-4970 | `kics` stdlib |
-| 2026-07-14 | GO-2026-5942 | `kics` stdlib |
-| 2026-07-14 | GO-2026-5970 `x/text` | vendor module |
-| 2026-07-15 | `busybox` ×4 | OS |
-| 2026-08-05 | CVE-2026-54876 `openssl` | OS |
-| 2026-08-07 | GHSA-hc8v-wwc9-vgxm `go-git` | vendor module |
-| 2026-08-13 | GO-2026-5972/6088/6089/6090 + CVE-2026-14456 | `kics` stdlib + OS |
+- known exploited (CISA KEV);
+- EPSS ≥ 0.1, meaning at least a 10% estimated chance of exploitation in the next 30 days;
+- fix available for more than 14 days.
 
-Eight arrival events in 83 days, i.e. $\lambda \approx 0.096\,\text{day}^{-1}$, so a clean 7-day
-window had probability
+It reports the rest. `:secure` keeps the old zero-actionable rule for anyone whose policy
+requires it, and simply lags while a bump is in flight.
 
-$$P = e^{-0.096 \times 7} \approx 0.51$$
+The last blocked run shows why the urgent rules stay hard. Its 10 findings included GO-2026-6888
+in `brotli`, compiled into `syft`, `grype` and `betterleaks`. It was Critical, CISA-listed as
+exploited four days after its fix shipped, with an EPSS of 0.9999. No grace period should cover
+that, and none does. 3.9.1 clears it by bumping all three tools.
 
-A coin flip per attempt, with every loss restarting the clock and no guarantee of ever converging.
-Note the cluster from 2026-07-07 to 2026-07-15 — four arrivals in nine days, a stretch in which the
-gate could not have closed at all.
+**Why the clock runs on the release, not the image.** The remedy for a blocking CVE is a rebuild,
+and a rebuild mints a new digest. When the cooling period was measured from the digest's
+creation, fixing a CVE reset the soak to zero, and the next advisory could land before it ended.
+Between 2026-05-22 and 2026-08-13, blocking findings arrived on 8 days out of 83, so a clean 7-day
+window happened about half the time ($e^{-0.096 \times 7} \approx 0.51$), with every miss
+restarting the clock.
 
-So the soak now runs on the **release**. The cooling period exists to catch functional
-regressions, and those live in the commit: our code and our tool pins. An OS package refresh
-changes neither. `promote.yml` reads `org.opencontainers.image.version` off the candidate digest
-— a label baked in at build time, so it cannot be re-pointed afterwards — and measures the age of
-*that release*. A weekly job in [`publish.yml`](.github/workflows/publish.yml) rebuilds the
-current release on whatever the base serves today and republishes it as `:latest` plus an
-immutable `:<version>-<date>`. Because the release has already soaked, the refreshed digest is
-promotable the moment it lands, and OS CVEs close within a week without ever restarting the wait.
+The cooling period exists to catch functional regressions. Those live in the commit (our code
+and our tool pins), and an OS package refresh changes neither. So `promote.yml` reads the
+`org.opencontainers.image.version` label off the candidate digest and measures the age of *that
+release*. The label is baked in at build time and cannot be re-pointed afterwards. The weekly
+rebuild of an already-cooled release is promotable the moment it lands, so OS fixes reach both
+channels within a week.
 
-The honest cost: `:stable` can point at a digest that was never itself `:latest` in anyone's
-pipeline. The delta from the soaked digest is Wolfi package versions only — same commit, same tool
-pins, same scanner code — and CI's full smoke test runs against the rebuild before it is
-published. A genuinely new release still soaks the full 7 days, which is the case the gate is for.
+The cost: a channel can point at a digest that was never itself `:latest` in anyone's pipeline.
+The difference from the cooled digest is Wolfi package versions only: same commit, same tool pins,
+same scanner code. CI's full smoke test runs against the rebuild before it is published.
+`:<version>` is never republished; a rebuild takes a dated tag of its own.
 
-`:<version>` is never republished. It is documented as immutable per release and people pin it, so
-a refresh takes a dated tag of its own instead of moving it.
-
-**The cooling period was never the original blocker.** Worth saying plainly, because it is the
-obvious suspect: on 2026-08-25 the candidate digest was 18 days old against a 7-day requirement.
-Every promotion run cleared the age gate and then failed the CVE gate.
-
-**Why 7 days.** It was originally 14, which in practice mostly delayed *security fixes* reaching
-the channel recommended for production — the opposite of the intent. Every regression we have
-actually shipped surfaced within hours to a day or two, not weeks. The value is set once as
-`COOLING_DAYS` in [`promote.yml`](.github/workflows/promote.yml); it used to be the literal `14`
-repeated in six places, including operator-facing error messages, which is how a gate and its own
-error text drift apart.
-
+**Why 3 days.** The period was 14 days, then 7. Neither was ever the blocker: on 2026-08-25 the
+candidate was 18 days old, and every run cleared the age check and then failed the CVE gate. A
+longer wait mostly delays security fixes reaching the recommended channel, and every regression
+we have shipped surfaced within hours to a day or two. The value is set once, as `COOLING_DAYS` in
+[`promote.yml`](.github/workflows/promote.yml).
 
 ### Our vulnerability posture
 
 We publish the numbers rather than claiming zero, and we say who can act on each one.
 
-Measured 2026-11-04 with Grype's database of the same date, against the 3.4.0 `:latest`
-(`sha256:532001ad…`, as scanned by promote.yml on 2026-11-03) and against a build of 3.5.0:
+Measured 2026-12-04 with Grype's database of the same date. Both columns are builds of 3.9.1's
+code on the same Wolfi base: the left with the tool pins every release since 3.5.0 shipped with,
+the right with 3.9.1's:
 
-| | 3.4.0 `:latest` | 3.5.0 |
+| | 3.5.0 tool pins | 3.9.1 |
 |---|---|---|
-| CRITICAL/HIGH | 108 | **30** |
-| — Critical | — | **5** |
-| — High | — | **25** |
-| With an upstream fix | 104 | **25** |
-| With no upstream fix at all | 4 | **5** |
-| Actionable by us (what the gate enforces) | 40 | **0** |
+| CRITICAL/HIGH | 33 | **3** |
+| — Critical | 6 | **0** |
+| — Known exploited (CISA KEV) | 3 | **0** |
+| With an upstream fix | 31 | **1** |
+| Actionable by us | 6 | **0** |
 
-The bumps: Syft v1.51.0 → v1.56.0, Grype v0.117.0 → v0.121.1, betterleaks 1.8.1 → 1.9.0,
-osv-scanner v2.5.1 → v2.7.0, three module overrides in the KICS source build, and every base
-re-pinned. The built image's own total is re-measured by `publish.yml`'s self-scan on each
-release.
+The bumps: Syft v1.56.0 → v1.57.2, Grype v0.121.1 → v0.122.1, betterleaks 1.9.0 → 1.10.1, and
+osv-scanner v2.7.0 → v2.7.1, plus a `klauspost/compress` override in our KICS source build. Newer
+vendor toolchains removed most of the Go `stdlib` findings as a side effect. `publish.yml`'s
+self-scan re-measures the built image's total on each release.
 
-Where the remaining 30 sit, and why each is where it is:
+Where the remaining 3 sit:
 
 | Owner | Count | Nature |
 |---|---|---|
-| `betterleaks` 1.9.0 | 14 | Go `stdlib` from a go1.25.12 build |
-| `osv-scanner` v2.7.0 | 11 | Go `stdlib` from Google's go1.27.0 build |
-| `kics` | 3 | `containerd` v1 advisories (two Critical) with no fixed release on the v1 module line KICS uses |
-| `grype` v0.121.1 | 1 | GO-2026-4887 in `docker/docker`, no fixed version on that module path |
-| `syft` v1.56.0 | 0 | — |
-| OS packages | 1 | CVE-2026-119586 in Wolfi's `sqlite-libs`, no fixed Wolfi package yet |
+| `betterleaks` 1.10.1 | 1 | GO-2026-6865 in `klauspost/compress` v1.18.6. Fixed upstream, but no betterleaks release carries the fix yet |
+| `syft` v1.57.2, `grype` v0.122.1 | 1 each | GHSA-8r27-mm5g-38ww in `blakesmith/ar`, no fixed version |
+| OS packages | 0 | — |
 
-Three things make that honest rather than cosmetic:
+**Fixable is not the same as ours to fix.** The one fixable finding sits inside a binary somebody
+else built and signed, and we are already on that tool's newest release. We could take it to zero
+by compiling betterleaks from source. We deliberately do not, because that would trade a verified
+vendor signature for a number (see
+[When we build a tool from source](#when-we-build-a-tool-from-source)). Instead, the weekly
+currency workflow tracks it until a betterleaks release picks up the fix.
 
-**Fixable is not the same as ours to fix.** All 25 fixable findings are Go `stdlib` inside a
-binary somebody else built and signed. Grype marks them fixed because Go shipped the patch;
-applying it means Google or betterleaks rebuilding. We could take those to zero by compiling both
-from source — and we deliberately do not, because it would trade verified vendor signatures for a
-number (see [When we build a tool from source](#when-we-build-a-tool-from-source)). What we do
-instead is track them: the weekly currency workflow reports them per binary and escalates if a
-vendor goes quiet while carrying them.
+**The gate asks for an action, and the action passes it.** The 6 actionable findings went to 0 by
+bumping four pins and overriding one module in a build we own. A gate on the raw count would have
+demanded 33 → 0, which no change available to this repository can produce.
 
-**The gate enforces the actionable column, and it moved from 40 to 0 by doing exactly what it
-asked for** — bumping four pins, overriding three modules in a build we own, and re-pinning the
-bases. That is the property a gate needs: passing it requires an action, and performing that
-action passes it. A raw-count gate would have required 30 → 0, which no action available to this
-repository can produce.
-
-**One comes from the operating system, and it has no fix yet.** Keeping that number near zero is
-why the runtime base is Wolfi. On `debian:bookworm-slim` the OS contributed 105 critical/high of which
-*not one was fixable* — 70 marked "won't fix" by Debian, 35 with no fix at all. No amount of
-patching would have closed a single one; only leaving the distro could. 44 came from `perl`, in
-the image purely because Debian's `git` depends on it. On Wolfi, OS findings close as soon as a
-fixed package lands: the runtime stage runs `apk upgrade`, so the weekly refresh picks the fix up
-without a re-pin, including for the packages that ship inside the pinned base.
+**Keeping OS findings near zero is why the runtime base is Wolfi.** On `debian:bookworm-slim` the
+OS contributed 105 critical/high, and *not one was fixable*: 70 were marked "won't fix" by Debian
+and 35 had no fix at all. 44 came from `perl`, in the image purely because Debian's `git` depends
+on it. On Wolfi, an OS finding closes as soon as a fixed package lands. The runtime stage runs
+`apk upgrade`, so the weekly refresh picks the fix up without a re-pin, including for packages that
+ship inside the pinned base.
 
 To reproduce any of this yourself:
 
