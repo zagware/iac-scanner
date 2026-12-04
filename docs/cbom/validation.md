@@ -5,6 +5,11 @@ How accurate is the CBOM engine on code it was not written against? This page an
 read at its file and line and labelled by hand. The labels, the corpus and the tool that checks
 them are in the repository, so the numbers below can be reproduced and are re-checked weekly.
 
+This page measures accuracy on other people's code. For the scanner's behaviour on pull requests
+(the comment, the diff, the gate, suppressions), see the open PRs in
+[zagware/cbom-demo](https://github.com/zagware/cbom-demo/pulls), one per scenario, each with its
+expected result.
+
 ## Results (3.9.1)
 
 | | |

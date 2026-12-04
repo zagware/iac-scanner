@@ -597,6 +597,9 @@ Comparing `main` → `feat/add-storage`
 <sub>Zagware Scanner &nbsp;·&nbsp; [zagware/zagware-scanner](https://github.com/zagware/zagware-scanner)</sub>
 ```
 
+Real CBOM comments, one per scenario, are on the open pull requests of
+[zagware/cbom-demo](https://github.com/zagware/cbom-demo/pulls).
+
 If the PR is clean: **✅ No new security findings introduced by this PR.**
 
 ---
@@ -675,6 +678,18 @@ inventory of the cryptography you use. When enabled, the scanner builds that inv
 branches as a [CycloneDX 1.6 CBOM](https://cyclonedx.org/capabilities/cbom/), classifies every
 asset, and comments only on **risky cryptography the PR adds**, with the same diffing,
 suppressions, artifacts and platform upload as the other engines.
+
+**See it on real pull requests.** [zagware/cbom-demo](https://github.com/zagware/cbom-demo) is a
+public repository with over 50 open pull requests, one per scenario:
+
+- weak certificates and TLS floors;
+- broken hashes, ciphers and JWT `none` in every supported language;
+- Terraform, CloudFormation, Azure and GCP settings;
+- post-quantum code;
+- suppressions, repository policies and evasion attempts.
+
+Each PR carries the scanner's actual comment and check result. The demo's README states what each
+PR should report, and a script there checks every comment against that.
 
 **What is detected today.** These detectors feed one inventory:
 

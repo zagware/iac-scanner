@@ -8,6 +8,11 @@ point that post-quantum migration guidance (NIST IR 8547, CNSA 2.0, NCSC) asks f
 > **Beta, opt-in.** Nothing on this page happens unless `ZAGWARE_CBOM_ENABLED=true`. With it
 > unset, the scanner's comment, artifacts and exit code are exactly what they were before.
 
+To see the engine on real pull requests before enabling it, browse
+[zagware/cbom-demo](https://github.com/zagware/cbom-demo/pulls). It has over 50 open PRs, one per
+scenario, and each shows the actual comment and check result. Its README lists what each PR
+should report.
+
 This directory goes deeper than the [main README's CBOM section](../../README.md#cryptography-inventory-cbom):
 
 | Page | What it covers |
@@ -17,6 +22,7 @@ This directory goes deeper than the [main README's CBOM section](../../README.md
 | [classification.md](classification.md) | How every asset is classified (classical and quantum), severities, and asset naming |
 | [rules.md](rules.md) | The full rule catalogue, generated from the rules files |
 | [validation.md](validation.md) | Accuracy on 27 real repositories: precision, noise, the remaining false positives and known misses |
+| [zagware/cbom-demo](https://github.com/zagware/cbom-demo) | Live demo: one open pull request per scenario, with the expected result for each |
 | [../specs/cbom.md](../specs/cbom.md) | The design spec: phases, decisions and their reasons |
 
 ## Coverage at a glance
