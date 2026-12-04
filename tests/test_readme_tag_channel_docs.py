@@ -3,13 +3,8 @@ mention of the security tradeoff, and the tag/channel table recommending
 `:stable`/`:secure` sat 600+ lines below the quick-start snippets a user
 would have already copied.
 
-Ground truth verified directly against the live registry (docker buildx
-imagetools inspect, anonymous): `ghcr.io/zagware/zagware-scanner:latest`
-exists; `:stable` returns "not found" -- promotion has never completed, so
-recommending it as the default would break the documented quick start. The
-fix surfaces the tag/channel table before Quick start, adds a callout under
-every snippet, and is honest that `:stable`/`:secure` don't exist yet rather
-than recommending a tag that doesn't resolve.
+The fix surfaces the tag/channel table before Quick start and adds a callout
+under every snippet pointing at the gated channels.
 """
 from __future__ import annotations
 
@@ -33,14 +28,6 @@ class TestImageTagsSectionPrecedesQuickStart:
             "the tag/channel table must be visible before a reader reaches "
             "any copy-pasteable snippet, not after"
         )
-
-    def test_table_is_honest_that_stable_does_not_yet_exist(self):
-        text = (REPO_ROOT / "README.md").read_text()
-        section = text[
-            text.index("## Image tags and release channels"):
-            text.index("## Quick start")
-        ]
-        assert "Not yet published" in section or "not yet published" in section.lower()
 
 
 class TestQuickStartSnippetsHaveSecurityCallout:

@@ -32,8 +32,8 @@
 # (iac-*.json, sca-*.json, secrets-*.json, pr-comment.md, summary.json).
 #
 # Image: ghcr.io/zagware/zagware-scanner:latest (see README's "Image tags and
-#        release channels" -- pin :stable, or better a @sha256:<digest>, once
-#        :stable is published; :latest has no cooling-off period or CVE gate)
+#        release channels" -- pin :stable (or :secure for the strictest gate), or
+#        better a @sha256:<digest>; :latest has no cooling-off period or CVE gate)
 # Source: https://github.com/zagware/zagware-scanner
 
 trigger: none

@@ -8,7 +8,7 @@
 # and attest-build-provenance stayed on its deprecated wrapper until the
 # 2026-11-04 review.
 #
-# cooldown mirrors promote.yml's COOLING_DAYS: a release must be 7 days old
+# cooldown: an action release must be 7 days old
 # before it is proposed, so a compromised or broken action release has a week
 # to be noticed and yanked before it reaches a workflow holding packages,
 # id-token and attestations write.

@@ -1,13 +1,14 @@
-# Weekly audit of the :stable image for newly-disclosed CVEs.
-# If new HIGH/CRITICAL vulnerabilities are found, opens a GitHub issue
-# to alert maintainers. This workflow ALERTS ONLY -- it never re-tags
-# anything, and its permissions (issues: write, contents: read) are
-# deliberately insufficient to move a tag. Rolling :stable back is a
-# manual operation; promote.yml records the digest it replaced in its
-# step summary and promotion attestation so the prior digest is on
-# record when it is needed. See SUP-17.
+# Weekly audit of the :stable and :secure images for newly-disclosed CVEs.
+# Each channel is re-checked against its own promotion bar, using the same gate
+# script promote.yml uses (.github/scripts/grype-gate.sh), and an issue is
+# opened to alert maintainers when a promoted image no longer meets it. This
+# workflow ALERTS ONLY -- it never re-tags anything, and its permissions
+# (issues: write, contents: read) are deliberately insufficient to move a tag.
+# Reverting a channel is a manual operation; promote.yml records the digest it
+# replaced in its step summary and promotion attestation so the prior digest
+# is on record when it is needed. See SUP-17.
 
-name: Audit Stable Image
+name: Audit Promoted Images
 
 on:
   schedule:
@@ -18,12 +19,16 @@ on:
 
 jobs:
   audit:
-    name: Scan :stable for new CVEs
+    name: Scan :${{ matrix.channel }} for new CVEs
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       issues: write
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [stable, secure]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,13 +77,15 @@ jobs:
 
           echo "value=$(cat /tmp/newer.json)" >> "$GITHUB_OUTPUT"
 
-      - name: Resolve :stable digest
-        id: stable
+      - name: Resolve channel digest
+        id: channel
+        env:
+          CHANNEL: ${{ matrix.channel }}
         run: |
           # `|| true` is load-bearing. GitHub runs this with `bash -e`, so the
           # failing imagetools lookup aborted the step outright and the "nothing
           # to audit" branch below was unreachable -- the weekly audit reported
-          # a red failure every run purely because :stable does not exist yet,
+          # a red failure every run purely because :stable did not exist yet,
           # which is the ordinary pre-first-promotion state. A missing tag is a
           # skip, not an error; a genuine scan failure is still caught further
           # down, where it is a real finding rather than a bootstrap condition.
@@ -88,20 +95,29 @@ jobs:
           # block instead of failing, which would sail past the `-z` check
           # below as a "digest". See the same note in promote.yml.
           DIGEST=$(docker buildx imagetools inspect \
-            ghcr.io/zagware/zagware-scanner:stable \
+            "ghcr.io/zagware/zagware-scanner:${CHANNEL}" \
             --format '{{json .Manifest}}' 2>/dev/null | jq -r '.digest // empty' || true)
 
           if [ -z "$DIGEST" ]; then
-            echo "No :stable tag found — nothing to audit"
+            echo "No :${CHANNEL} tag found — nothing to audit"
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
-          echo "Stable digest: $DIGEST"
+          echo ":${CHANNEL} digest: $DIGEST"
 
+      # The gate is the one promote.yml applies, so "would this still be
+      # promoted today?" and "should this alert?" are the same question:
+      #   :stable alerts on actionable findings that are urgent (known
+      #           exploited, EPSS above threshold, or fix out past the grace
+      #           period) -- stable_blocked
+      #   :secure alerts on any actionable finding -- secure_blocked
+      # Vendor stdlib and findings with no released fix are reported in the
+      # counts and never alert: nothing here can close them, and
+      # tool-currency.yml tracks them per binary.
       - name: Scan with Grype
-        if: steps.stable.outputs.skip != 'true'
+        if: steps.channel.outputs.skip != 'true'
         id: scan
         env:
           # Env var, not a ${{ }} interpolation into the script text, so the
@@ -109,127 +125,76 @@ jobs:
           # tests/test_workflow_grype_gating.py.
           HAS_NEWER: ${{ steps.newer.outputs.value }}
         run: |
-          IMAGE_REF="ghcr.io/zagware/zagware-scanner@${{ steps.stable.outputs.digest }}"
-
-          set +e
-          SCAN_JSON=$(grype "$IMAGE_REF" -o json 2>/tmp/grype-stderr.log)
-          GRYPE_EXIT=$?
-          set -e
-
-          if [ "$GRYPE_EXIT" -ne 0 ] || ! echo "$SCAN_JSON" | jq -e '.matches | type == "array"' >/dev/null 2>&1; then
-            echo "::error::Grype scan of $IMAGE_REF failed or returned unparseable output (exit $GRYPE_EXIT)."
-            echo "::error::This is a SCAN FAILURE, not zero vulnerabilities — the audit cannot make a determination this run."
-            cat /tmp/grype-stderr.log
-            exit 1
-          fi
-
-          # Three numbers, because they answer three different questions.
-          #
-          #   total      — what the image carries. Always reported, never hidden.
-          #   fixable    — a patched version exists SOMEWHERE upstream.
-          #   actionable — a patched version exists in something WE pin.
-          #
-          # The alert fires on `actionable`, not `fixable`, for the same reason
-          # promote.yml's gate does: 32 of the 50 critical/high in the
-          # 2026-08-25 image were Go `stdlib` advisories compiled into
-          # vendor-built binaries. Grype calls them fixed because Go shipped the
-          # patch; nothing we can pin applies it — only Anchore's or
-          # betterleaks' next release does. Alerting weekly on findings whose
-          # only remedy is somebody else's release train is the same
-          # always-red-alarm failure the fixable/unfixable split was introduced
-          # to avoid, one level further in. tool-currency.yml is where those
-          # live: it reports them per binary and escalates when the vendor
-          # goes quiet.
-          #
-          # A vendored MODULE in a vendor binary counts as actionable only when
-          # a newer release of that tool exists to bump to; on the newest
-          # release there is nothing to bump and the finding is somebody else's
-          # to ship.
-          #
-          # VENDOR_BINARIES is duplicated in promote.yml and pinned equal by
-          # tests/test_workflow_grype_gating.py.
-          VENDOR_BINARIES='["syft","grype","betterleaks","osv-scanner"]'
-
-          NEWER_JSON="${HAS_NEWER:-}"
-          [ -n "$NEWER_JSON" ] || NEWER_JSON='{}'
-
-          # $owner is bound before the lookup: `index(.owner)` would read `.`
-          # as the piped-in $vendors array and jq would abort the step.
-          COUNTS=$(echo "$SCAN_JSON" \
-            | jq -c --argjson vendors "$VENDOR_BINARIES" \
-                   --argjson newer "$NEWER_JSON" '
-            [ .matches[]
-              | select(.vulnerability.severity | ascii_downcase | test("high|critical"))
-              | (((.artifact.locations[0].path // "") | split("/") | last) // "") as $owner
-              | { fixable: ((.vulnerability.fix.state // "") == "fixed"),
-                  stdlib:  ((.artifact.name // "") == "stdlib"),
-                  vendor:  (($vendors | index($owner)) != null),
-                  bumpable: (($newer[$owner]) == true) } ]
-            | { total:      length,
-                fixable:    (map(select(.fixable)) | length),
-                actionable: (map(select(.fixable
-                                        and ((.vendor | not)
-                                             or ((.stdlib | not) and .bumpable))))
-                             | length) }')
-
-          HIGH_COUNT=$(echo "$COUNTS" | jq -r '.total')
-          FIXABLE_COUNT=$(echo "$COUNTS" | jq -r '.fixable')
-          ACTIONABLE_COUNT=$(echo "$COUNTS" | jq -r '.actionable')
-
-          echo "high_count=$HIGH_COUNT" >> "$GITHUB_OUTPUT"
-          echo "fixable_count=$FIXABLE_COUNT" >> "$GITHUB_OUTPUT"
-          echo "actionable_count=$ACTIONABLE_COUNT" >> "$GITHUB_OUTPUT"
-          echo "Found $HIGH_COUNT HIGH/CRITICAL in :stable ($FIXABLE_COUNT with an upstream fix, $ACTIONABLE_COUNT actionable here)"
+          IMAGE_REF="ghcr.io/zagware/zagware-scanner@${{ steps.channel.outputs.digest }}" \
+            "$GITHUB_WORKSPACE/.github/scripts/grype-gate.sh"
 
       - name: Open issue for new CVEs
-        if: steps.stable.outputs.skip != 'true' && steps.scan.outputs.actionable_count != '0'
+        if: >-
+          steps.channel.outputs.skip != 'true' && (
+            (matrix.channel == 'stable' && steps.scan.outputs.stable_blocked == 'true') ||
+            (matrix.channel == 'secure' && steps.scan.outputs.secure_blocked == 'true'))
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         # Env vars, not ${{ }} spliced into the script source -- see promote.yml.
         env:
+          CHANNEL: ${{ matrix.channel }}
           ACTIONABLE_COUNT: ${{ steps.scan.outputs.actionable_count }}
+          STABLE_BLOCKING_COUNT: ${{ steps.scan.outputs.stable_blocking_count }}
           FIXABLE_COUNT: ${{ steps.scan.outputs.fixable_count }}
           HIGH_COUNT: ${{ steps.scan.outputs.high_count }}
-          DIGEST: ${{ steps.stable.outputs.digest }}
+          GRACE_DAYS: ${{ steps.scan.outputs.fix_grace_days }}
+          EPSS_THRESHOLD: ${{ steps.scan.outputs.epss_threshold }}
+          DIGEST: ${{ steps.channel.outputs.digest }}
         with:
           script: |
-            const { ACTIONABLE_COUNT: count, FIXABLE_COUNT: fixable,
-                    HIGH_COUNT: total, DIGEST: digest } = process.env;
+            const { CHANNEL: channel, ACTIONABLE_COUNT: actionable,
+                    STABLE_BLOCKING_COUNT: urgent, FIXABLE_COUNT: fixable,
+                    HIGH_COUNT: total, GRACE_DAYS: grace, EPSS_THRESHOLD: epss,
+                    DIGEST: digest } = process.env;
+            const { owner, repo } = context.repo;
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
 
-            // Check if an issue already exists for this digest
+            // One issue per channel and digest.
             const issues = await github.paginate(github.rest.issues.listForRepo, {
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'open',
-              labels: 'security,audit-cve',
-              per_page: 100,
+              owner, repo, state: 'open', labels: 'security,audit-cve', per_page: 100,
             });
-
-            const existing = issues.find(i => i.body && i.body.includes(digest));
+            const existing = issues.find(i => i.title.includes(`:${channel} `)
+                                           && i.body && i.body.includes(digest));
             if (existing) {
-              console.log(`Issue already exists: ${existing.html_url}`);
+              core.info(`Issue already exists: ${existing.html_url}`);
               return;
             }
 
+            const [count, why] = channel === 'stable'
+              ? [urgent, `a base re-pin or a bundled-tool version bump would clear AND that are known exploited, have EPSS >= ${epss}, or have had a fix available for more than ${grace} days. That is the bar :stable was promoted on, so :stable no longer meets it.`]
+              : [actionable, `a base re-pin or a bundled-tool version bump would clear. :secure is promoted only with zero of these, so it no longer meets its bar.`];
+
             await github.rest.issues.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              title: `Audit alert: ${count} actionable HIGH/CRITICAL CVEs in :stable (${digest.substring(0, 19)})`,
-              body: `The weekly audit found **${count}** HIGH/CRITICAL vulnerabilities in the current :stable image that a base re-pin or a bundled-tool version bump would clear.\n\n${total} HIGH/CRITICAL in total, ${fixable} of them fixable somewhere upstream. The gap between ${fixable} and ${count} is Go \`stdlib\` compiled into a vendor-built binary: Grype reports a fix exists because Go published one, but only that vendor's next release applies it. Those are tracked weekly in the tool-currency issue, not here.\n\n**Digest:** \`${digest}\`\n\n**Action required:**\n- Review the vulnerabilities and determine if they affect the scanner's runtime safety\n- If critical, consider rolling :stable back to the prior known-good digest\n- Re-pin the base image or bump the affected tool and release a new version\n\nTo see the full scan results, run:\n\`\`\`bash\ngrype ghcr.io/zagware/zagware-scanner@${digest}\n\`\`\`\n\nTo see only what has an upstream fix:\n\`\`\`bash\ngrype ghcr.io/zagware/zagware-scanner@${digest} --only-fixed\n\`\`\``,
-              labels: ['security', 'audit-cve']
+              owner, repo,
+              title: `Audit alert: ${count} actionable HIGH/CRITICAL CVEs in :${channel} (${digest.substring(0, 19)})`,
+              body: `The weekly audit found **${count}** HIGH/CRITICAL vulnerabilities in the current :${channel} image that ${why}\n\n${total} HIGH/CRITICAL in total, ${fixable} of them fixable somewhere upstream and ${actionable} actionable here. Go \`stdlib\` inside a vendor-built binary is fixable upstream but only that vendor's next release applies it; those are tracked weekly in the tool-currency issue, not here.\n\n**Digest:** \`${digest}\`\n\nThe [scan step's log](${runUrl}) lists each actionable finding with its owning binary.\n\n**Action required:**\n- Re-pin the base image or bump the affected tool and release a new version; promote.yml moves :${channel} once the new image passes\n- Review whether the findings affect the scanner's runtime safety; if they do, consider pointing :${channel} back at the prior known-good digest recorded in the last promotion attestation\n\nTo see the full scan results, run:\n\`\`\`bash\ngrype ghcr.io/zagware/zagware-scanner@${digest}\n\`\`\``,
+              labels: ['security', 'audit-cve'],
             });
 
       - name: Audit summary
-        if: steps.stable.outputs.skip != 'true'
+        if: steps.channel.outputs.skip != 'true'
+        env:
+          CHANNEL: ${{ matrix.channel }}
+          DIGEST: ${{ steps.channel.outputs.digest }}
+          HIGH_COUNT: ${{ steps.scan.outputs.high_count }}
+          FIXABLE_COUNT: ${{ steps.scan.outputs.fixable_count }}
+          ACTIONABLE_COUNT: ${{ steps.scan.outputs.actionable_count }}
+          STABLE_BLOCKING_COUNT: ${{ steps.scan.outputs.stable_blocking_count }}
+          STABLE_BLOCKED: ${{ steps.scan.outputs.stable_blocked }}
+          SECURE_BLOCKED: ${{ steps.scan.outputs.secure_blocked }}
         run: |
-          echo "## Weekly Audit Summary" >> $GITHUB_STEP_SUMMARY
-          echo "**Stable digest:** \`${{ steps.stable.outputs.digest }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "**HIGH/CRITICAL CVEs:** ${{ steps.scan.outputs.high_count }} (${{ steps.scan.outputs.fixable_count }} fixable upstream, ${{ steps.scan.outputs.actionable_count }} actionable here)" >> $GITHUB_STEP_SUMMARY
-          if [ "${{ steps.scan.outputs.actionable_count }}" = "0" ]; then
-            if [ "${{ steps.scan.outputs.high_count }}" = "0" ]; then
-              echo "✅ No HIGH/CRITICAL vulnerabilities found" >> $GITHUB_STEP_SUMMARY
+          if [ "$CHANNEL" = stable ]; then BLOCKED="$STABLE_BLOCKED"; else BLOCKED="$SECURE_BLOCKED"; fi
+          {
+            echo "## Weekly audit of \`:${CHANNEL}\`"
+            echo "**Digest:** \`${DIGEST}\`"
+            echo "**HIGH/CRITICAL CVEs:** ${HIGH_COUNT} (${FIXABLE_COUNT} fixable upstream, ${ACTIONABLE_COUNT} actionable here, ${STABLE_BLOCKING_COUNT} of those urgent)"
+            if [ "$BLOCKED" = "true" ]; then
+              echo "⚠️ \`:${CHANNEL}\` no longer meets its promotion bar — issue opened"
             else
-              echo "✅ Nothing actionable — all ${{ steps.scan.outputs.high_count }} HIGH/CRITICAL findings await either an upstream patch or a vendor rebuild" >> $GITHUB_STEP_SUMMARY
+              echo "✅ \`:${CHANNEL}\` still meets its promotion bar"
             fi
-          else
-            echo "⚠️ ${{ steps.scan.outputs.actionable_count }} actionable HIGH/CRITICAL vulnerabilities found — issue opened" >> $GITHUB_STEP_SUMMARY
-          fi
+          } >> "$GITHUB_STEP_SUMMARY"

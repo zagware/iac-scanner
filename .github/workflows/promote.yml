@@ -1,18 +1,25 @@
-# Promotes the :latest image to :stable and :secure after a cooling period and
-# a clean CVE scan. Runs daily via cron, or manually via workflow_dispatch.
+# Promotes the :latest image to :stable and :secure after a cooling period, a
+# signature check and a CVE gate. Runs daily via cron, or manually via
+# workflow_dispatch.
 #
 # Tag semantics:
 #   :<version>  — immutable per release
 #   :latest     — newest release (not security-vetted)
-#   :stable     — promoted from :latest after COOLING_DAYS + clean CVE scan
-#   :secure     — identical digest to :stable (security-audited marker)
+#   :stable     — promoted from :latest after COOLING_DAYS when no actionable
+#                 HIGH/CRITICAL finding is urgent (known exploited, EPSS above
+#                 threshold, or fix available past the grace period)
+#   :secure     — promoted from :latest after COOLING_DAYS with ZERO actionable
+#                 HIGH/CRITICAL findings; may lag :stable
+#
+# The gate itself is .github/scripts/grype-gate.sh, shared with audit.yml.
 #
 # The cooling period is COOLING_DAYS below -- one value, referenced everywhere,
 # because it used to be the literal 14 repeated in six places including three
 # operator-facing error strings, which is how a gate and its own error message
 # drift apart.
 #
-# If CVEs are found during promotion, a GitHub issue is opened and promotion is blocked.
+# If :stable is blocked, a GitHub issue is opened. A :secure that is merely
+# waiting on a non-urgent fix is reported in the run summary, not as an issue.
 
 name: Promote to Stable
 
@@ -36,10 +43,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Days a RELEASE must age before its image can be promoted. Lowered 14 -> 7:
-  # the window exists to let a regression surface in real pipelines before an
-  # image is blessed, and in practice breakage has shown up within hours to a
-  # day or two, not weeks.
+  # Days a RELEASE must age before its image can be promoted. Lowered 14 -> 7
+  # -> 3: the window exists to let a regression surface in real pipelines
+  # before an image is blessed, and in practice breakage has shown up within
+  # hours to a day or two, not weeks.
   #
   # The clock runs on the release, NOT on the candidate digest, and that
   # distinction is the whole reason :stable can exist. The soak exists to catch
@@ -58,14 +65,14 @@ env:
   # the SAME commit on a fresh base and republishes :latest. The release has
   # already soaked, so the refreshed digest is promotable immediately and OS
   # CVEs close within a week without ever restarting the wait. A genuinely new
-  # release still soaks the full 7 days, which is the case the gate is for.
+  # release still soaks the full cooling period, which is the case it is for.
   #
   # The trade, recorded so it is a decision and not an accident: :stable can
   # point at a digest that was never itself :latest in anyone's pipeline. The
   # delta from the soaked digest is Wolfi package versions only -- same commit,
   # same tool pins, same scanner code -- and ci.yml's smoke test runs against
   # the rebuild before it is published.
-  COOLING_DAYS: 7
+  COOLING_DAYS: 3
 
 jobs:
   promote:
@@ -183,21 +190,26 @@ jobs:
           echo "Built from release: v${VERSION} (published ${RELEASE_DATE})"
           echo "Release age: ${AGE_DAYS} days"
 
-          # Read the digest :stable currently points at. This is both the
-          # "already promoted?" check and the only record of the digest this
-          # run is about to overwrite -- without it a maintainer has to
-          # reconstruct the previous :stable from GHCR version history by hand
-          # under incident pressure. Recorded (not acted on) below: audit.yml
-          # alerts, rollback stays a deliberate manual decision. See SUP-17.
+          # Read the digests :stable and :secure currently point at. This is
+          # both the "already promoted?" check and the only record of the
+          # digests this run is about to overwrite -- without it a maintainer
+          # has to reconstruct them from GHCR version history by hand under
+          # incident pressure. Recorded (not acted on) below: audit.yml alerts,
+          # rollback stays a deliberate manual decision. See SUP-17.
           STABLE_DIGEST=$(docker buildx imagetools inspect \
             ghcr.io/zagware/zagware-scanner:stable \
             --format '{{json .Manifest}}' 2>/dev/null | jq -r '.digest // empty' || echo "")
+          SECURE_DIGEST=$(docker buildx imagetools inspect \
+            ghcr.io/zagware/zagware-scanner:secure \
+            --format '{{json .Manifest}}' 2>/dev/null | jq -r '.digest // empty' || echo "")
 
           echo "previous_stable_digest=$STABLE_DIGEST" >> "$GITHUB_OUTPUT"
-          echo "Current :stable digest (will be replaced): ${STABLE_DIGEST:-<none>}"
+          echo "previous_secure_digest=$SECURE_DIGEST" >> "$GITHUB_OUTPUT"
+          echo "Current :stable digest: ${STABLE_DIGEST:-<none>}"
+          echo "Current :secure digest: ${SECURE_DIGEST:-<none>}"
 
-          if [ "$STABLE_DIGEST" = "$LATEST_DIGEST" ]; then
-            echo ":stable already points to this digest — nothing to promote"
+          if [ "$STABLE_DIGEST" = "$LATEST_DIGEST" ] && [ "$SECURE_DIGEST" = "$LATEST_DIGEST" ]; then
+            echo ":stable and :secure already point to this digest — nothing to promote"
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -281,133 +293,37 @@ jobs:
           echo "value=$(cat /tmp/newer.json)" >> "$GITHUB_OUTPUT"
 
       # ── The CVE gate ──────────────────────────────────────────────────────
-      # This blocks on findings WE CAN ACT ON, which is not the same as every
-      # fixable finding, and is very much not the same as every finding.
+      # .github/scripts/grype-gate.sh, shared with audit.yml; its header holds
+      # the full policy. In short, a finding is "actionable" when a base re-pin
+      # or a pin bump here would clear it, and "urgent" when it is also known
+      # exploited, has EPSS >= the threshold, or its fix has been out longer
+      # than the grace period:
       #
-      # A raw `HIGH_COUNT != 0` gate was unsatisfiable by construction and had
-      # therefore never promoted anything: the image bundles five third-party
-      # Go binaries, and 2026-08-25's :latest carried 50 critical/high of which
-      # 32 were Go `stdlib` advisories baked into vendor-built binaries. Grype
-      # marks those "fixed" because a patched Go release exists -- but the fix
-      # is Anchore's or betterleaks' to apply by rebuilding, not ours. Bumping
-      # every pin to its newest upstream release still leaves them. A gate that
-      # can only pass on a condition no action of ours produces is not a gate;
-      # it is a permanently closed door, and it is why :stable did not exist.
+      #   :stable  promotes unless an actionable finding is urgent
+      #   :secure  promotes only with zero actionable findings
       #
-      # So the gate asks the question that actually has an answer: is there a
-      # finding a base re-pin or a version bump would clear?
+      # Why two bars: a zero-actionable rule alone held :stable shut from
+      # 2026-08 to 2026-12, because a new fixable advisory lands most weeks and
+      # each one closed the gate until the next bump. Users then pinned
+      # :latest, which has no gate at all. The split keeps a channel that is
+      # never behind on an exploited or long-fixed finding, and one that is
+      # behind on nothing.
       #
-      #   OS packages              -> ours (re-pin WOLFI_DIGEST)         BLOCKS
-      #   kics                     -> ours (we build it; GO_VERSION)     BLOCKS
-      #   vendor module, newer rel -> bumping that pin may clear it      BLOCKS
-      #   vendor module, on latest -> no released fix exists yet         reported
-      #   vendor binary, stdlib    -> only a vendor rebuild clears it    reported
-      #   no fix in existence      -> nobody can clear it                reported
-      #
-      # The stdlib carve-out stays even when a newer release exists, because a
-      # newer release does not imply a newer toolchain: Syft v1.51.1 shipped
-      # 2026-08-27, fourteen days after Go 1.26.6 closed six stdlib advisories,
-      # and is still built with go1.26.3 carrying all seven. Bumping to it would
-      # not clear one of them, so blocking on them would just be the closed door
-      # again, wearing a version number.
-      #
-      # None of this is silence: tool-currency.yml reports every one of them
-      # weekly, per owning binary, and escalates when a vendor goes quiet while
-      # carrying them. The counts are written into the signed promotion
-      # predicate below, so a promoted digest always carries its own honest
-      # vulnerability total -- we publish the number, we just stopped pretending
-      # we could drive it to zero.
-      #
-      # VENDOR_BINARIES is duplicated in audit.yml and pinned equal by
-      # tests/test_workflow_grype_gating.py, the same test-enforced-duplication
-      # arrangement install-grype uses for the Grype pin.
+      # Nothing is hidden by this: the counts are written into the signed
+      # promotion predicate, so a promoted digest always carries its own honest
+      # vulnerability total, and tool-currency.yml reports the vendor findings
+      # weekly.
       - name: Scan image for CVEs (Grype)
         if: steps.latest.outputs.skip != 'true'
         id: scan
         env:
-          # Reaches bash as an env var rather than being interpolated into the
-          # script text, the same way PREVIOUS_STABLE_DIGEST does below: the
-          # run block stays free of ${{ }} so it can be extracted and executed
-          # verbatim by tests/test_workflow_grype_gating.py.
+          # An env var rather than ${{ }} interpolated into the script text,
+          # so the run block stays executable verbatim by
+          # tests/test_workflow_grype_gating.py.
           HAS_NEWER: ${{ steps.newer.outputs.value }}
         run: |
-          IMAGE_REF="ghcr.io/zagware/zagware-scanner@${{ steps.latest.outputs.digest }}"
-          echo "Scanning $IMAGE_REF for CVEs..."
-
-          VENDOR_BINARIES='["syft","grype","betterleaks","osv-scanner"]'
-
-          set +e
-          SCAN_JSON=$(grype "$IMAGE_REF" -o json 2>/tmp/grype-stderr.log)
-          GRYPE_EXIT=$?
-          set -e
-
-          if [ "$GRYPE_EXIT" -ne 0 ] || ! echo "$SCAN_JSON" | jq -e '.matches | type == "array"' >/dev/null 2>&1; then
-            echo "::error::Grype scan of $IMAGE_REF failed or returned unparseable output (exit $GRYPE_EXIT)."
-            echo "::error::This is a SCAN FAILURE, not a clean result — promotion cannot proceed without a real answer."
-            cat /tmp/grype-stderr.log
-            exit 1
-          fi
-
-          # Absent (a standalone run of this block, or a skipped probe) means
-          # "no newer release known", which withholds the vendor-module block
-          # rather than inventing a remedy. Assigned to a plain variable
-          # because `${HAS_NEWER:-{\}}` expands to the literal `{\}` under
-          # bash, which is not JSON and takes jq down with it.
-          NEWER_JSON="${HAS_NEWER:-}"
-          [ -n "$NEWER_JSON" ] || NEWER_JSON='{}'
-
-          # A finding blocks when a remedy exists on our side:
-          #   not vendor                  -> OS or kics, ours to re-pin
-          #   vendor, module, newer rel   -> bumping that pin may clear it
-          # Everything else is reported and does not block.
-          #
-          # `$vendors | index($owner)` binds $owner FIRST on purpose: writing
-          # `index(.owner)` reads `.` as the piped-in $vendors array, not the
-          # finding, and jq fails with "cannot index array with string".
-          COUNTS=$(echo "$SCAN_JSON" \
-            | jq -c --argjson vendors "$VENDOR_BINARIES" \
-                   --argjson newer "$NEWER_JSON" '
-            [ .matches[]
-              | select(.vulnerability.severity | ascii_downcase | test("high|critical"))
-              | (((.artifact.locations[0].path // "") | split("/") | last) // "") as $owner
-              | { fixable: ((.vulnerability.fix.state // "") == "fixed"),
-                  stdlib:  ((.artifact.name // "") == "stdlib"),
-                  vendor:  (($vendors | index($owner)) != null),
-                  bumpable: (($newer[$owner]) == true) } ]
-            | { total:    length,
-                fixable:  (map(select(.fixable)) | length),
-                blocking: (map(select(.fixable
-                                      and ((.vendor | not)
-                                           or ((.stdlib | not) and .bumpable))))
-                           | length) }')
-
-          HIGH_COUNT=$(echo "$COUNTS" | jq -r '.total')
-          FIXABLE_COUNT=$(echo "$COUNTS" | jq -r '.fixable')
-          BLOCKING_COUNT=$(echo "$COUNTS" | jq -r '.blocking')
-
-          echo "high_count=$HIGH_COUNT" >> "$GITHUB_OUTPUT"
-          echo "fixable_count=$FIXABLE_COUNT" >> "$GITHUB_OUTPUT"
-          echo "blocking_count=$BLOCKING_COUNT" >> "$GITHUB_OUTPUT"
-
-          echo "$HIGH_COUNT HIGH/CRITICAL total; $FIXABLE_COUNT have an upstream fix; $BLOCKING_COUNT are ours to act on"
-
-          if [ "$BLOCKING_COUNT" != "0" ]; then
-            echo "Found $BLOCKING_COUNT actionable HIGH/CRITICAL vulnerabilities — promotion blocked"
-            echo "$SCAN_JSON" | jq -r --argjson vendors "$VENDOR_BINARIES" \
-                                      --argjson newer "$NEWER_JSON" '
-              .matches[]
-              | select(.vulnerability.severity | ascii_downcase | test("high|critical"))
-              | select((.vulnerability.fix.state // "") == "fixed")
-              | (((.artifact.locations[0].path // "") | split("/") | last) // "") as $owner
-              | (($vendors | index($owner)) != null) as $isvendor
-              | select(($isvendor | not)
-                       or (((.artifact.name // "") != "stdlib") and (($newer[$owner]) == true)))
-              | "  \($owner): \(.vulnerability.id) in \(.artifact.name // "?")@\(.artifact.version // "?")"'
-            echo "scan_failed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Nothing actionable — safe to promote"
-            echo "scan_failed=false" >> "$GITHUB_OUTPUT"
-          fi
+          IMAGE_REF="ghcr.io/zagware/zagware-scanner@${{ steps.latest.outputs.digest }}" \
+            "$GITHUB_WORKSPACE/.github/scripts/grype-gate.sh"
 
       # One open blocked-promotion issue at a time. The dedupe key is the
       # digest, so without this every weekly refresh (a new digest) filed a
@@ -416,18 +332,25 @@ jobs:
       # longer the candidate. Older ones are closed as superseded, pointing at
       # the current one, so the open issue is always the live blocker.
       #
+      # Only a blocked :stable files an issue. :secure waiting on a fresh,
+      # unexploited advisory is the expected state between pin bumps; it is in
+      # the run summary, and tool-currency.yml already reports the bump.
+      #
       # Values arrive as env vars, not ${{ }} interpolated into the script
       # text: a step output spliced into JavaScript source is code, not data.
       - name: Open issue for blocked promotion
-        if: steps.latest.outputs.skip != 'true' && steps.scan.outputs.scan_failed == 'true'
+        if: steps.latest.outputs.skip != 'true' && steps.scan.outputs.stable_blocked == 'true'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          BLOCKING_COUNT: ${{ steps.scan.outputs.blocking_count }}
+          BLOCKING_COUNT: ${{ steps.scan.outputs.stable_blocking_count }}
           HIGH_COUNT: ${{ steps.scan.outputs.high_count }}
+          GRACE_DAYS: ${{ steps.scan.outputs.fix_grace_days }}
+          EPSS_THRESHOLD: ${{ steps.scan.outputs.epss_threshold }}
           DIGEST: ${{ steps.latest.outputs.digest }}
         with:
           script: |
-            const { BLOCKING_COUNT: count, HIGH_COUNT: total, DIGEST: digest } = process.env;
+            const { BLOCKING_COUNT: count, HIGH_COUNT: total, GRACE_DAYS: grace,
+                    EPSS_THRESHOLD: epss, DIGEST: digest } = process.env;
             const { owner, repo } = context.repo;
             const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
 
@@ -444,8 +367,8 @@ jobs:
             } else {
               ({ data: current } = await github.rest.issues.create({
                 owner, repo,
-                title: `Promotion blocked: ${digest} has ${count} actionable HIGH/CRITICAL CVEs`,
-                body: `The promotion of \`ghcr.io/zagware/zagware-scanner@${digest}\` to :stable was blocked because Grype found **${count}** HIGH/CRITICAL vulnerabilities that a base re-pin or a tool version bump would clear (${total} HIGH/CRITICAL in total; the remainder are either unfixable upstream or Go \`stdlib\` inside a vendor-built binary, which only that vendor's next release can move — tool-currency.yml tracks those).\n\nThe [scan step's log](${runUrl}) lists each blocking finding with its owning binary.\n\nThe image remains on :latest. Re-pin the base or bump the affected tool, publish, and this workflow will retry on its next run.`,
+                title: `Promotion blocked: ${digest} has ${count} urgent actionable HIGH/CRITICAL CVEs`,
+                body: `The promotion of \`ghcr.io/zagware/zagware-scanner@${digest}\` to :stable and :secure was blocked because Grype found **${count}** HIGH/CRITICAL vulnerabilities that a base re-pin or a tool version bump would clear AND that are known exploited, have EPSS >= ${epss}, or have had a fix available for more than ${grace} days (${total} HIGH/CRITICAL in total).\n\nThe [scan step's log](${runUrl}) lists each actionable finding with its owning binary and the reason it blocks.\n\nThe image remains on :latest. Re-pin the base or bump the affected tool, publish, and this workflow will retry on its next run.`,
                 labels: ['security', 'promotion-blocked'],
               }));
               core.info(`Opened ${current.html_url}`);
@@ -463,72 +386,113 @@ jobs:
               core.info(`Closed superseded #${stale.number}`);
             }
 
-      - name: Promote to stable and secure
-        if: steps.latest.outputs.skip != 'true' && steps.scan.outputs.scan_failed != 'true'
+      # Each channel moves on its own gate. Only the literal "false" promotes,
+      # so a missing scan output can never read as a clean image. :secure's
+      # condition (zero actionable) implies :stable's, so :secure is never
+      # ahead of :stable.
+      - name: Promote passing channels
+        if: steps.latest.outputs.skip != 'true'
+        id: promote
+        env:
+          DIGEST: ${{ steps.latest.outputs.digest }}
+          STABLE_BLOCKED: ${{ steps.scan.outputs.stable_blocked }}
+          SECURE_BLOCKED: ${{ steps.scan.outputs.secure_blocked }}
+          PREVIOUS_STABLE_DIGEST: ${{ steps.latest.outputs.previous_stable_digest }}
+          PREVIOUS_SECURE_DIGEST: ${{ steps.latest.outputs.previous_secure_digest }}
         run: |
-          DIGEST="${{ steps.latest.outputs.digest }}"
+          PROMOTED=""
+          promote() {
+            # Re-tag only -- no rebuild, the manifest pointer is copied.
+            docker buildx imagetools create \
+              --tag "ghcr.io/zagware/zagware-scanner:$1" \
+              "ghcr.io/zagware/zagware-scanner@${DIGEST}"
+            PROMOTED="${PROMOTED:+$PROMOTED,}$1"
+            echo "✓ Promoted $DIGEST to :$1"
+          }
 
-          echo "Promoting $DIGEST to :stable and :secure..."
+          if [ "$STABLE_BLOCKED" = "false" ] && [ "$PREVIOUS_STABLE_DIGEST" != "$DIGEST" ]; then
+            promote stable
+          fi
+          if [ "$SECURE_BLOCKED" = "false" ] && [ "$PREVIOUS_SECURE_DIGEST" != "$DIGEST" ]; then
+            promote secure
+          fi
+          [ -n "$PROMOTED" ] || echo "No channel promoted this run"
+          echo "tags=$PROMOTED" >> "$GITHUB_OUTPUT"
 
-          # Re-tag :stable → @digest (no rebuild — just copies the manifest pointer)
-          docker buildx imagetools create \
-            --tag ghcr.io/zagware/zagware-scanner:stable \
-            "ghcr.io/zagware/zagware-scanner@${DIGEST}"
-
-          # Re-tag :secure → @digest (same digest as :stable)
-          docker buildx imagetools create \
-            --tag ghcr.io/zagware/zagware-scanner:secure \
-            "ghcr.io/zagware/zagware-scanner@${DIGEST}"
-
-          echo "✓ Promoted to :stable and :secure"
-
+      # replacedDigests is the rollback record: audit.yml can only alert, and
+      # nothing else in the repo archives the digest a tag pointed at before
+      # this run overwrote it. Putting it in the signed promotion predicate
+      # means the value survives log retention. See SUP-17.
+      #
+      # cveScan carries every count, not just the ones the gates read.
+      # highOrCriticalCount is what the image actually contains; fixableCount
+      # is how many have a patch published anywhere upstream; actionableCount
+      # is how many a base re-pin or a version bump here would clear (zero is
+      # the :secure condition); stableBlockingCount is how many of those are
+      # urgent (zero is the :stable condition). A promoted digest therefore
+      # always ships its own honest total.
+      #
+      # These notes live above the step, not inside the jq program: an
+      # apostrophe in a jq comment closes the surrounding shell quote and the
+      # step dies with "jq: 1 compile error".
       - name: Build promotion predicate
-        if: steps.latest.outputs.skip != 'true' && steps.scan.outputs.scan_failed != 'true'
+        if: steps.promote.outputs.tags != ''
+        env:
+          DIGEST: ${{ steps.latest.outputs.digest }}
+          PROMOTED_TAGS: ${{ steps.promote.outputs.tags }}
+          PREVIOUS_STABLE_DIGEST: ${{ steps.latest.outputs.previous_stable_digest }}
+          PREVIOUS_SECURE_DIGEST: ${{ steps.latest.outputs.previous_secure_digest }}
+          AGE_DAYS: ${{ steps.latest.outputs.age_days }}
+          HIGH_COUNT: ${{ steps.scan.outputs.high_count }}
+          FIXABLE_COUNT: ${{ steps.scan.outputs.fixable_count }}
+          ACTIONABLE_COUNT: ${{ steps.scan.outputs.actionable_count }}
+          STABLE_BLOCKING_COUNT: ${{ steps.scan.outputs.stable_blocking_count }}
+          GRACE_DAYS: ${{ steps.scan.outputs.fix_grace_days }}
+          EPSS_THRESHOLD: ${{ steps.scan.outputs.epss_threshold }}
+          WORKFLOW_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          # replacedDigest is the rollback record: audit.yml can only alert,
-          # and nothing else in the repo archives the digest :stable pointed at
-          # before this run overwrote it. Putting it in the signed promotion
-          # predicate means the value survives log retention. See SUP-17.
-          #
-          # cveScan carries all three counts, not just the one the gate reads.
-          # highOrCriticalCount is what the image actually contains;
-          # fixableCount is how many have a patch published anywhere upstream;
-          # actionableCount is how many a base re-pin or a version bump here
-          # would clear, and zero is the promotion condition. The gap between
-          # the middle number and the last one is Go stdlib compiled into
-          # vendor-built binaries, which moves only when that vendor rebuilds.
-          # A promoted digest therefore always ships its own honest total.
-          #
-          # These notes live above the jq program, not inside it: an apostrophe
-          # in a jq comment closes the surrounding shell quote and the step
-          # dies with "jq: 1 compile error".
           jq -n \
-            --arg digest "${{ steps.latest.outputs.digest }}" \
-            --arg replaced_digest "${{ steps.latest.outputs.previous_stable_digest }}" \
+            --arg digest "$DIGEST" \
+            --arg tags "$PROMOTED_TAGS" \
+            --arg prev_stable "$PREVIOUS_STABLE_DIGEST" \
+            --arg prev_secure "$PREVIOUS_SECURE_DIGEST" \
             --arg promoted_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --arg cooling_period_days "${{ steps.latest.outputs.age_days }}" \
-            --arg high_critical_count "${{ steps.scan.outputs.high_count }}" \
-            --arg fixable_count "${{ steps.scan.outputs.fixable_count }}" \
-            --arg blocking_count "${{ steps.scan.outputs.blocking_count }}" \
-            --arg workflow_run "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
-            '{
+            --argjson age "$AGE_DAYS" \
+            --argjson cooling "$COOLING_DAYS" \
+            --argjson high "$HIGH_COUNT" \
+            --argjson fixable "$FIXABLE_COUNT" \
+            --argjson actionable "$ACTIONABLE_COUNT" \
+            --argjson stable_blocking "$STABLE_BLOCKING_COUNT" \
+            --argjson grace "$GRACE_DAYS" \
+            --argjson epss "$EPSS_THRESHOLD" \
+            --arg workflow_run "$WORKFLOW_RUN" \
+            '($tags | split(",")) as $promoted
+            | {
               digest: $digest,
-              replacedDigest: (if $replaced_digest == "" then null else $replaced_digest end),
+              promotedTags: $promoted,
+              replacedDigests: ([ $promoted[] as $t
+                | { ($t): ((if $t == "stable" then $prev_stable else $prev_secure end)
+                           | if . == "" then null else . end) } ] | add),
               promotedAt: $promoted_at,
-              promotedTags: ["stable", "secure"],
               sourceTag: "latest",
-              coolingPeriodDays: ($cooling_period_days | tonumber),
+              coolingPeriodDays: $age,
+              policy: {
+                coolingDays: $cooling,
+                stableFixGraceDays: $grace,
+                stableEpssThreshold: $epss
+              },
               cveScan: {
                 tool: "grype",
-                highOrCriticalCount: ($high_critical_count | tonumber),
-                fixableCount: ($fixable_count | tonumber),
-                actionableCount: ($blocking_count | tonumber)
+                highOrCriticalCount: $high,
+                fixableCount: $fixable,
+                actionableCount: $actionable,
+                stableBlockingCount: $stable_blocking
               },
               workflowRun: $workflow_run
             }' > /tmp/promotion-predicate.json
 
       - name: Attest promotion
-        if: steps.latest.outputs.skip != 'true' && steps.scan.outputs.scan_failed != 'true'
+        if: steps.promote.outputs.tags != ''
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ghcr.io/zagware/zagware-scanner
@@ -536,11 +500,11 @@ jobs:
           predicate-type: https://zagware.io/attestations/promotion/v1
           predicate-path: /tmp/promotion-predicate.json
 
-      # A successful promotion resolves every open blocked-promotion issue:
-      # whatever they described, :stable now points at a digest that passed
-      # the gate. Left open, they would read as live blockers indefinitely.
+      # A :stable that passes its gate resolves every open blocked-promotion
+      # issue: whatever they described, :stable now points at a digest that
+      # passed. Left open, they would read as live blockers indefinitely.
       - name: Close resolved blocked-promotion issues
-        if: steps.latest.outputs.skip != 'true' && steps.scan.outputs.scan_failed != 'true'
+        if: steps.latest.outputs.skip != 'true' && steps.scan.outputs.stable_blocked == 'false'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           DIGEST: ${{ steps.latest.outputs.digest }}
@@ -554,7 +518,7 @@ jobs:
             for (const issue of open) {
               await github.rest.issues.createComment({
                 owner, repo, issue_number: issue.number,
-                body: `Resolved: \`${process.env.DIGEST}\` passed the CVE gate and was promoted to :stable and :secure in ${runUrl}.`,
+                body: `Resolved: \`${process.env.DIGEST}\` passed the :stable gate in ${runUrl}.`,
               });
               await github.rest.issues.update({
                 owner, repo, issue_number: issue.number,
@@ -564,34 +528,70 @@ jobs:
             }
 
       - name: Promotion summary
-        if: steps.latest.outputs.skip != 'true' && steps.scan.outputs.scan_failed != 'true'
+        if: steps.latest.outputs.skip != 'true'
         env:
+          DIGEST: ${{ steps.latest.outputs.digest }}
+          AGE_DAYS: ${{ steps.latest.outputs.age_days }}
+          PROMOTED_TAGS: ${{ steps.promote.outputs.tags }}
           PREVIOUS_STABLE_DIGEST: ${{ steps.latest.outputs.previous_stable_digest }}
+          PREVIOUS_SECURE_DIGEST: ${{ steps.latest.outputs.previous_secure_digest }}
+          HIGH_COUNT: ${{ steps.scan.outputs.high_count }}
+          FIXABLE_COUNT: ${{ steps.scan.outputs.fixable_count }}
+          ACTIONABLE_COUNT: ${{ steps.scan.outputs.actionable_count }}
+          STABLE_BLOCKING_COUNT: ${{ steps.scan.outputs.stable_blocking_count }}
         run: |
-          echo "## Promoted to :stable and :secure" >> $GITHUB_STEP_SUMMARY
-          echo "**Digest:** \`${{ steps.latest.outputs.digest }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "**Cooling period:** ${{ steps.latest.outputs.age_days }} days" >> $GITHUB_STEP_SUMMARY
-          echo "**CVE scan:** ${{ steps.scan.outputs.high_count }} HIGH/CRITICAL (${{ steps.scan.outputs.fixable_count }} fixable upstream, ${{ steps.scan.outputs.blocking_count }} actionable by us — promotion requires 0 actionable)" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
+          {
+            echo "## Promotion of \`${DIGEST}\`"
+            echo "**Release age:** ${AGE_DAYS} days (cooling period ${COOLING_DAYS})"
+            echo ""
+            echo "**CVE scan:** ${HIGH_COUNT} HIGH/CRITICAL — ${FIXABLE_COUNT} fixable upstream, ${ACTIONABLE_COUNT} actionable by us, ${STABLE_BLOCKING_COUNT} of those urgent"
+            echo ""
+            echo "| Channel | Gate | Result |"
+            echo "|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # One row per channel: promoted now, already current, or held back.
+          row() {  # tag, gate text, blocking count, previous digest
+            case ",${PROMOTED_TAGS}," in
+              *",$1,"*) RESULT="✅ promoted" ;;
+              *) if [ "$4" = "$DIGEST" ]; then
+                   RESULT="already at this digest"
+                 else
+                   RESULT="⏸ held back by $3 finding(s); stays at \`${4:-none}\`"
+                 fi ;;
+            esac
+            echo "| \`:$1\` | $2 | $RESULT |" >> "$GITHUB_STEP_SUMMARY"
+          }
+          row stable "no urgent actionable finding" "$STABLE_BLOCKING_COUNT" "$PREVIOUS_STABLE_DIGEST"
+          row secure "zero actionable findings" "$ACTIONABLE_COUNT" "$PREVIOUS_SECURE_DIGEST"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+
           # Rollback record. audit.yml alerts but cannot re-tag, and nothing
-          # else archives the digest :stable pointed at before this run. See
+          # else archives the digest a tag pointed at before this run. See
           # SUP-17. Rollback stays a deliberate manual action.
-          if [ -n "$PREVIOUS_STABLE_DIGEST" ]; then
-            echo "**Previous :stable digest (replaced by this run):** \`${PREVIOUS_STABLE_DIGEST}\`" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "To roll back manually:" >> $GITHUB_STEP_SUMMARY
-            echo '```bash' >> $GITHUB_STEP_SUMMARY
-            echo "docker buildx imagetools create --tag ghcr.io/zagware/zagware-scanner:stable \\" >> $GITHUB_STEP_SUMMARY
-            echo "  ghcr.io/zagware/zagware-scanner@${PREVIOUS_STABLE_DIGEST}" >> $GITHUB_STEP_SUMMARY
-            echo "docker buildx imagetools create --tag ghcr.io/zagware/zagware-scanner:secure \\" >> $GITHUB_STEP_SUMMARY
-            echo "  ghcr.io/zagware/zagware-scanner@${PREVIOUS_STABLE_DIGEST}" >> $GITHUB_STEP_SUMMARY
-            echo '```' >> $GITHUB_STEP_SUMMARY
-          else
-            echo "**Previous :stable digest:** none — this is the first promotion, so there is nothing to roll back to." >> $GITHUB_STEP_SUMMARY
+          IFS=',' read -r -a PROMOTED <<< "$PROMOTED_TAGS"
+          for TAG in "${PROMOTED[@]}"; do
+            if [ "$TAG" = stable ]; then PREV="$PREVIOUS_STABLE_DIGEST"; else PREV="$PREVIOUS_SECURE_DIGEST"; fi
+            if [ -n "$PREV" ]; then
+              {
+                echo "**Previous \`:${TAG}\` digest (replaced by this run):** \`${PREV}\`. To roll back manually:"
+                echo '```bash'
+                echo "docker buildx imagetools create --tag ghcr.io/zagware/zagware-scanner:${TAG} \\"
+                echo "  ghcr.io/zagware/zagware-scanner@${PREV}"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "**Previous \`:${TAG}\` digest:** none — first promotion of this channel, so there is nothing to roll back to." >> "$GITHUB_STEP_SUMMARY"
+            fi
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+          if [ -n "$PROMOTED_TAGS" ]; then
+            {
+              echo '```bash'
+              echo "cosign verify ghcr.io/zagware/zagware-scanner@${DIGEST} \\"
+              echo "  --certificate-identity-regexp '^https://github.com/zagware/zagware-scanner/.+\$' \\"
+              echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo '```bash' >> $GITHUB_STEP_SUMMARY
-          echo "cosign verify ghcr.io/zagware/zagware-scanner:stable \\" >> $GITHUB_STEP_SUMMARY
-          echo "  --certificate-identity-regexp '^https://github.com/zagware/zagware-scanner/.+\$' \\" >> $GITHUB_STEP_SUMMARY
-          echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY

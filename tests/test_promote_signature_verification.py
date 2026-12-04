@@ -54,7 +54,7 @@ class TestVerifyStepGatesPromotion:
         names = [s.get("name") for s in steps]
         assert "Verify :latest image signature" in names
         verify_idx = names.index("Verify :latest image signature")
-        promote_idx = names.index("Promote to stable and secure")
+        promote_idx = names.index("Promote passing channels")
         assert verify_idx < promote_idx, (
             "the signature verify step must run before promotion, or a bad "
             "digest could already be re-tagged before the check fires"

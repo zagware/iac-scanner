@@ -173,7 +173,7 @@ jobs:
       # ── Pre-build: verify Syft + Grype + Betterleaks release signatures ──────
       # All three sign checksums.txt with keyless cosign and publish a Sigstore
       # bundle (`*.sigstore.json`) beside it. Anchore used to ship a detached
-      # .pem/.sig pair; Syft v1.56.0 / Grype v0.121.1 ship only the bundle, so
+      # .pem/.sig pair; since Syft v1.56.0 / Grype v0.121.1 they ship only the bundle, so
       # the old pair is a 404 and the steps fetch the bundle instead. verify-blob
       # proves the FILE is authentic (produced by their real CI) -- it says
       # nothing about whether the checksum hand-copied into the Dockerfile

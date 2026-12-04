@@ -103,7 +103,10 @@ import importlib
 # 3.9.1 hardens CBOM against hostile trees: a per-file time budget for the
 # in-process detectors (ZAGWARE_CBOM_FILE_TIMEOUT), files the detectors could
 # not inspect listed in the comment, safe non-UTF-8 file names, a credential
-# veto in the non-security heuristic, and Keccak as its own family.
+# veto in the non-security heuristic, and Keccak as its own family. It also
+# bumps Syft, Grype, betterleaks and osv-scanner (a known-exploited brotli
+# advisory); betterleaks 1.10 no longer reads a scanned repo's own
+# .gitleaks.toml, so new secrets findings can appear once. See CHANGELOG.md.
 __version__ = "3.9.1"
 
 # Boolean-shaped env vars previously used five different, mutually incompatible
